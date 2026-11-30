@@ -5,7 +5,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { CalendarDays, Mail, Phone, Search } from "lucide-react";
+import { CalendarDays, ChevronRight, Mail, Phone, QrCode, Search } from "lucide-react";
+import Link from "next/link";
+import { canScanAccreditations } from "@/components/mobile/roles";
 import { db } from "@/lib/firebase";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { Card, Empty, SectionTitle } from "@/components/mobile/ui";
@@ -67,6 +69,14 @@ export default function MobileTeam() {
     <PullToRefresh onRefresh={load}>
       <div className="space-y-7">
         <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Equipo" accent={ENV_COLOR.team} />
+
+        {canScanAccreditations(mp.member) && (
+          <Link href={`/m/p/${projectId}/equipo/acreditaciones`} className="flex items-center gap-3 rounded-2xl px-4 py-3.5 text-white active:opacity-90" style={{ background: ENV_COLOR.team }}>
+            <QrCode size={20} />
+            <span className="flex-1 text-[15px] font-semibold">Escanear acreditaciones</span>
+            <ChevronRight size={18} className="text-white/60" />
+          </Link>
+        )}
 
         {events !== null && (
           <section>

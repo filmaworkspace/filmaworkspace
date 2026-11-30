@@ -116,7 +116,6 @@ export default function MobileAccounting() {
             <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-slate-900 text-white"><Wallet size={17} /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-medium text-slate-900">{money(cashBalance)} en efectivo</span>
-              <span className="block truncate text-xs text-slate-500">{[cash.pending.length ? `${cash.pending.length} para firmar` : "", cash.advances.length ? `${cash.advances.length} ${cash.advances.length === 1 ? "anticipo" : "anticipos"} sin justificar` : ""].filter(Boolean).join(" · ") || "Todo al día"}</span>
             </span>
             {cash.pending.length > 0 && <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white">{cash.pending.length}</span>}
             <ChevronRight size={16} className="shrink-0 text-slate-300" />

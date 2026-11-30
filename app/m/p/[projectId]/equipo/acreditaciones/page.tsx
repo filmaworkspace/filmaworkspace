@@ -93,11 +93,11 @@ export default function ScanAccreditations() {
   };
 
   if (mp === undefined) return <ProjectSkeleton />;
-  if (mp === null || !canScanAccreditations(mp.member)) return <NoProjectAccess />;
+  if (mp === null || !mp.team || !canScanAccreditations(mp.member)) return <NoProjectAccess />;
 
   return (
     <div className="space-y-5">
-      <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Acreditaciones" accent={ENV_COLOR.team} />
+      <MobileHeader back={`/m/p/${projectId}/equipo`} backLabel="Equipo" crumbs={[mp.project.name, "Equipo"]} title="Acreditaciones" accent={ENV_COLOR.team} />
 
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-slate-900">
         <video ref={video} playsInline muted className={`h-full w-full object-cover ${state === "scanning" ? "" : "opacity-0"}`} />
