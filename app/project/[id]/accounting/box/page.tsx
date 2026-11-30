@@ -4,6 +4,9 @@ import { toast as appToast } from "@/lib/toast";
 
 // ─── Framework ────────────────────────────────────────────────────────────────
 import CashBox from "@/components/box/CashBox";
+import { Inbox as BoxInbox } from "@/components/box/Inbox";
+import { TodayPanel, type BoxTab } from "@/components/box/TodayPanel";
+import { StatementReconcile } from "@/components/box/StatementReconcile";
 import { syncBudget } from "@/lib/ledgerClient";
 import { sendEnvelopeToApproval } from "@/lib/boxApproval";
 import { PendingApprovalNotice } from "@/components/accounting/ApprovalFlow";
@@ -80,6 +83,8 @@ import {
   Trash2,
   Upload,
   MoreHorizontal,
+  Inbox as InboxIcon,
+  LayoutDashboard,
   X,
 } from "lucide-react";
 
@@ -388,7 +393,7 @@ const CONFLICT_CONFIG: Record<ConflictType, {
   missing_document:        { icon: "missing", label: "Documento ausente",           description: "No hay factura ni ticket adjunto en Pleo para este gasto",          color: "slate",  resolvable: true  },
 };
 
-type MainTab = "tarjetas" | "transfers" | "cash";
+type MainTab = "hoy" | "bandeja" | "tarjetas" | "transfers" | "cash";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -406,7 +411,13 @@ export default function BoxesPage() {
   const [projectName, setProjectName] = useState("");
   const [hasAccess, setHasAccess] = useState(false);
   const [accessError, setAccessError] = useState("");
-  const [mainTab, setMainTab] = useState<MainTab>("tarjetas");
+  const [mainTab, setMainTab] = useState<MainTab>("hoy");
+  const [inboxCount, setInboxCount] = useState(0);
+  const [showReconcile, setShowReconcile] = useState(false);
+  useEffect(() => {
+    if (!projectId) return;
+    return onSnapshot(query(collection(db, `projects/${projectId}/boxInbox`), where("status", "==", "new")), (s) => setInboxCount(s.size), () => setInboxCount(0));
+  }, [projectId]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [subAccounts, setSubAccounts] = useState<SubAccount[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -598,6 +609,22 @@ export default function BoxesPage() {
 
   // Utils
   const showToast = (type: "success" | "error" | "warning" | "info", message: string) => { if (type === "error") appToast.error(message); else appToast[type](message); };
+
+  // Desde el panel «Hoy»: abre la pestaña y, si se indica, el sobre.
+  const goTo = (tab: BoxTab, target?: { kind: "card" | "transfer"; id: string; cardId?: string }) => {
+    setSearchTerm("");
+    setSelectedBox(null); setSelectedEnvelope(null); setSelectedTransferEnvelope(null);
+    setMainTab(tab);
+    if (target?.kind === "card") {
+      const env = envelopes.find((e) => e.id === target.id);
+      const box = boxes.find((b) => b.id === (target.cardId || env?.boxId));
+      if (box) setSelectedBox(box);
+      if (env) setSelectedEnvelope(env);
+    } else if (target?.kind === "transfer") {
+      const env = transferEnvelopes.find((e) => e.id === target.id);
+      if (env) setSelectedTransferEnvelope(env);
+    }
+  };
   const fmt = (n: number) =>
     new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" } as Intl.NumberFormatOptions).format(n || 0);
   const fmtDate = (date: Date | any) => {
@@ -1876,6 +1903,15 @@ export default function BoxesPage() {
   return (
     <div className={"min-h-screen bg-white " + inter.className}>
       {/* Toast */}
+      {selectedEnvelope && selectedBox && (
+        <StatementReconcile open={showReconcile} onClose={() => setShowReconcile(false)} projectId={projectId} cardId={selectedBox.id} envelopeId={selectedEnvelope.id}
+          userId={userId} userName={userName}
+          expenses={expenses.filter((e) => e.envelopeId === selectedEnvelope.id).map((e) => ({
+            id: e.id, displayNumber: e.displayNumber, supplier: e.supplier, totalAmount: e.totalAmount, pleoAmount: e.pleoAmount, conflictType: e.conflictType,
+            date: e.date instanceof Date ? `${e.date.getFullYear()}-${String(e.date.getMonth() + 1).padStart(2, "0")}-${String(e.date.getDate()).padStart(2, "0")}` : "",
+          }))}
+          onDone={(msg) => { showToast("success", msg); void loadData(); }} />
+      )}
 
       {/* Header */}
       <div className="mt-[53px]">
@@ -1884,6 +1920,18 @@ export default function BoxesPage() {
             <div className="flex items-center gap-4">
               <h1 className="text-xl font-semibold tracking-tight text-slate-900">Cajas</h1>
               <div className="ml-4 flex items-center gap-1">
+                <button
+                  onClick={() => { setMainTab("hoy"); setSelectedBox(null); setSelectedEnvelope(null); setSelectedTransferEnvelope(null); setSearchTerm(""); }}
+                  className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-[13px] transition-colors ${mainTab === "hoy" ? "font-medium text-slate-900 bg-[#F1F1F3]" : "text-slate-500 hover:text-slate-700"}`}>
+                  <LayoutDashboard size={15} /> Hoy
+                </button>
+                <button
+                  onClick={() => { setMainTab("bandeja"); setSelectedBox(null); setSelectedEnvelope(null); setSelectedTransferEnvelope(null); setSearchTerm(""); }}
+                  className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-[13px] transition-colors ${mainTab === "bandeja" ? "font-medium text-slate-900 bg-[#F1F1F3]" : "text-slate-500 hover:text-slate-700"}`}>
+                  <InboxIcon size={15} /> Bandeja
+                  {inboxCount > 0 && <span className="text-xs tabular-nums text-amber-800">{inboxCount}</span>}
+                </button>
+                <span aria-hidden className="mx-1 h-4 w-px bg-slate-200" />
                 <button
                   onClick={() => { setMainTab("tarjetas"); setSelectedBox(null); setSelectedEnvelope(null); setSelectedTransferEnvelope(null); setSearchTerm(""); }}
                   className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-[13px] transition-colors ${mainTab === "tarjetas" ? "font-medium text-slate-900 bg-[#F1F1F3]" : "text-slate-500 hover:text-slate-700"}`}>
@@ -1917,12 +1965,12 @@ export default function BoxesPage() {
               {/* En Efectivo el botón se oculta pero conserva su hueco, para que la
                   cabecera no cambie de altura al cambiar de pestaña. */}
               <button
-                aria-hidden={mainTab === "cash"}
-                tabIndex={mainTab === "cash" ? -1 : 0}
+                aria-hidden={!["tarjetas", "transfers"].includes(mainTab)}
+                tabIndex={!["tarjetas", "transfers"].includes(mainTab) ? -1 : 0}
                 onClick={() => mainTab === "tarjetas"
                   ? (setBoxForm({ name: "", code: "", department: "" }), setShowCreateBoxModal(true))
                   : (setTransferEnvelopeForm(emptyTransferEnvelopeForm), setShowCreateTransferEnvelopeModal(true))}
-                className={`flex items-center gap-2 px-3 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium ${mainTab === "cash" ? "invisible" : ""}`}>
+                className={`flex items-center gap-2 px-3 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium ${!["tarjetas", "transfers"].includes(mainTab) ? "invisible" : ""}`}>
                 <Plus size={16} /> {mainTab === "tarjetas" ? "Nueva tarjeta" : "Nuevo sobre"}
               </button>
             </div>
@@ -1931,7 +1979,11 @@ export default function BoxesPage() {
       </div>
 
       {/* Main Content */}
-      {mainTab === "cash" ? (
+      {mainTab === "hoy" ? (
+        <TodayPanel projectId={projectId} onGo={goTo} />
+      ) : mainTab === "bandeja" ? (
+        <BoxInbox projectId={projectId} userId={userId} userName={userName} subAccounts={subAccounts} onToast={showToast} onChanged={loadData} />
+      ) : mainTab === "cash" ? (
         <CashBox
           projectId={projectId}
           projectName={projectName}
@@ -2201,6 +2253,7 @@ export default function BoxesPage() {
                               <>
                                 <MenuItem onClick={() => { close(); router.push(`/project/${projectId}/accounting/document-center?doc=card-env:${selectedEnvelope.id}`); }}>Ver en documentación</MenuItem>
                                 {open && <MenuItem onClick={() => { close(); setShowImportModal(true); }}>Importar Excel de la tarjeta</MenuItem>}
+                                {open && <MenuItem onClick={() => { close(); setShowReconcile(true); }}>Conciliar extracto</MenuItem>}
                                 {open && envelopeExpenses.length > 0 && <MenuItem onClick={() => { close(); setReceiptFiles([]); setShowReceiptImportModal(true); }}>Importar recibos</MenuItem>}
                               </>
                             )}

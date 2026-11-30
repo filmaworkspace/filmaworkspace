@@ -98,18 +98,18 @@ service firebase.storage {
     }
 
     match /projects/{projectId}/{folder}/{allPaths=**} {
-      allow read: if folder in ['invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash'] &&
+      allow read: if folder in ['invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash', 'boxInbox'] &&
                      (isAdmin() || hasAccounting(projectId));
-      allow write: if notImpersonating() && (folder in ['invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash'] &&
+      allow write: if notImpersonating() && (folder in ['invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash', 'boxInbox'] &&
                       (isAdmin() || hasAccounting(projectId)));
     }
 
     // Otras carpetas de proyecto que pueda haber: como antes (lee el
     // proyecto, escribe contabilidad o configuración).
     match /projects/{projectId}/{folder}/{allPaths=**} {
-      allow read: if !(folder in ['audit', 'crew', 'cover', 'invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash']) &&
+      allow read: if !(folder in ['audit', 'crew', 'cover', 'invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash', 'boxInbox']) &&
                      (isAdmin() || hasProjectAccess(projectId));
-      allow write: if notImpersonating() && (!(folder in ['audit', 'crew', 'cover', 'invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash']) &&
+      allow write: if notImpersonating() && (!(folder in ['audit', 'crew', 'cover', 'invoices', 'pos', 'receipts', 'cardExpenses', 'transferExpenses', 'transferEnvelopes', 'cash', 'boxInbox']) &&
                       (isAdmin() || hasPermission(projectId, 'accounting') || hasPermission(projectId, 'config')));
     }
 

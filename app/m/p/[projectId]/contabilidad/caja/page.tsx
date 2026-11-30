@@ -3,10 +3,11 @@
 // Caja de un proyecto (Contabilidad), para quien la lleva: firmas pendientes,
 // efectivo de cada caja y anticipos sin justificar.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronRight, PenLine } from "lucide-react";
+import { Camera, ChevronRight, Loader2, PenLine } from "lucide-react";
+import { addToInbox } from "@/lib/box/inbox";
 import { useUser } from "@/contexts/UserContext";
 import { isCashierIn, loadCashierProject, type CashierData } from "@/lib/box/cashier";
 import { ENV_COLOR, MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
@@ -19,6 +20,18 @@ export default function MobileProjectCash() {
   const { user } = useUser();
   const mp = useMobileProject(projectId);
   const [data, setData] = useState<CashierData | null | false>(null);
+  const photo = useRef<HTMLInputElement>(null);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(0);
+  const sendPhotos = async (files: File[]) => {
+    if (!user?.uid || !files.length) return;
+    setSending(true);
+    let ok = 0;
+    for (const f of files) { try { await addToInbox(projectId, f, { uid: user.uid, name: user.name }, "app"); ok++; } catch { /* se informa abajo */ } }
+    setSending(false);
+    setSent((n) => n + ok);
+    if (ok < files.length) alert(`No se ${files.length - ok === 1 ? "ha podido subir un documento" : `han podido subir ${files.length - ok} documentos`}. Inténtalo de nuevo con conexión.`);
+  };
   const load = useCallback(async () => {
     if (!user?.uid || !mp) return;
     if (!(await isCashierIn(user.uid, projectId))) { setData(false); return; }
@@ -39,6 +52,15 @@ export default function MobileProjectCash() {
   return (
     <PullToRefresh onRefresh={load}>
       <div className="mb-6"><MobileHeader back={`/m/p/${projectId}/contabilidad`} backLabel="Contabilidad" crumbs={[mp.project.name, "Contabilidad"]} title="Caja" accent={ENV_COLOR.accounting} /></div>
+
+      <input ref={photo} type="file" accept="image/*,application/pdf" capture="environment" multiple className="hidden"
+        onChange={(e) => { void sendPhotos([...(e.target.files || [])]); e.target.value = ""; }} />
+      <button type="button" onClick={() => photo.current?.click()} disabled={sending}
+        className="mb-6 flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-white active:opacity-90 disabled:opacity-70" style={{ background: ENV_COLOR.accounting }}>
+        {sending ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
+        <span className="flex-1 text-left text-[15px] font-semibold">{sending ? "Enviando…" : "Fotografiar ticket"}</span>
+        {sent > 0 && !sending && <span className="text-xs text-white/80">{sent} {sent === 1 ? "enviado" : "enviados"} a la bandeja</span>}
+      </button>
 
       <section className="mb-6">
         <SectionTitle count={data.pending.length}>Para firmar</SectionTitle>

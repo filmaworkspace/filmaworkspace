@@ -19,6 +19,8 @@ import {
 } from "@/components/ds";
 import SearchBar, { type SearchField } from "@/components/SearchBar";
 import { SignInApp } from "@/components/box/SignInApp";
+import { checkExpense } from "@/lib/box/checks";
+import { lookupSupplier, saveBoxSupplier } from "@/lib/box/suppliers";
 import type { SignDirection, SignMoment } from "@/lib/box/signatures";
 import { matchAmount, matchCode, matchWords } from "@/lib/search";
 import {
@@ -281,6 +283,17 @@ export default function CashBox({ projectId, projectName, userId, userName, subA
   };
 
   const formTotals = form ? lineTotals(form.lines) : { base: 0, vat: 0, total: 0 };
+  // Avisos del gasto (NIF, IVA, límite legal de pagos en efectivo) y proveedor por CIF.
+  const formIssues = form ? checkExpense({
+    documentType: form.documentType, supplierTaxId: form.supplierTaxId, date: form.date,
+    lines: form.lines.filter((l) => l.baseAmount > 0), paidInCash: form.kind === "expense",
+  }) : [];
+  const fillSupplier = async () => {
+    const tax = form?.supplierTaxId.trim();
+    if (!form || !tax || form.supplier.trim()) return;
+    const hit = await lookupSupplier(projectId, userId, tax).catch(() => null);
+    if (hit?.name) setForm((f) => (!f || f.supplier.trim() ? f : { ...f, supplier: hit.name }));
+  };
   const settleAdvance = form?.kind === "settle" || form?.kind === "return" ? openAdvances.find((x) => x.advance.id === form.advanceId) : undefined;
 
   const submitForm = async () => {
@@ -323,6 +336,9 @@ export default function CashBox({ projectId, projectName, userId, userName, subA
         const { number } = await createMovement({ ...base, type: "advance", amount, personName: form.personName.trim(), personDepartment: form.personDepartment, description: base.description || "Anticipo a justificar", ...att });
       }
 
+      if ((form.kind === "expense" || form.kind === "settle") && form.supplierTaxId.trim() && form.supplier.trim()) {
+        void saveBoxSupplier(projectId, form.supplierTaxId, form.supplier, userId).catch(() => {});
+      }
       if (form.kind === "expense") {
         if (!form.supplier.trim()) throw new Error("Indica el proveedor");
         if (formTotals.total <= 0) throw new Error("Añade al menos una línea con importe");
@@ -899,7 +915,7 @@ export default function CashBox({ projectId, projectName, userId, userName, subA
             {(form.kind === "expense" || form.kind === "settle") && (
               <div className="grid grid-cols-[1fr_150px_130px] gap-3">
                 <Field label="Proveedor"><Input value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} autoFocus /></Field>
-                <Field label="NIF"><Input value={form.supplierTaxId} onChange={(e) => setForm({ ...form, supplierTaxId: e.target.value })} className="tabular-nums" /></Field>
+                <Field label="NIF"><Input value={form.supplierTaxId} onChange={(e) => setForm({ ...form, supplierTaxId: e.target.value.toUpperCase() })} onBlur={() => void fillSupplier()} className="font-mono" /></Field>
                 <Field label="Documento">
                   <Select value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value as "ticket" | "invoice" })}>
                     <option value="ticket">Ticket</option>
@@ -907,6 +923,14 @@ export default function CashBox({ projectId, projectName, userId, userName, subA
                   </Select>
                 </Field>
               </div>
+            )}
+
+            {(form.kind === "expense" || form.kind === "settle") && formIssues.length > 0 && (
+              <ul className="space-y-1">
+                {formIssues.map((x) => (
+                  <li key={x.code} className={`text-[13px] ${x.level === "error" ? "text-red-700" : "text-amber-800"}`}>{x.text}</li>
+                ))}
+              </ul>
             )}
 
             <div className={`grid gap-3 ${form.kind === "expense" || form.kind === "settle" ? "grid-cols-[150px_1fr]" : "grid-cols-[150px_1fr]"}`}>

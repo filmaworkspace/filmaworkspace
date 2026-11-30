@@ -538,6 +538,12 @@ service cloud.firestore {
                          resource.data.status != 'accounted');
       }
 
+      // Bandeja de entrada de BOX: tickets y facturas por revisar y asignar.
+      match /boxInbox/{itemId} {
+        allow read, create, update: if projectOpen(projectId) && canUseBox(projectId);
+        allow delete: if projectOpen(projectId) && (isAdmin() || isEPorPM(projectId) || isAccExtended(projectId));
+      }
+
       // Firmas en la app del cajero (anticipos, entregas de tickets, liquidaciones).
       match /boxSignatures/{requestId} {
         allow read, create, update: if projectOpen(projectId) && (isAdmin() || isEPorPM(projectId) || isAccountant(projectId) || isBoxUser(projectId));
