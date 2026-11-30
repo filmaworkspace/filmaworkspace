@@ -6,7 +6,8 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronRight, Receipt, Users } from "lucide-react";
+import { ChevronRight, QrCode, Receipt, Users } from "lucide-react";
+import { canScanAccreditations } from "@/components/mobile/roles";
 import { useMobileData } from "@/components/mobile/MobileData";
 import { coverGradient } from "@/lib/projectCover";
 import { Empty } from "@/components/mobile/ui";
@@ -31,7 +32,7 @@ export default function MobileProject() {
       detail: [approvals.length ? `${approvals.length} por aprobar` : "", rejected ? `${rejected} ${rejected === 1 ? "rechazado" : "rechazados"}` : "", myDocs.length && !rejected ? `${myDocs.length} ${myDocs.length === 1 ? "documento tuyo" : "documentos tuyos"} en curso` : ""].filter(Boolean).join(" · ") || "Presupuesto, POs, facturas y caja",
       alert: approvals.length + rejected,
     },
-    mp.team && { href: `/m/p/${projectId}/equipo`, label: "Equipo", icon: Users, color: "#0F172A", detail: "Crew y calendario", alert: 0 },
+    mp.team && { href: `/m/p/${projectId}/equipo`, label: "Equipo", icon: Users, color: "#6BA319", detail: "Crew y calendario", alert: 0 },
   ].filter(Boolean) as { href: string; label: string; icon: React.ElementType; color: string; detail: string; alert: number }[];
 
   return (
@@ -47,7 +48,18 @@ export default function MobileProject() {
         </div>
       </div>
 
-      {envs.length === 0 ? <Empty>No tienes acceso a ningún entorno de este proyecto</Empty> : (
+      {canScanAccreditations(member) && (
+        <Link href={`/m/p/${projectId}/acreditaciones`} className="flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3.5 text-white active:opacity-90">
+          <QrCode size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold">Escanear acreditaciones</span>
+            <span className="block text-xs text-white/70">Comprueba en el set quién es y si su acreditación vale</span>
+          </span>
+          <ChevronRight size={18} className="text-white/50" />
+        </Link>
+      )}
+
+      {envs.length === 0 ? (canScanAccreditations(member) ? null : <Empty>No tienes acceso a ningún entorno de este proyecto</Empty>) : (
         <div className="space-y-3">
           {envs.map((e) => (
             <Link key={e.href} href={e.href} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-4 active:bg-slate-50">

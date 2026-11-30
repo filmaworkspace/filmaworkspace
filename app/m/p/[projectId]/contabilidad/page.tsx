@@ -18,7 +18,7 @@ import { isCashierIn, loadCashierProject, type CashierData } from "@/lib/box/cas
 import { useMobileData } from "@/components/mobile/MobileData";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { ApprovalRow, Card, DocRow, Empty, SectionTitle, ago, money } from "@/components/mobile/ui";
-import { MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
+import { ENV_COLOR, MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
 
 interface Budget { budgeted: number; committed: number; actual: number; available: number; tight: { code: string; used: number; budgeted: number }[] }
 interface RecentDoc { kind: "po" | "invoice"; id: string; number: string; supplier: string; base: number; currency: string; status: string; tone: string; at: Date | null; text: string }
@@ -100,7 +100,7 @@ export default function MobileAccounting() {
   return (
     <PullToRefresh onRefresh={async () => { await Promise.all([reload(), load()]); }}>
     <div className="space-y-7">
-      <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Contabilidad" />
+      <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Contabilidad" accent={ENV_COLOR.accounting} />
 
       {approvals.length > 0 && (
         <section>

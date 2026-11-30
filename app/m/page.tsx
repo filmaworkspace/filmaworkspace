@@ -117,7 +117,7 @@ export default function MobileHome() {
                           <p className="mt-0.5 flex items-center gap-3 text-xs text-slate-500">
                             {i?.role && <span className="truncate">{i.role}</span>}
                             {i?.accounting && <span className="flex items-center gap-1"><Receipt size={12} className="text-[#2F52E0]" /> Contabilidad</span>}
-                            {i?.team && <span className="flex items-center gap-1"><Users size={12} className="text-slate-500" /> Equipo</span>}
+                            {i?.team && <span className="flex items-center gap-1"><Users size={12} className="text-[#6BA319]" /> Equipo</span>}
                           </p>
                         </div>
                         <ChevronRight size={18} className="shrink-0 text-slate-300" />

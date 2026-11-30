@@ -45,6 +45,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     valid: !reason, reason, name, role: c.role || "", department: c.department || "",
     crewNumber: c.crewNumber || "", photoUrl: c.documents?.photoAccreditation || c.photoUrl || null,
-    projectName: p.name || "", start, end,
+    projectId: a.projectId, projectName: p.name || "", start, end,
   }, { headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 }

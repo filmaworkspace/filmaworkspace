@@ -9,7 +9,7 @@ import { useParams } from "next/navigation";
 import { ChevronRight, PenLine } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { isCashierIn, loadCashierProject, type CashierData } from "@/lib/box/cashier";
-import { MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
+import { ENV_COLOR, MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
 import { directionLabel, MOMENT_LABEL } from "@/lib/box/signatures";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { Card, Empty, SectionTitle, ago, money } from "@/components/mobile/ui";
@@ -38,7 +38,7 @@ export default function MobileProjectCash() {
 
   return (
     <PullToRefresh onRefresh={load}>
-      <div className="mb-6"><MobileHeader back={`/m/p/${projectId}/contabilidad`} backLabel="Contabilidad" crumbs={[mp.project.name, "Contabilidad"]} title="Caja" /></div>
+      <div className="mb-6"><MobileHeader back={`/m/p/${projectId}/contabilidad`} backLabel="Contabilidad" crumbs={[mp.project.name, "Contabilidad"]} title="Caja" accent={ENV_COLOR.accounting} /></div>
 
       <section className="mb-6">
         <SectionTitle count={data.pending.length}>Para firmar</SectionTitle>

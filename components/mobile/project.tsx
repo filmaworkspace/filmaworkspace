@@ -58,13 +58,19 @@ export function NoProjectAccess() {
   );
 }
 
+/** Color de cada entorno (como en la web). */
+export const ENV_COLOR = { accounting: "#2F52E0", team: "#6BA319" } as const;
+
 /** Cabecera con vuelta atrás y migas: Proyecto › Entorno. */
-export function MobileHeader({ back, backLabel, title, subtitle, crumbs }: { back: string; backLabel: string; title: string; subtitle?: string; crumbs?: string[] }) {
+export function MobileHeader({ back, backLabel, title, subtitle, crumbs, accent }: { back: string; backLabel: string; title: string; subtitle?: string; crumbs?: string[]; accent?: string }) {
   return (
     <div>
       <Link href={back} className="-ml-1 inline-flex h-9 items-center gap-1 text-[13px] text-slate-500"><ArrowLeft size={16} /> {backLabel}</Link>
       {crumbs && crumbs.length > 0 && <p className="text-[12px] font-medium uppercase tracking-wide text-slate-400">{crumbs.join(" · ")}</p>}
-      <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{title}</h1>
+      <h1 className="flex items-center gap-2.5 text-[22px] font-semibold leading-tight tracking-tight">
+        {accent && <span aria-hidden className="h-5 w-1.5 rounded-full" style={{ background: accent }} />}
+        {title}
+      </h1>
       {subtitle && <p className="mt-1 text-[13px] text-slate-500">{subtitle}</p>}
     </div>
   );

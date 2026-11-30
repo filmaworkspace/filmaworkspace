@@ -9,7 +9,7 @@ import { CalendarDays, Mail, Phone, Search } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { Card, Empty, SectionTitle } from "@/components/mobile/ui";
-import { MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
+import { ENV_COLOR, MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
 import { useParams } from "next/navigation";
 
 interface Person { id: string; name: string; role: string; department: string; phone: string; email: string; status: string }
@@ -66,7 +66,7 @@ export default function MobileTeam() {
   return (
     <PullToRefresh onRefresh={load}>
       <div className="space-y-7">
-        <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Equipo" />
+        <MobileHeader back={`/m/p/${projectId}`} backLabel={mp.project.name} crumbs={[mp.project.name]} title="Equipo" accent={ENV_COLOR.team} />
 
         {events !== null && (
           <section>
