@@ -17,6 +17,7 @@ import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import { auth, db } from "@/lib/firebase";
 import { getScopedDocs, scopeFromMember, type DocScope } from "@/lib/accountingScope";
 import { loadBudgetFigures } from "@/lib/budgetFigures";
+import { ApproverWorkload } from "@/components/accounting/ApproverWorkload";
 import { ApprovalSteps } from "@/components/accounting/ApprovalFlow";
 import { approveDoc, rejectDoc, requestInfo } from "@/lib/approvalOps";
 import type { PendingKind } from "@/lib/myPending";
@@ -71,6 +72,7 @@ import {
   User,
   X,
   XCircle,
+  Users,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -275,6 +277,8 @@ export default function ApprovalsPage() {
   const [showInfoRequestModal, setShowInfoRequestModal] = useState(false);
   const [infoRequestMessage, setInfoRequestMessage] = useState("");
   const [members, setMembers] = useState<Record<string, string>>({});
+  const [canSeeWorkload, setCanSeeWorkload] = useState(false);
+  const [workloadOpen, setWorkloadOpen] = useState(false);
 
   // Bloquea el scroll de la página de detrás mientras cualquiera de los
   // modales de aprobación/rechazo/solicitud de información está abierto.
@@ -319,6 +323,7 @@ export default function ApprovalsPage() {
       let localUserRole = "", localUserDepartment = "", localUserPosition = "";
       const memberDoc = await getDoc(doc(db, `projects/${id}/members`, userId!));
       scopeRef.current = scopeFromMember(userId!, memberDoc.exists() ? (memberDoc.data() as any) : null);
+      if (memberDoc.exists()) setCanSeeWorkload(memberDoc.data().accountingAccessLevel === "accounting_extended" || ["EP", "PM"].includes(memberDoc.data().role));
       if (memberDoc.exists()) { const d = memberDoc.data(); localUserRole = d.role || ""; localUserDepartment = d.department || ""; localUserPosition = d.position || ""; setUserRole(localUserRole); setUserDepartment(localUserDepartment); setUserPosition(localUserPosition); }
 
       const subAccountsMap: Record<string, any> = {};
@@ -774,13 +779,18 @@ export default function ApprovalsPage() {
           </>
         }
         actions={
+          <span className="flex items-center gap-4">
+          {canSeeWorkload && <Button size="sm" onClick={() => setWorkloadOpen(true)}><Users size={13} /> Por aprobador</Button>}
           <span className="hidden items-center gap-4 text-xs text-slate-500 md:flex">
             <span><span className="tabular-nums text-slate-900">{userStats.approvedToday}</span> hoy</span>
             <span><span className="tabular-nums text-slate-900">{userStats.approvedThisWeek}</span> esta semana</span>
             <span><span className="tabular-nums text-slate-900">{userStats.approvedThisMonth}</span> este mes</span>
           </span>
+          </span>
         }
       />
+
+      <ApproverWorkload open={workloadOpen} onClose={() => setWorkloadOpen(false)} projectId={id} />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <SearchBar fields={APPROVAL_FIELDS} field={apprField} onField={setApprField} value={apprSearch} onChange={setApprSearch} count={filteredApprovals.length} />

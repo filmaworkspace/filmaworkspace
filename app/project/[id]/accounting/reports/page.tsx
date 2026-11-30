@@ -15,6 +15,7 @@ import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { auth, db } from "@/lib/firebase";
 import { loadBudgetFigures } from "@/lib/budgetFigures";
+import { assumeInvoice, assumePo, loadLedgerAssumingApproved } from "@/lib/assumeApproved";
 import {
   collection,
   doc,
@@ -475,6 +476,9 @@ export default function ReportsPage() {
   const [projectName, setProjectName] = useState("");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState<string | null>(null);
+  // Contabilidad ampliada: informes con el supuesto «todo aprobado» (no guarda nada)
+  const [canAssume, setCanAssume] = useState(false);
+  const [assumeApproved, setAssumeApproved] = useState(false);
   const [counts, setCounts] = useState({ pos: 0, invoices: 0, suppliers: 0, accounts: 0, cardExpenses: 0, transferExpenses: 0 });
   const [userId, setUserId] = useState<string | null>(null);
   const [hasAccess, setHasAccess] = useState(false);
@@ -571,6 +575,7 @@ export default function ReportsPage() {
         return;
       }
       setHasAccess(true);
+      setCanAssume(accountingLevel === "accounting_extended" || !!isEPorPM);
       
       const projectDoc = await getDoc(doc(db, "projects", id));
       if (projectDoc.exists()) setProjectName(projectDoc.data().name || "Proyecto");
@@ -752,7 +757,19 @@ export default function ReportsPage() {
 
   // Build a title string "PROJECT · Report name"
   const makeTitle = (reportType: ReportType) =>
-    `${projectName ? projectName.toUpperCase() + " · " : ""}${REPORT_INFO[reportType].title.toUpperCase()}`;
+    `${projectName ? projectName.toUpperCase() + " · " : ""}${REPORT_INFO[reportType].title.toUpperCase()}${assumeApproved ? " · SUPUESTO: TODO APROBADO" : ""}`;
+  const dl = (c: SelectedColumn[], r: (string | number)[][], t: string, name: string) => downloadXLSX(c, r, t, assumeApproved ? `${name}_supuesto_todo_aprobado` : name);
+  // Lecturas con el supuesto aplicado (si está activo)
+  type Snap = { docs: { id: string; data: () => any }[] };
+  const readAs = async (q: Parameters<typeof getDocs>[0], kind: "po" | "invoice" | "card" | "transferEnvelope" | "other"): Promise<Snap> => {
+    const snap = await getDocs(q);
+    if (!assumeApproved || kind === "other") return snap as unknown as Snap;
+    const f = kind === "po" ? assumePo : kind === "invoice" ? assumeInvoice
+      : kind === "card" ? (e: any) => (e.status === "pending" || e.status === "reviewed" ? { ...e, status: "accounted" } : e)
+      : (e: any) => (e.status === "draft" || e.status === "pending_approval" ? { ...e, status: "settled" } : e);
+    return { docs: snap.docs.map((d) => { const v = f(d.data()); return { id: d.id, data: () => v }; }) };
+  };
+  const ledgerFor = (pid: string) => (assumeApproved ? loadLedgerAssumingApproved(pid) : loadLedger(pid));
 
   // Convert a row of mixed values:
   //   - numbers stay as numbers (so XLSX can SUM them)
@@ -777,7 +794,7 @@ export default function ReportsPage() {
       const dataRows: (string | number)[][] = [];
       const figures = await loadBudgetFigures(id as string);
       // Mismo libro que la página de Presupuesto (lib/budgetLedger): las cifras cuadran siempre.
-      const ledger = await loadLedger(id as string);
+      const ledger = await ledgerFor(id as string);
       
       for (const accountDoc of accountsSnapshot.docs) {
         const accountData = accountDoc.data();
@@ -810,14 +827,14 @@ export default function ReportsPage() {
         subRows.forEach(r => dataRows.push(toXlsxRow(columns, r)));
       }
 
-      downloadXLSX(columns, dataRows, makeTitle("budget"), `Presupuesto_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("budget"), `Presupuesto_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generatePOsListReport = async (columns: SelectedColumn[]) => {
     setGenerating("pos_list");
     try {
-      const posSnapshot = await getDocs(query(collection(db, `projects/${id}/pos`), orderBy("createdAt", "desc")));
+      const posSnapshot = await readAs(query(collection(db, `projects/${id}/pos`), orderBy("createdAt", "desc")), "po");
       const dataRows: (string | number)[][] = [];
       
       for (const docSnap of posSnapshot.docs) {
@@ -832,18 +849,18 @@ export default function ReportsPage() {
           itemCount: (data.items || []).length,
         }));
       }
-      downloadXLSX(columns, dataRows, makeTitle("pos_list"), `POs_Listado_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("pos_list"), `POs_Listado_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generatePOsItemsReport = async (columns: SelectedColumn[]) => {
     setGenerating("pos_items");
     try {
-      const posSnapshot = await getDocs(query(collection(db, `projects/${id}/pos`), orderBy("createdAt", "desc")));
+      const posSnapshot = await readAs(query(collection(db, `projects/${id}/pos`), orderBy("createdAt", "desc")), "po");
       const invoicesSnapshot = await getDocs(collection(db, `projects/${id}/invoices`));
       
       void invoicesSnapshot;
-      const ledger = await loadLedger(id as string);
+      const ledger = await ledgerFor(id as string);
       const dataRows: (string | number)[][] = [];
       
       for (const docSnap of posSnapshot.docs) {
@@ -909,14 +926,14 @@ export default function ReportsPage() {
           }
         });
       }
-      downloadXLSX(columns, dataRows, makeTitle("pos_items"), `POs_Items_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("pos_items"), `POs_Items_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generateInvoicesReport = async (columns: SelectedColumn[]) => {
     setGenerating("invoices");
     try {
-      const invoicesSnapshot = await getDocs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")));
+      const invoicesSnapshot = await readAs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")), "invoice");
       const dataRows: (string | number)[][] = [];
       
       invoicesSnapshot.docs.forEach(docSnap => {
@@ -941,14 +958,14 @@ export default function ReportsPage() {
           createdAt: formatDate(data.createdAt), paidAt: formatDate(data.paidAt),
         }));
       });
-      downloadXLSX(columns, dataRows, makeTitle("invoices"), `Facturas_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("invoices"), `Facturas_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generateInvoicesAccountingReport = async (columns: SelectedColumn[], filters: InvoiceBookFilters) => {
     setGenerating("invoices_accounting");
     try {
-      const invoicesSnapshot = await getDocs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")));
+      const invoicesSnapshot = await readAs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")), "invoice");
       const dataRows: (string | number)[][] = [];
 
       invoicesSnapshot.docs.forEach(docSnap => {
@@ -988,7 +1005,7 @@ export default function ReportsPage() {
           createdAt: formatDate(data.createdAt), paidAt: formatDate(data.paidAt),
         }));
       });
-      downloadXLSX(columns, dataRows, makeTitle("invoices"), `Libro_Facturas_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("invoices"), `Libro_Facturas_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
@@ -1007,14 +1024,14 @@ export default function ReportsPage() {
           paymentTerms: data.paymentTerms || "", totalPOs: data.totalPOs || 0, totalInvoiced: data.totalInvoiced || 0,
         }));
       });
-      downloadXLSX(columns, dataRows, makeTitle("suppliers"), `Proveedores_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("suppliers"), `Proveedores_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generateInvoicesItemsReport = async (columns: SelectedColumn[]) => {
     setGenerating("invoices_items");
     try {
-      const invoicesSnapshot = await getDocs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")));
+      const invoicesSnapshot = await readAs(query(collection(db, `projects/${id}/invoices`), orderBy("createdAt", "desc")), "invoice");
       const dataRows: (string | number)[][] = [];
       invoicesSnapshot.docs.forEach(docSnap => {
         const data = docSnap.data();
@@ -1057,14 +1074,14 @@ export default function ReportsPage() {
           });
         }
       });
-      downloadXLSX(columns, dataRows, makeTitle("invoices_items"), `Facturas_Items_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("invoices_items"), `Facturas_Items_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
   const generatePaymentsReport = async (columns: SelectedColumn[]) => {
     setGenerating("payments");
     try {
-      const invoicesSnapshot = await getDocs(query(collection(db, `projects/${id}/invoices`), orderBy("dueDate", "asc")));
+      const invoicesSnapshot = await readAs(query(collection(db, `projects/${id}/invoices`), orderBy("dueDate", "asc")), "invoice");
       const dataRows: (string | number)[][] = [];
       invoicesSnapshot.docs
         .filter(doc => !["cancelled", "void", "rejected"].includes(doc.data().status))
@@ -1083,7 +1100,7 @@ export default function ReportsPage() {
             paidBy: data.paidByName || "", accountingEntryNumber: data.accountingEntryNumber || "",
           }));
         });
-      downloadXLSX(columns, dataRows, makeTitle("payments"), `Informe_Pagos_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("payments"), `Informe_Pagos_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
@@ -1092,7 +1109,7 @@ export default function ReportsPage() {
     try {
       const [envelopesSnap, expensesSnap] = await Promise.all([
         getDocs(collection(db, `projects/${id}/cardEnvelopes`)),
-        getDocs(query(collection(db, `projects/${id}/cardExpenses`), orderBy("createdAt", "desc"))),
+        readAs(query(collection(db, `projects/${id}/cardExpenses`), orderBy("createdAt", "desc")), "card"),
       ]);
       const envelopesMap = new Map(envelopesSnap.docs.map(d => [d.id, d.data()]));
       const dataRows: (string | number)[][] = [];
@@ -1120,7 +1137,7 @@ export default function ReportsPage() {
           createdBy: exp.createdByName || "",
         }));
       }
-      downloadXLSX(columns, dataRows, makeTitle("box_cards"), `BOX_Tarjetas_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("box_cards"), `BOX_Tarjetas_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
@@ -1128,7 +1145,7 @@ export default function ReportsPage() {
     setGenerating("box_transfers");
     try {
       const [envelopesSnap, expensesSnap] = await Promise.all([
-        getDocs(collection(db, `projects/${id}/transferEnvelopes`)),
+        readAs(collection(db, `projects/${id}/transferEnvelopes`), "transferEnvelope"),
         getDocs(query(collection(db, `projects/${id}/transferExpenses`), orderBy("createdAt", "desc"))),
       ]);
       const envelopesMap = new Map(envelopesSnap.docs.map(d => [d.id, d.data()]));
@@ -1161,7 +1178,7 @@ export default function ReportsPage() {
           }));
         }
       }
-      downloadXLSX(columns, dataRows, makeTitle("box_transfers"), `BOX_Transferencias_${projectName}_${getCurrentDate()}`);
+      dl(columns, dataRows, makeTitle("box_transfers"), `BOX_Transferencias_${projectName}_${getCurrentDate()}`);
     } catch (error) { console.error("Error:", error); } finally { setGenerating(null); }
   };
 
@@ -1238,7 +1255,18 @@ export default function ReportsPage() {
 
   return (
     <Page>
-      <PageHeader title="Informes" />
+      <PageHeader title="Informes" actions={canAssume ? (
+        <label className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-1.5 text-[13px] transition-colors ${assumeApproved ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}
+          title="Los informes cuentan todo lo pendiente de aprobar como aprobado y procesado. No cambia nada en la app.">
+          <input type="checkbox" checked={assumeApproved} onChange={(e) => setAssumeApproved(e.target.checked)} className="h-3.5 w-3.5 accent-white" />
+          Como si todo estuviera aprobado
+        </label>
+      ) : undefined} />
+      {assumeApproved && (
+        <p className="mt-3 rounded-lg border border-slate-200 bg-[#FAFAFA] px-4 py-2.5 text-[13px] text-slate-700">
+          Supuesto activo: las POs pendientes cuentan como aprobadas (comprometen) y las facturas en circuito como aprobadas y codificadas (realizan). Borradores, rechazadas y anuladas no cuentan. Solo afecta a los informes que descargues.
+        </p>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <SearchBar fields={REPORT_FIELDS} field={reportField} onField={setReportField} value={reportSearch} onChange={setReportSearch} count={reportRows.length} />
