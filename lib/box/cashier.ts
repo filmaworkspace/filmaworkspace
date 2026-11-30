@@ -42,6 +42,38 @@ export async function pendingSignatures(projects: CashierProject[]): Promise<Box
   return lists.flat().sort((a, b) => (b.requestedAt?.getTime() || 0) - (a.requestedAt?.getTime() || 0));
 }
 
+/** ¿Lleva la caja de este proyecto? (mismo criterio que las reglas) */
+export async function isCashierIn(uid: string, projectId: string): Promise<boolean> {
+  const u = await getDoc(doc(db, `userProjects/${uid}/projects`, projectId)).catch(() => null);
+  const d = u?.data();
+  if (!d || d.permissions?.accounting === false) return false;
+  return d.boxAccess === true || CASHIER_LEVELS.includes(d.accountingAccessLevel) || ["EP", "PM"].includes(d.role);
+}
+
+/** Caja de un solo proyecto: firmas pendientes, efectivo y anticipos abiertos. */
+export async function loadCashierProject(project: CashierProject): Promise<CashierData> {
+  const [pending, one] = await Promise.all([pendingSignatures([project]), cashOf(project)]);
+  return { projects: [project], pending, floats: one.floats, advances: one.advances.sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+async function cashOf(p: CashierProject) {
+  const [fs, ms] = await Promise.all([
+    getDocs(collection(db, `projects/${p.id}/cashFloats`)).catch(() => null),
+    getDocs(collection(db, `projects/${p.id}/cashMovements`)).catch(() => null),
+  ]);
+  const movements = (ms?.docs || []).map((d) => ({ id: d.id, ...d.data() }) as CashMovement);
+  const floats = (fs?.docs || []).filter((d) => d.data().status !== "closed").map((d) => {
+    const own = movements.filter((m) => m.floatId === d.id);
+    return { projectId: p.id, projectName: p.name, id: d.id, name: d.data().name || "Caja", code: d.data().code || "", balance: balanceOf(own) };
+  });
+  const floatName = new Map(floats.map((f) => [f.id, f.name]));
+  const advances = movements.filter((m) => m.type === "advance").map((m) => {
+    const outstanding = advanceOutstanding(m, movements.filter((x) => x.floatId === m.floatId));
+    return { projectId: p.id, projectName: p.name, id: m.id, number: m.number, personName: m.personName || "—", amount: m.amount, outstanding, date: m.date, floatName: floatName.get(m.floatId) || "Caja" };
+  }).filter((a) => a.outstanding > 0.004);
+  return { floats, advances };
+}
+
 export async function loadCashier(uid: string): Promise<CashierData> {
   const projects = await cashierProjects(uid);
   const [pending, perProject] = await Promise.all([

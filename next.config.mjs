@@ -40,6 +40,12 @@ const nextConfig = {
       // De momento no hay portada: la raíz lleva directamente al login.
       // Temporal (307) para que los navegadores no lo memoricen.
       { source: "/", destination: "/login", permanent: false },
+      // Móvil: Buscar, Actividad y Caja ya no son secciones globales; van
+      // dentro de cada proyecto (Contabilidad). Los enlaces viejos, a Proyectos.
+      { source: "/m/buscar", destination: "/m", permanent: false },
+      { source: "/m/actividad", destination: "/m", permanent: false },
+      { source: "/m/caja/:path*", destination: "/m", permanent: false },
+      { source: "/m/caja", destination: "/m", permanent: false },
     ];
   },
   async headers() {

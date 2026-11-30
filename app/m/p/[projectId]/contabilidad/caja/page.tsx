@@ -1,20 +1,29 @@
 "use client";
 
-// App del cajero: firmas pendientes, saldo de las cajas y anticipos abiertos.
+// Caja de un proyecto (Contabilidad), para quien la lleva: firmas pendientes,
+// efectivo de cada caja y anticipos sin justificar.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { ChevronRight, PenLine } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
-import { loadCashier, type CashierData } from "@/lib/box/cashier";
+import { isCashierIn, loadCashierProject, type CashierData } from "@/lib/box/cashier";
+import { MobileHeader, NoProjectAccess, ProjectSkeleton, useMobileProject } from "@/components/mobile/project";
 import { directionLabel, MOMENT_LABEL } from "@/lib/box/signatures";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { Card, Empty, SectionTitle, ago, money } from "@/components/mobile/ui";
 
-export default function MobileCashier() {
+export default function MobileProjectCash() {
+  const { projectId } = useParams() as { projectId: string };
   const { user } = useUser();
-  const [data, setData] = useState<CashierData | null>(null);
-  const load = useCallback(async () => { if (user?.uid) setData(await loadCashier(user.uid)); }, [user?.uid]);
+  const mp = useMobileProject(projectId);
+  const [data, setData] = useState<CashierData | null | false>(null);
+  const load = useCallback(async () => {
+    if (!user?.uid || !mp) return;
+    if (!(await isCashierIn(user.uid, projectId))) { setData(false); return; }
+    setData(await loadCashierProject({ id: projectId, name: mp.project.name || "" }));
+  }, [user?.uid, mp, projectId]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const on = () => { if (document.visibilityState === "visible") void load(); };
@@ -22,20 +31,21 @@ export default function MobileCashier() {
     return () => document.removeEventListener("visibilitychange", on);
   }, [load]);
 
-  if (!data) return <p className="py-16 text-center text-[13px] text-slate-400">Cargando…</p>;
-  if (!data.projects.length) return <Empty>No llevas la caja de ningún proyecto</Empty>;
-  const many = data.projects.length > 1;
+  if (mp === undefined || data === null) return <ProjectSkeleton />;
+  if (mp === null) return <NoProjectAccess />;
+  if (data === false) return <Empty>No llevas la caja de este proyecto</Empty>;
+  const many = false;
 
   return (
     <PullToRefresh onRefresh={load}>
-      <h1 className="mb-4 text-xl font-semibold tracking-tight">Caja</h1>
+      <div className="mb-6"><MobileHeader back={`/m/p/${projectId}/contabilidad`} backLabel="Contabilidad" crumbs={[mp.project.name, "Contabilidad"]} title="Caja" /></div>
 
       <section className="mb-6">
         <SectionTitle count={data.pending.length}>Para firmar</SectionTitle>
         {data.pending.length === 0 ? <Empty>Nada pendiente de firma</Empty> : (
           <div className="space-y-2">
             {data.pending.map((r) => (
-              <Link key={`${r.projectId}:${r.id}`} href={`/m/caja/${r.projectId}/${r.id}`}
+              <Link key={`${r.projectId}:${r.id}`} href={`/m/p/${projectId}/contabilidad/caja/firma/${r.id}`}
                 className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50">
                 <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-slate-900 text-white"><PenLine size={17} /></span>
                 <span className="min-w-0 flex-1">

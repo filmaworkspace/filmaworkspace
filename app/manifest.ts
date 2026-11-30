@@ -22,7 +22,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Aprobaciones", short_name: "Aprobar", url: "/m/aprobaciones", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Buscar", url: "/m/buscar", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Proyectos", url: "/m", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

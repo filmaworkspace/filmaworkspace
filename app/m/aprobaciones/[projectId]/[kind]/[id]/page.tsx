@@ -31,7 +31,7 @@ export default function MobileApprovalDetail() {
   // Desde un proyecto se vuelve al proyecto; si no, a la bandeja.
   const backParam = useSearchParams().get("back");
   const backHref = backParam?.startsWith("/m/") ? backParam : "/m/aprobaciones";
-  const backLabel = backHref === "/m/aprobaciones" ? "Aprobaciones" : backHref === "/m/buscar" ? "Buscar" : backHref === "/m/actividad" ? "Actividad" : "Volver";
+  const backLabel = backHref === "/m/aprobaciones" ? "Aprobaciones" : backHref.endsWith("/contabilidad") ? "Contabilidad" : backHref === "/m" ? "Proyectos" : "Volver";
   const { user } = useUser();
   const { data, reload } = useMobileData();
   const [d, setD] = useState<DocumentData | null | undefined>(undefined);

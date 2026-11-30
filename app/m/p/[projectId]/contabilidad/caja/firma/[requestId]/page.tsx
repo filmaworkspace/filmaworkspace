@@ -50,7 +50,7 @@ export default function MobileSign() {
       <div className="py-12 text-center">
         <p className="text-[15px] font-semibold text-slate-900">Firmado</p>
         <p className="mt-1 text-[13px] text-slate-500">{r.personName} · {money(r.amount)}</p>
-        <button onClick={() => router.push("/m/caja")} className="mt-6 h-11 rounded-xl bg-slate-900 px-6 text-[14px] font-medium text-white">Volver a Caja</button>
+        <button onClick={() => router.push(`/m/p/${projectId}/contabilidad/caja`)} className="mt-6 h-11 rounded-xl bg-slate-900 px-6 text-[14px] font-medium text-white">Volver a la caja</button>
       </div>
     );
   }
@@ -58,7 +58,7 @@ export default function MobileSign() {
 
   return (
     <div>
-      <button onClick={() => router.push("/m/caja")} className="-ml-1 mb-3 flex items-center gap-1 text-[13px] text-slate-500"><ChevronLeft size={16} /> Caja</button>
+      <button onClick={() => router.push(`/m/p/${projectId}/contabilidad/caja`)} className="-ml-1 mb-3 flex items-center gap-1 text-[13px] text-slate-500"><ChevronLeft size={16} /> Caja</button>
 
       {/* Resumen: lo que tiene que leer quien firma */}
       <div className="rounded-2xl border border-slate-200 bg-white px-5 py-5 text-center">

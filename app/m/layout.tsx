@@ -1,39 +1,31 @@
 "use client";
 
 // Versión móvil: una reducción de la app de escritorio para lo que se hace
-// fuera del ordenador. Cabecera compacta, barra inferior (Inicio, Aprobar,
-// Buscar, Actividad, Perfil) e instalable como app (PWA).
+// fuera del ordenador, ordenada como la web: proyectos > entornos. Barra
+// inferior: Proyectos, Aprobar (solo para quien aprueba) y Perfil.
 
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo } from "react";
-import { Bell, CheckCircle2, CloudOff, Home, Search, User, Wallet } from "lucide-react";
-import { useCashierBadge } from "@/components/mobile/useCashier";
+import { CheckCircle2, CloudOff, FolderOpen, User } from "lucide-react";
+import { useIsApprover } from "@/components/mobile/useIsApprover";
 import { inter } from "@/lib/fonts";
 import { useUser } from "@/contexts/UserContext";
 import { MobileDataProvider, useMobileData } from "@/components/mobile/MobileData";
 import { useServiceWorker } from "@/components/mobile/pwa";
-import { activitySeen, buildActivity, countNew } from "@/lib/mobileActivity";
 
 function BottomNav() {
   const pathname = usePathname() || "";
-  const { user } = useUser();
-  const { data, invitations } = useMobileData();
+  const { data } = useMobileData();
   const pending = data?.approvals.length || 0;
-  // Novedades de Actividad desde la última visita (se recalcula al cambiar de pantalla).
-  const fresh = useMemo(() => (user?.uid && !pathname.startsWith("/m/actividad") ? countNew(buildActivity(data, invitations), activitySeen(user.uid)) : 0),
-    [data, invitations, user?.uid, pathname]);
-  const cashier = useCashierBadge(pathname);
+  const approver = useIsApprover(pending);
   // En la pantalla de firma, sin barra: toda la pantalla para firmar.
-  const signing = /^\/m\/caja\/[^/]+\/[^/]+/.test(pathname);
+  const signing = /\/contabilidad\/caja\/firma\//.test(pathname);
+  // Como en la web: todo por proyecto y entorno. Fuera, solo Aprobar (para quien aprueba).
   const items = [
-    { href: "/m", label: "Inicio", icon: Home, active: pathname === "/m" || pathname.startsWith("/m/p/") },
-    { href: "/m/aprobaciones", label: "Aprobar", icon: CheckCircle2, active: pathname.startsWith("/m/aprobaciones"), badge: pending },
-    ...(cashier.enabled ? [{ href: "/m/caja", label: "Caja", icon: Wallet, active: pathname.startsWith("/m/caja"), badge: cashier.pending }] : []),
-    { href: "/m/buscar", label: "Buscar", icon: Search, active: pathname.startsWith("/m/buscar") },
-    { href: "/m/actividad", label: "Actividad", icon: Bell, active: pathname.startsWith("/m/actividad"), badge: fresh },
-    { href: "/m/perfil", label: "Perfil", icon: User, active: pathname.startsWith("/m/perfil") },
+    { href: "/m", label: "Proyectos", icon: FolderOpen, active: pathname === "/m" || pathname.startsWith("/m/p/"), badge: 0 },
+    ...(approver ? [{ href: "/m/aprobaciones", label: "Aprobar", icon: CheckCircle2, active: pathname.startsWith("/m/aprobaciones"), badge: pending }] : []),
+    { href: "/m/perfil", label: "Perfil", icon: User, active: pathname.startsWith("/m/perfil"), badge: 0 },
   ];
   if (signing) return null;
   return (

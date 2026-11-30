@@ -32,9 +32,9 @@ export function Empty({ children }: { children: React.ReactNode }) {
 export const approvalHref = (a: Pick<PendingApprovalItem, "projectId" | "kind" | "id">) => `/m/aprobaciones/${a.projectId}/${a.kind}/${a.id}`;
 
 /** Fila de una aprobación pendiente: número, proveedor y base imponible. */
-export function ApprovalRow({ a, showProject = true }: { a: PendingApprovalItem; showProject?: boolean }) {
+export function ApprovalRow({ a, showProject = true, back }: { a: PendingApprovalItem; showProject?: boolean; back?: string }) {
   return (
-    <Link href={approvalHref(a)} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+    <Link href={`${approvalHref(a)}${back ? `?back=${encodeURIComponent(back)}` : ""}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="font-mono text-[11px] text-slate-500">{a.number}</span>
@@ -55,9 +55,9 @@ export function ApprovalRow({ a, showProject = true }: { a: PendingApprovalItem;
 const STATE_DOT: Record<MyDocItem["state"], string> = { rejected: "bg-red-500", pending: "bg-amber-500", draft: "bg-slate-300", approved: "bg-emerald-500" };
 
 /** Fila de un documento propio con su estado (abre el detalle). */
-export function DocRow({ d, showProject = true }: { d: MyDocItem; showProject?: boolean }) {
+export function DocRow({ d, showProject = true, back }: { d: MyDocItem; showProject?: boolean; back?: string }) {
   return (
-    <Link href={`/m/aprobaciones/${d.projectId}/${d.kind}/${d.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+    <Link href={`/m/aprobaciones/${d.projectId}/${d.kind}/${d.id}${back ? `?back=${encodeURIComponent(back)}` : ""}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
       <span className={`h-2 w-2 shrink-0 rounded-full ${STATE_DOT[d.state]}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">

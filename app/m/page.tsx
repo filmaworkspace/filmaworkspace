@@ -1,16 +1,21 @@
 "use client";
 
-// Inicio móvil: lo que te espera (aprobaciones e invitaciones) y el estado de
-// tus documentos.
+// Inicio móvil: tus proyectos. Como en la web, todo se ordena por proyecto y,
+// dentro, por entorno (Contabilidad, Equipo). Lo único común a todos los
+// proyectos es Aprobar (en la barra, solo para quien aprueba).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Receipt, Users } from "lucide-react";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { coverGradient } from "@/lib/projectCover";
 import { auth } from "@/lib/firebase";
 import { useUser } from "@/contexts/UserContext";
 import { toast, errorText } from "@/lib/toast";
 import { useMobileData } from "@/components/mobile/MobileData";
-import { ApprovalRow, Card, DocRow, Empty, SectionTitle, money } from "@/components/mobile/ui";
+import { Card, Empty, SectionTitle } from "@/components/mobile/ui";
+import { ROLE_LABEL } from "@/components/mobile/project";
 import { PullToRefresh } from "@/components/mobile/gestures";
 import { InstallCard } from "@/components/mobile/pwa";
 
@@ -19,8 +24,27 @@ export default function MobileHome() {
   const { data, invitations, loading, reload, online, updatedAt } = useMobileData();
   const [busy, setBusy] = useState<string | null>(null);
   const approvals = data?.approvals || [];
-  const docs = data?.myDocs || [];
-  const totalBase = approvals.reduce((t, a) => t + (a.currency === "EUR" ? a.base : 0), 0);
+  // Datos de cada proyecto: fase, tu papel y entornos a los que tienes acceso.
+  const [info, setInfo] = useState<Record<string, { phase: string; role: string; accounting: boolean; team: boolean; cover?: string | null }>>({});
+  const ids = (data?.projects || []).map((p) => p.id).join(",");
+  useEffect(() => {
+    if (!user?.uid || !ids) return;
+    let alive = true;
+    getDocs(collection(db, `userProjects/${user.uid}/projects`)).then(async (ups) => {
+      const rows = await Promise.all(ups.docs.filter((u) => ids.split(",").includes(u.id)).map(async (u) => {
+        const p = await getDoc(doc(db, "projects", u.id)).catch(() => null);
+        const ud = u.data(), pd = p?.data() || {};
+        return [u.id, {
+          phase: pd.phase || "", role: ROLE_LABEL[ud.role] || ud.role || ud.position || "",
+          accounting: !!ud.permissions?.accounting && pd.modules?.accounting !== false,
+          team: !!ud.permissions?.team && pd.modules?.team !== false,
+          cover: pd.coverUrl || null,
+        }] as const;
+      }));
+      if (alive) setInfo(Object.fromEntries(rows));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [user?.uid, ids]);
 
   const answerInvitation = async (id: string, accept: boolean) => {
     setBusy(id);
@@ -55,18 +79,6 @@ export default function MobileHome() {
         <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}</div>
       ) : (
         <>
-          <section>
-            <SectionTitle count={approvals.length} action={approvals.length > 3 ? <Link href="/m/aprobaciones" className="text-[13px] font-medium text-slate-700">Ver todas</Link> : undefined}>
-              Pendiente de ti
-            </SectionTitle>
-            {approvals.length === 0 ? <Empty>Nada pendiente de aprobar</Empty> : (
-              <>
-                {approvals.length > 1 && <p className="mb-2 text-xs text-slate-500">{money(totalBase)} en base imponible</p>}
-                <Card>{approvals.slice(0, 3).map((a) => <ApprovalRow key={`${a.kind}:${a.id}`} a={a} />)}</Card>
-              </>
-            )}
-          </section>
-
           {invitations.length > 0 && (
             <section>
               <SectionTitle count={invitations.length}>Invitaciones</SectionTitle>
@@ -86,27 +98,36 @@ export default function MobileHome() {
           )}
 
           <section>
-            <SectionTitle count={docs.length}>Tus documentos</SectionTitle>
-            {docs.length === 0 ? <Empty>No tienes documentos en curso</Empty> : <Card>{docs.slice(0, 8).map((d) => <DocRow key={`${d.kind}:${d.id}`} d={d} />)}</Card>}
-          </section>
-
-          {(data?.projects.length || 0) > 0 && (
-            <section>
-              <SectionTitle count={data!.projects.length}>Proyectos</SectionTitle>
-              <Card>
+            <SectionTitle count={data?.projects.length || 0}>Proyectos</SectionTitle>
+            {!(data?.projects.length) ? <Empty>Aún no estás en ningún proyecto</Empty> : (
+              <div className="space-y-3">
                 {data!.projects.map((p) => {
                   const n = approvals.filter((a) => a.projectId === p.id).length;
+                  const i = info[p.id];
                   return (
-                    <Link key={p.id} href={`/m/p/${p.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
-                      <span className="min-w-0 flex-1 truncate text-[15px]">{p.name}</span>
-                      {n > 0 && <span className="rounded-full bg-[#EEF1FD] px-2 py-0.5 text-[11px] font-medium text-[#2F52E0]">{n} pendiente{n === 1 ? "" : "s"}</span>}
-                      <ChevronRight size={16} className="shrink-0 text-slate-300" />
+                    <Link key={p.id} href={`/m/p/${p.id}`} className="block overflow-hidden rounded-2xl border border-slate-200 bg-white active:bg-slate-50">
+                      <div className="relative h-16" style={i?.cover ? { backgroundImage: `url(${i.cover})`, backgroundSize: "cover", backgroundPosition: "center" } : { background: coverGradient(p.id) }}>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+                        {i?.phase && <span className="absolute left-3 top-2.5 rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">{i.phase}</span>}
+                        {n > 0 && <span className="absolute right-3 top-2.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white ring-2 ring-white/60">{n}</span>}
+                      </div>
+                      <div className="flex items-center gap-3 px-4 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[16px] font-semibold text-slate-900">{p.name}</p>
+                          <p className="mt-0.5 flex items-center gap-3 text-xs text-slate-500">
+                            {i?.role && <span className="truncate">{i.role}</span>}
+                            {i?.accounting && <span className="flex items-center gap-1"><Receipt size={12} className="text-[#2F52E0]" /> Contabilidad</span>}
+                            {i?.team && <span className="flex items-center gap-1"><Users size={12} className="text-slate-500" /> Equipo</span>}
+                          </p>
+                        </div>
+                        <ChevronRight size={18} className="shrink-0 text-slate-300" />
+                      </div>
                     </Link>
                   );
                 })}
-              </Card>
-            </section>
-          )}
+              </div>
+            )}
+          </section>
         </>
       )}
     </div>

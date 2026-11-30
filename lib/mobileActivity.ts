@@ -37,7 +37,7 @@ export function buildActivity(data: MyPending | null, invitations: { id: string;
     out.push({
       id: `doc:${d.kind}:${d.id}:${d.state}`, at: d.updatedAt, tone,
       title: `${d.number} ${verb}`, detail: [d.supplier, d.detail, d.projectName].filter(Boolean).join(" · "),
-      amount: d.base, href: `/m/aprobaciones/${d.projectId}/${d.kind}/${d.id}?back=/m/actividad`,
+      amount: d.base, href: `/m/aprobaciones/${d.projectId}/${d.kind}/${d.id}?back=/m`,
     });
   }
   for (const i of invitations) {
