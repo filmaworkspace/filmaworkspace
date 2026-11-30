@@ -757,8 +757,8 @@ export default function ReportsPage() {
 
   // Build a title string "PROJECT · Report name"
   const makeTitle = (reportType: ReportType) =>
-    `${projectName ? projectName.toUpperCase() + " · " : ""}${REPORT_INFO[reportType].title.toUpperCase()}${assumeApproved ? " · SUPUESTO: TODO APROBADO" : ""}`;
-  const dl = (c: SelectedColumn[], r: (string | number)[][], t: string, name: string) => downloadXLSX(c, r, t, assumeApproved ? `${name}_supuesto_todo_aprobado` : name);
+    `${projectName ? projectName.toUpperCase() + " · " : ""}${REPORT_INFO[reportType].title.toUpperCase()}${assumeApproved ? " · PROYECCIÓN CON PENDIENTES DE APROBACIÓN" : ""}`;
+  const dl = (c: SelectedColumn[], r: (string | number)[][], t: string, name: string) => downloadXLSX(c, r, t, assumeApproved ? `${name}_proyeccion` : name);
   // Lecturas con el supuesto aplicado (si está activo)
   type Snap = { docs: { id: string; data: () => any }[] };
   const readAs = async (q: Parameters<typeof getDocs>[0], kind: "po" | "invoice" | "card" | "transferEnvelope" | "other"): Promise<Snap> => {
@@ -1257,14 +1257,14 @@ export default function ReportsPage() {
     <Page>
       <PageHeader title="Informes" actions={canAssume ? (
         <label className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-1.5 text-[13px] transition-colors ${assumeApproved ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}
-          title="Los informes cuentan todo lo pendiente de aprobar como aprobado y procesado. No cambia nada en la app.">
+          title="Computa lo pendiente de aprobación como si el circuito estuviera completado. Solo en los informes.">
           <input type="checkbox" checked={assumeApproved} onChange={(e) => setAssumeApproved(e.target.checked)} className="h-3.5 w-3.5 accent-white" />
-          Como si todo estuviera aprobado
+          Proyección con pendientes
         </label>
       ) : undefined} />
       {assumeApproved && (
         <p className="mt-3 rounded-lg border border-slate-200 bg-[#FAFAFA] px-4 py-2.5 text-[13px] text-slate-700">
-          Supuesto activo: las POs pendientes cuentan como aprobadas (comprometen) y las facturas en circuito como aprobadas y codificadas (realizan). Borradores, rechazadas y anuladas no cuentan. Solo afecta a los informes que descargues.
+          Proyección: las POs pendientes de aprobación computan como comprometido y las facturas en circuito como realizado. Borradores, rechazadas y anuladas no cuentan. Solo afecta a los informes que descargues.
         </p>
       )}
 
