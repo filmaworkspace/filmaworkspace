@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       await db.recursiveDelete(db.collection("userBudgetingDrafts").doc(uid));
       await db.recursiveDelete(db.collection("userBudgetingTemplates").doc(uid));
     } catch (draftErr) {
-      console.warn("[delete-user] Budgeting drafts cleanup skipped:", draftErr);
+      console.warn("[delete-user] Slate drafts cleanup skipped:", draftErr);
     }
 
     // 6. Borrar archivos de Storage bajo users/{uid}/ si existen

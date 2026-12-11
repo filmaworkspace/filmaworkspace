@@ -111,7 +111,7 @@ function SubRow({
       else if (e.key === "Escape") setDescription(sub.description);
     };
     return (
-      <div data-budget-row data-drag-row-id={sub.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 px-3 hover:bg-slate-50 group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
+      <div data-budget-row data-drag-row-id={sub.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 px-3 hover:bg-slate-50 group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
         <BudgetingDragHandle onMouseDown={onHandleMouseDown} />
         <span className="!border-l-0" />
         <input
@@ -139,10 +139,10 @@ function SubRow({
   }
 
   return (
-    <div data-budget-row data-drag-row-id={sub.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 px-3 hover:bg-slate-50 group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
+    <div data-budget-row data-drag-row-id={sub.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 px-3 hover:bg-slate-50 group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
       <BudgetingDragHandle onMouseDown={onHandleMouseDown} />
-      <Link href={`/budgeting/${draftId}/accounts/${accountId}/subchapters/${sub.id}`} className="flex items-center justify-center !border-l-0" title="Entrar">
-        <ChevronRight size={13} className="text-slate-300 group-hover:text-[#E86F4A] group-hover:translate-x-0.5 transition-all" />
+      <Link href={`/slate/${draftId}/accounts/${accountId}/subchapters/${sub.id}`} className="flex items-center justify-center !border-l-0" title="Entrar">
+        <ChevronRight size={13} className="text-slate-300 group-hover:text-[#E2762D] group-hover:translate-x-0.5 transition-all" />
       </Link>
       <input autoFocus={autoFocus} value={code} onChange={(e) => setCode(e.target.value)} onBlur={commit} onKeyDown={handleKeyDown}
         className={`${CELL_INPUT} tabular-nums text-xs pl-2`} />
@@ -159,7 +159,7 @@ function SubRow({
                 onClick={() => runSlashCommand(c.cmd)}
                 className="w-full flex flex-col items-start px-2.5 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="text-xs font-medium" style={{ color: "#E86F4A" }}>/{c.cmd}</span>
+                <span className="text-xs font-medium" style={{ color: "#E2762D" }}>/{c.cmd}</span>
                 <span className="text-[10px] text-slate-400">{c.hint}</span>
               </button>
             ))}
@@ -584,7 +584,7 @@ export default function BudgetingChapterPage() {
           derecha, un navegador para saltar directamente a otro Capítulo del presupuesto. */}
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <Link href={`/budgeting/${draftId}`} className="text-xs text-slate-400 hover:text-[#E86F4A] transition-colors">{draft?.name}</Link>
+          <Link href={`/slate/${draftId}`} className="text-xs text-slate-400 hover:text-[#E2762D] transition-colors">{draft?.name}</Link>
           <ChevronRight size={12} className="text-slate-300 flex-shrink-0" />
           <span className="text-xs font-semibold text-slate-900">{chapter.code} {chapter.description}</span>
         </div>
@@ -592,7 +592,7 @@ export default function BudgetingChapterPage() {
         <BudgetingLevelNav
           options={chapterNavOptions}
           currentId={accountId}
-          onNavigate={(id) => router.push(`/budgeting/${draftId}/accounts/${id}`)}
+          onNavigate={(id) => router.push(`/slate/${draftId}/accounts/${id}`)}
           prevTitle="Capítulo anterior"
           nextTitle="Capítulo siguiente"
         />
@@ -624,7 +624,7 @@ export default function BudgetingChapterPage() {
             <BudgetingColumnsMenu title="Columnas">
               <label className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-700">Mostrar cargas sociales</span>
-                <input type="checkbox" checked={fringeVisibility.chapter} onChange={(e) => updateFringeVisibility({ chapter: e.target.checked })} className="accent-[#E86F4A]" />
+                <input type="checkbox" checked={fringeVisibility.chapter} onChange={(e) => updateFringeVisibility({ chapter: e.target.checked })} className="accent-[#E2762D]" />
               </label>
             </BudgetingColumnsMenu>
           </span>

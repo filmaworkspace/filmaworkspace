@@ -238,7 +238,7 @@ export default function QuotePage() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Qué se factura">
                 <Select value={subject} disabled={!draft} onChange={(e) => edit({ subject: e.target.value as BillingQuote["subject"], ...(isService(e.target.value as BillingSubject) ? { projectName: SERVICES[e.target.value as ServiceSubject].name, projectId: null } : {}) })}>
-                  <option value="project">Proyecto</option><option value="budgeting">Budgeting</option><option value="sign">Filma Sign</option><option value="other">Otro concepto</option>
+                  <option value="project">Proyecto</option><option value="budgeting">Slate</option><option value="sign">Filma Sign</option><option value="other">Otro concepto</option>
                 </Select>
               </Field>
               <Field label={subject === "project" ? "Proyecto" : "Concepto"}>

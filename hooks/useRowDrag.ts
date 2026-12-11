@@ -38,7 +38,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type DragOverState = { id: string; position: "before" | "after" } | null;
 
-const INDICATOR_COLOR = "#E86F4A";
+const INDICATOR_COLOR = "#E2762D";
 // `box-shadow` en vez de `border`: se pinta encima sin ocupar espacio propio,
 // así la fila no da un salto de layout de 2px al aparecer/desaparecer el
 // indicador (un `border` sí lo haría, al no tener borde previo que sustituir).

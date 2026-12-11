@@ -97,7 +97,7 @@ export default function BudgetingPhantomRow({
                 onClick={() => runCommand(c.cmd)}
                 className="w-full flex flex-col items-start px-2.5 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="text-xs font-medium" style={{ color: "#E86F4A" }}>/{c.cmd}</span>
+                <span className="text-xs font-medium" style={{ color: "#E2762D" }}>/{c.cmd}</span>
                 <span className="text-[10px] text-slate-400">{c.hint}</span>
               </button>
             ))}

@@ -50,7 +50,7 @@ export default function MetricsPage() {
       { label: "Contabilidad", n: live.filter((p) => (stats[p.id]?.pos ?? 0) + (stats[p.id]?.invoices ?? 0) > 0).length, of: live.length, unit: "proyectos en curso" },
       { label: "Equipo (crew)", n: live.filter((p) => (stats[p.id]?.crew ?? 0) > 0).length, of: live.length, unit: "proyectos en curso" },
       { label: "Control horario", n: live.filter((p) => (stats[p.id]?.horarioDays ?? 0) > 0).length, of: live.length, unit: "proyectos en curso" },
-      { label: "Budgeting", n: regular.filter((u) => u.budgetingAccess).length, of: regular.length, unit: "usuarios" },
+      { label: "Slate", n: regular.filter((u) => u.budgetingAccess).length, of: regular.length, unit: "usuarios" },
     ];
 
     const months12 = Array.from({ length: 12 }, (_, i) => monthKey(new Date(today.getFullYear(), today.getMonth() - (11 - i), 1)));

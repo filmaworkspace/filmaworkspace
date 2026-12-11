@@ -1344,7 +1344,7 @@ export default function BudgetPage() {
               >
                 <FileSpreadsheet size={22} className="text-slate-400" />
                 <span className="text-[13px] font-medium text-slate-900">{isDragging ? "Suelta el archivo" : "Arrastra el archivo o haz clic para elegirlo"}</span>
-                <span className="text-xs text-slate-500">.xlsx o .fwb (Budgeting)</span>
+                <span className="text-xs text-slate-500">.xlsx o .fwb (Slate)</span>
                 <input type="file" accept=".xlsx,.xls,.fwb" onChange={handleImportFile} className="hidden" />
               </label>
 
@@ -1367,7 +1367,7 @@ export default function BudgetPage() {
                     <span>01</span><span>01-01-0200</span><span>Argumento original</span><span className="text-right">5000</span>
                   </div>
                 </div>
-                <p className="text-xs text-slate-500">Subcuenta vacía: fila de cuenta. Con valor: subcuenta de la cuenta indicada. También acepta el .fwb descargado de Budgeting.</p>
+                <p className="text-xs text-slate-500">Subcuenta vacía: fila de cuenta. Con valor: subcuenta de la cuenta indicada. También acepta el .fwb descargado de Slate.</p>
               </div>
             </>
           )}
@@ -1450,7 +1450,7 @@ export default function BudgetPage() {
         <p className="text-[13px] text-slate-600">{confirmDialog?.message}</p>
       </Modal>
 
-      {/* .fwb: qué nivel de Budgeting pasa a ser la subcuenta */}
+      {/* .fwb: qué nivel de Slate pasa a ser la subcuenta */}
       <Modal
         open={showFwbMappingModal}
         onClose={() => { setShowFwbMappingModal(false); setPendingFwbBytes(null); }}
@@ -1463,7 +1463,7 @@ export default function BudgetPage() {
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-[13px] text-slate-600">Contabilidad usa dos niveles y Budgeting tres. Elige qué código se asignará en POs, facturas y cajas.</p>
+          <p className="text-[13px] text-slate-600">Contabilidad usa dos niveles y Slate tres. Elige qué código se asignará en POs, facturas y cajas.</p>
           <BudgetLevelMappingChoice value={fwbSubaccountLevel} onChange={setFwbSubaccountLevel} />
         </div>
       </Modal>

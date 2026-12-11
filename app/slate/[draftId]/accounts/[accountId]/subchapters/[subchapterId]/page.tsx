@@ -131,7 +131,7 @@ function PhantomLineRow({
                 onClick={() => runCommand(c.cmd)}
                 className="w-full flex flex-col items-start px-2.5 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="text-xs font-medium" style={{ color: "#E86F4A" }}>/{c.cmd}</span>
+                <span className="text-xs font-medium" style={{ color: "#E2762D" }}>/{c.cmd}</span>
                 <span className="text-[10px] text-slate-400">{c.hint}</span>
               </button>
             ))}
@@ -199,7 +199,7 @@ function SubchapterFringeRow({
       {columnsConfig.showTags && <span />}
       <Link
         href="?library=fringes"
-        className="flex items-center justify-end gap-1 pl-2 opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-[#E86F4A]"
+        className="flex items-center justify-end gap-1 pl-2 opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-[#E2762D]"
         title="Ver en Cargas sociales"
       >
         <Percent size={10} />
@@ -249,7 +249,7 @@ function ReceivedTotalRow({
       {columnsConfig.showTags && <span />}
       <button
         onClick={onViewSources}
-        className="flex items-center justify-end gap-1 pl-2 opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-[#E86F4A]"
+        className="flex items-center justify-end gap-1 pl-2 opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-[#E2762D]"
         title="Ver qué cuentas suman aquí"
       >
         <List size={12} />
@@ -327,12 +327,12 @@ function ReceivedSourcesModal({
               {sources.map((s) => (
                 <Link
                   key={s.lineId}
-                  href={`/budgeting/${draftId}/accounts/${s.chapterId}/subchapters/${s.subchapterId}`}
+                  href={`/slate/${draftId}/accounts/${s.chapterId}/subchapters/${s.subchapterId}`}
                   className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-slate-900 truncate">{s.lineCode ? `${s.lineCode} ` : ""}{s.lineDescription}</p>
-                    <p className="text-[11px] truncate flex items-center gap-1" style={{ color: "#E86F4A" }}>
+                    <p className="text-[11px] truncate flex items-center gap-1" style={{ color: "#E2762D" }}>
                       {s.chapterCode} · {s.subchapterCode} {s.subchapterDescription}
                       <ArrowUpRight size={10} className="flex-shrink-0" />
                     </p>
@@ -375,9 +375,9 @@ const FIXED_DETAIL_FIELDS = [
 function OptionalFieldRow({ icon: Icon, label, visible, onToggle }: { icon: React.ComponentType<{ size?: number; className?: string }>; label: string; visible: boolean; onToggle: () => void }) {
   return (
     <button onClick={onToggle} className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-slate-50 transition-colors">
-      <Icon size={13} className={visible ? "text-[#E86F4A] flex-shrink-0" : "text-slate-300 flex-shrink-0"} />
+      <Icon size={13} className={visible ? "text-[#E2762D] flex-shrink-0" : "text-slate-300 flex-shrink-0"} />
       <span className={`text-xs flex-1 text-left ${visible ? "text-slate-900 font-medium" : "text-slate-400"}`}>{label}</span>
-      {visible ? <Eye size={13} className="text-[#E86F4A] flex-shrink-0" /> : <EyeOff size={13} className="text-slate-300 flex-shrink-0" />}
+      {visible ? <Eye size={13} className="text-[#E2762D] flex-shrink-0" /> : <EyeOff size={13} className="text-slate-300 flex-shrink-0" />}
     </button>
   );
 }
@@ -482,12 +482,12 @@ function DetailSidebar({
                         <button
                           key={f.id}
                           onClick={() => onToggleFringe(f.id)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${checked ? "border-[#E86F4A] bg-[#E86F4A]/[0.06]" : "border-slate-200 hover:border-slate-300"}`}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${checked ? "border-[#E2762D] bg-[#E2762D]/[0.06]" : "border-slate-200 hover:border-slate-300"}`}
                         >
                           <span className="text-xs text-slate-700 truncate">{f.label}</span>
                           <span className="flex items-center gap-2 flex-shrink-0">
                             {checked && amount != null && <span className="text-xs font-medium text-slate-600">{fmtDecimal(amount)}</span>}
-                            <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${checked ? "border-[#E86F4A]" : "border-slate-300"}`} style={{ background: checked ? "#E86F4A" : "transparent" }}>
+                            <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${checked ? "border-[#E2762D]" : "border-slate-300"}`} style={{ background: checked ? "#E2762D" : "transparent" }}>
                               {checked && <Check size={9} className="text-white" />}
                             </span>
                           </span>
@@ -501,9 +501,9 @@ function DetailSidebar({
                 {line.routedTo ? (
                   <div className="border border-slate-200 rounded-lg p-3 space-y-2">
                     <Link
-                      href={`/budgeting/${draftId}/accounts/${line.routedTo.chapterId}/subchapters/${line.routedTo.subchapterId}`}
+                      href={`/slate/${draftId}/accounts/${line.routedTo.chapterId}/subchapters/${line.routedTo.subchapterId}`}
                       className="text-xs hover:underline flex items-center gap-1"
-                      style={{ color: "#E86F4A" }}
+                      style={{ color: "#E2762D" }}
                     >
                       {line.routedTo.chapterCode} · {line.routedTo.subchapterCode} {line.routedTo.subchapterDescription}
                       <ArrowUpRight size={11} />
@@ -516,7 +516,7 @@ function DetailSidebar({
                       value={routeSearch}
                       onChange={(e) => setRouteSearch(e.target.value)}
                       placeholder="Buscar cuenta destino"
-                      className="w-full text-xs px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-[#E86F4A] mb-2"
+                      className="w-full text-xs px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-[#E2762D] mb-2"
                     />
                     <div className="max-h-48 overflow-y-auto space-y-0.5">
                       {filtered.length === 0 ? (
@@ -626,7 +626,7 @@ function LineFieldsGrid({
                 onClick={() => runSlashCommand(c.cmd)}
                 className="w-full flex flex-col items-start px-2.5 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="text-xs font-medium" style={{ color: "#E86F4A" }}>/{c.cmd}</span>
+                <span className="text-xs font-medium" style={{ color: "#E2762D" }}>/{c.cmd}</span>
                 <span className="text-[10px] text-slate-400">{c.hint}</span>
               </button>
             ))}
@@ -698,7 +698,7 @@ function LineRow({
     <div
       data-budget-row
       data-drag-row-id={line.id}
-      className={`group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`}
+      className={`group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`}
       onContextMenu={onContextMenu}
       onMouseDown={onRowMouseDown}
     >
@@ -723,18 +723,18 @@ function LineRow({
         indicators={
           (hasFormula || hasHiddenComment) && (
             <span className="flex items-center gap-1">
-              {hasFormula && <span title="Contiene fórmula"><Sigma size={10} className="text-[#E86F4A]" /></span>}
+              {hasFormula && <span title="Contiene fórmula"><Sigma size={10} className="text-[#E2762D]" /></span>}
               {hasHiddenComment && <span title={line.notes} className="text-[10px]">💬</span>}
             </span>
           )
         }
         actions={
           <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={onOpenSidebar} className={`relative p-1 rounded transition-colors ${sidebarOpen ? "text-[#E86F4A] bg-[#E86F4A]/[0.1]" : "text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1]"}`} title="Cargas sociales y Sumar en">
+            <button onClick={onOpenSidebar} className={`relative p-1 rounded transition-colors ${sidebarOpen ? "text-[#E2762D] bg-[#E2762D]/[0.1]" : "text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1]"}`} title="Cargas sociales y Sumar en">
               <SlidersHorizontal size={11} />
-              {hasFringesOrRoute && <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full" style={{ background: "#E86F4A" }} />}
+              {hasFringesOrRoute && <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full" style={{ background: "#E2762D" }} />}
             </button>
-            <button onClick={onDuplicate} className="p-1 rounded text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1] transition-colors" title="Duplicar línea">
+            <button onClick={onDuplicate} className="p-1 rounded text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors" title="Duplicar línea">
               <Copy size={11} />
             </button>
             <button onClick={onDelete} className="p-1 text-slate-300 hover:text-red-500 rounded transition-colors" title="Borrar línea">
@@ -786,7 +786,7 @@ function TextLineRow({
     <div
       data-budget-row
       data-drag-row-id={line.id}
-      className={`grid gap-0 divide-x divide-slate-200 px-4 group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`}
+      className={`grid gap-0 divide-x divide-slate-200 px-4 group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`}
       style={{ gridTemplateColumns: template }}
       onContextMenu={onContextMenu}
       onMouseDown={onRowMouseDown}
@@ -1404,9 +1404,9 @@ export default function BudgetingSubchapterPage() {
           derecha, un navegador para saltar directamente a otra Cuenta del presupuesto. */}
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <Link href={`/budgeting/${draftId}`} className="text-xs text-slate-400 hover:text-[#E86F4A] transition-colors">{draft?.name}</Link>
+          <Link href={`/slate/${draftId}`} className="text-xs text-slate-400 hover:text-[#E2762D] transition-colors">{draft?.name}</Link>
           <ChevronRight size={12} className="text-slate-300 flex-shrink-0" />
-          <Link href={`/budgeting/${draftId}/accounts/${accountId}`} className="text-xs font-medium text-slate-600 hover:text-[#E86F4A] transition-colors">{chapter.code} {chapter.description}</Link>
+          <Link href={`/slate/${draftId}/accounts/${accountId}`} className="text-xs font-medium text-slate-600 hover:text-[#E2762D] transition-colors">{chapter.code} {chapter.description}</Link>
           <ChevronRight size={12} className="text-slate-300 flex-shrink-0" />
           <span className="text-xs font-semibold text-slate-900">{subchapter.code} {subchapter.description}</span>
         </div>
@@ -1414,7 +1414,7 @@ export default function BudgetingSubchapterPage() {
         <BudgetingLevelNav
           options={chapterSubchapters.map((s) => ({ value: s.id, label: `${s.code} ${s.description}` }))}
           currentId={subchapterId}
-          onNavigate={(id) => router.push(`/budgeting/${draftId}/accounts/${accountId}/subchapters/${id}`)}
+          onNavigate={(id) => router.push(`/slate/${draftId}/accounts/${accountId}/subchapters/${id}`)}
           prevTitle="Cuenta anterior"
           nextTitle="Cuenta siguiente"
         />
@@ -1429,7 +1429,7 @@ export default function BudgetingSubchapterPage() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar"
               className="w-full pl-7 pr-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300" />
           </div>
-          <button onClick={() => openSidebar(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1] transition-colors" title="Ajustes del detalle">
+          <button onClick={() => openSidebar(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors" title="Ajustes del detalle">
             <Settings2 size={14} />
           </button>
         </div>
@@ -1452,7 +1452,7 @@ export default function BudgetingSubchapterPage() {
             <span className="flex items-center justify-end pl-2">
               <button
                 onClick={() => openSidebar(null)}
-                className="p-1 rounded text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1] transition-colors normal-case"
+                className="p-1 rounded text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors normal-case"
                 title="Mostrar/ocultar columnas"
               >
                 <MoreVertical size={13} />

@@ -130,7 +130,7 @@ export default function BudgetingShareModal({
             </div>
           ) : filtered.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-8">
-              {users.length === 0 ? "Nadie más tiene acceso a Budgeting todavía." : "Sin resultados."}
+              {users.length === 0 ? "Nadie más tiene acceso a Slate todavía." : "Sin resultados."}
             </p>
           ) : (
             <div className="space-y-0.5">

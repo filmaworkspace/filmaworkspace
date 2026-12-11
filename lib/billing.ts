@@ -114,11 +114,11 @@ export type PeriodType = "monthly" | "project" | "other";
 export type BillTo = "account" | "user";
 /** Qué se factura: un proyecto, un servicio (Budgeting, Filma Sign) u otra cosa. */
 export type BillingSubject = "project" | "budgeting" | "sign" | "other";
-export const SUBJECT_LABEL: Record<BillingSubject, string> = { project: "Proyecto", budgeting: "Budgeting", sign: "Filma Sign", other: "Otro concepto" };
+export const SUBJECT_LABEL: Record<BillingSubject, string> = { project: "Proyecto", budgeting: "Slate", sign: "Filma Sign", other: "Otro concepto" };
 
 /** Servicios de Filma que se cobran aparte de los proyectos (cuota mensual). */
 export const SERVICES = {
-  budgeting: { name: "Filma Budgeting", line: "Acceso a Filma Budgeting", price: (s: BillingSettings) => s.budgetingPrice || 0 },
+  budgeting: { name: "Filma Slate", line: "Acceso a Filma Slate", price: (s: BillingSettings) => s.budgetingPrice || 0 },
   // Filma Sign se cobra por uso (ver SIGN_USAGE); este precio es el del documento firmado.
   sign: { name: "Filma Sign", line: "Filma Sign · documento firmado", price: (s: BillingSettings) => s.signPricePerSigned || 0 },
 } as const;

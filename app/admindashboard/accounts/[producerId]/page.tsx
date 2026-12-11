@@ -73,10 +73,10 @@ export default function AccountPage() {
   };
   const grantBudgeting = async () => {
     await Promise.all(people.filter((u) => !u.budgetingAccess).map((u) => updateDoc(doc(db, "users", u.id), { budgetingAccess: true }).catch(() => {})));
-    showToast("success", "Budgeting activado para los usuarios de la cuenta"); reload();
+    showToast("success", "Slate activado para los usuarios de la cuenta"); reload();
   };
 
-  const mods = [a.modules?.accounting !== false && "Contabilidad", a.modules?.team !== false && "Equipo", a.modules?.budgeting && "Budgeting"].filter(Boolean).join(", ");
+  const mods = [a.modules?.accounting !== false && "Contabilidad", a.modules?.team !== false && "Equipo", a.modules?.budgeting && "Slate"].filter(Boolean).join(", ");
 
   return (
     <Page>
@@ -91,7 +91,7 @@ export default function AccountPage() {
               {(close) => (
                 <>
                   <MenuItem onClick={() => { close(); window.open(`/companydashboard/${a.id}`, "_blank"); }}>Abrir su panel de productora</MenuItem>
-                  {people.length > 0 && <MenuItem onClick={() => { close(); grantBudgeting(); }}>Dar Budgeting a todos sus usuarios</MenuItem>}
+                  {people.length > 0 && <MenuItem onClick={() => { close(); grantBudgeting(); }}>Dar Slate a todos sus usuarios</MenuItem>}
                   <MenuSeparator />
                   <MenuItem danger onClick={() => { close(); if (own.length) showToast("error", "Tiene proyectos asignados: quítaselos antes"); else setDel(true); }}>Eliminar cuenta…</MenuItem>
                 </>

@@ -36,7 +36,7 @@ export default function BudgetingLevelNav({
       <button
         onClick={() => idx > 0 && onNavigate(options[idx - 1].value)}
         disabled={idx <= 0}
-        className="p-1 rounded text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1] transition-colors disabled:opacity-20 disabled:pointer-events-none"
+        className="p-1 rounded text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors disabled:opacity-20 disabled:pointer-events-none"
         title={prevTitle}
       >
         <ChevronLeft size={13} />
@@ -50,7 +50,7 @@ export default function BudgetingLevelNav({
       <button
         onClick={() => idx >= 0 && idx < options.length - 1 && onNavigate(options[idx + 1].value)}
         disabled={idx < 0 || idx >= options.length - 1}
-        className="p-1 rounded text-slate-400 hover:text-[#E86F4A] hover:bg-[#E86F4A]/[0.1] transition-colors disabled:opacity-20 disabled:pointer-events-none"
+        className="p-1 rounded text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors disabled:opacity-20 disabled:pointer-events-none"
         title={nextTitle}
       >
         <ChevronRight size={13} />

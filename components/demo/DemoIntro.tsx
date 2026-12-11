@@ -57,7 +57,7 @@ const slidesFor = (first: string): Slide[] => [
   { kind: "hero", icon: Sparkles, title: "Menos tiempo administrando.\nMás tiempo haciendo cine.", tones: [{ theme: "both", at: 400 }, { theme: "filma", at: 3200 }] },
   { kind: "list", title: "Y cuando lo necesites, más", items: [
     { title: "Filma Sign", text: "Firma digital, sin salir de la plataforma.", icon: PenTool },
-    { title: "Budgeting", text: "El presupuesto, antes de rodar.", icon: Calculator },
+    { title: "Slate", text: "El presupuesto, antes de rodar.", icon: Calculator },
   ] },
   { kind: "end", title: "¿Cómo quieres verla?", text: "«La última marea», una producción de ejemplo con datos ficticios. Elige un perfil: cada uno ve la plataforma a su manera." },
 ];

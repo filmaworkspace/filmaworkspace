@@ -46,6 +46,9 @@ const nextConfig = {
       { source: "/m/actividad", destination: "/m", permanent: false },
       { source: "/m/caja/:path*", destination: "/m", permanent: false },
       { source: "/m/caja", destination: "/m", permanent: false },
+      // Budgeting pasó a llamarse Slate.
+      { source: "/budgeting", destination: "/slate", permanent: true },
+      { source: "/budgeting/:path*", destination: "/slate/:path*", permanent: true },
     ];
   },
   async headers() {

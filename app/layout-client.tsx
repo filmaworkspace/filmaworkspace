@@ -35,7 +35,7 @@ export default function ClientLayout({
     pathname?.startsWith("/sign/") ||
     pathname?.startsWith("/demo/") ||
     pathname?.startsWith("/guias") ||
-    pathname?.startsWith("/budgeting");
+    pathname?.startsWith("/slate");
 
   // Versión móvil: rutas /m (y la antigua /mobile, que redirige a ella).
   const isMobilePage = pathname === "/mobile" || pathname === "/m" || !!pathname?.startsWith("/m/");

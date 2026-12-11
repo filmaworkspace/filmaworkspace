@@ -83,7 +83,7 @@ function AnnouncementsInner() {
     const now = Date.now();
     const quiet = new Set(projects.filter((p) => p.phase !== "Finalizado" && (stats[p.id]?.lastActivityAt ?? 0) < now - 30 * DAY).flatMap((p) => p.members.map((m) => m.uid)));
     return [
-      { id: "budgeting", label: "Con acceso a Budgeting", ids: users.filter((u) => u.budgetingAccess).map((u) => u.id) },
+      { id: "budgeting", label: "Con acceso a Slate", ids: users.filter((u) => u.budgetingAccess).map((u) => u.id) },
       { id: "accounts", label: "Usuarios de cuentas (productoras)", ids: users.filter((u) => u.companyId).map((u) => u.id) },
       { id: "active", label: "Activos en los últimos 30 días", ids: users.filter((u) => (u.lastSeenAt?.toMillis?.() ?? 0) > now - 30 * DAY).map((u) => u.id) },
       { id: "inactive", label: "Inactivos (más de 30 días)", ids: users.filter((u) => (u.lastSeenAt?.toMillis?.() ?? 0) <= now - 30 * DAY).map((u) => u.id) },

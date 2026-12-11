@@ -15,7 +15,7 @@ import BudgetingUnitsPanel from "@/components/BudgetingUnitsPanel";
 import BudgetingVersionsPanel from "@/components/BudgetingVersionsPanel";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 
-const ACCENT = "#E86F4A";
+const ACCENT = "#E2762D";
 
 export type BudgetingLibraryTab = "categories" | "phases" | "fringes" | "globals" | "units" | "versions";
 

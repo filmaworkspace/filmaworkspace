@@ -10,7 +10,7 @@ import BudgetingShell from "@/components/BudgetingShell";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Budgeting no usa el Header/Footer estándar (ver app/layout-client.tsx,
-// prefijo "/budgeting" en isAuthPage): es una app aparte, con su propio
+// prefijo "/slate" en isAuthPage): es una app aparte, con su propio
 // shell (BudgetingShell). Solo entra quien tiene users/{uid}.budgetingAccess.
 //
 // Mientras se comprueba el acceso (o se resuelve la sesión) no se enseña

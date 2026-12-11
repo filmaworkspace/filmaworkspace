@@ -94,7 +94,7 @@ function UsersInner() {
   const toggleBudgeting = async (u: AdminUser) => {
     try {
       await updateDoc(doc(db, "users", u.id), { budgetingAccess: !u.budgetingAccess });
-      showToast("success", !u.budgetingAccess ? "Acceso a Budgeting concedido" : "Acceso a Budgeting retirado");
+      showToast("success", !u.budgetingAccess ? "Acceso a Slate concedido" : "Acceso a Slate retirado");
       reload();
     } catch { showToast("error", "No se pudo cambiar"); }
   };
@@ -120,7 +120,7 @@ function UsersInner() {
   };
 
   const exportCsv = () => downloadCsv(`usuarios_${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Nombre", "Email", "Teléfono", "Rol", "Cuenta", "Proyectos", "Último acceso", "Alta", "Budgeting", "Suspendido"],
+    ["Nombre", "Email", "Teléfono", "Rol", "Cuenta", "Proyectos", "Último acceso", "Alta", "Slate", "Suspendido"],
     ...rows.map((u) => [u.name, u.email, u.phone, ROLE_LABEL[u.role], producerById(u.companyId || "")?.name, u.projectIds.map((id) => projectById(id)?.name).join(" | "), u.lastSeenAt ? u.lastSeenAt.toDate().toISOString() : "", u.createdAt ? u.createdAt.toDate().toISOString() : "", u.budgetingAccess ? "Sí" : "No", u.suspended ? "Sí" : "No"]),
   ]);
 
@@ -162,7 +162,7 @@ function UsersInner() {
           <div className="flex flex-wrap items-center justify-end gap-3">
             <div className="w-36"><Select value={role} onChange={(e) => setRole(e.target.value)}><option value="all">Todos los roles</option><option value="user">Usuario</option><option value="admin">Admin</option><option value="support_agent">Soporte</option></Select></div>
             <div className="w-44"><Select value={account} onChange={(e) => setAccount(e.target.value)}><option value="all">Todas las cuentas</option><option value="none">Sin cuenta</option>{producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
-            <div className="w-40"><Select value={budgeting} onChange={(e) => setBudgeting(e.target.value)}><option value="all">Budgeting: todos</option><option value="yes">Con Budgeting</option><option value="no">Sin Budgeting</option></Select></div>
+            <div className="w-40"><Select value={budgeting} onChange={(e) => setBudgeting(e.target.value)}><option value="all">Slate: todos</option><option value="yes">Con Slate</option><option value="no">Sin Slate</option></Select></div>
           </div>
         )}
       </div>
@@ -228,7 +228,7 @@ function UsersInner() {
                     {u.name}
                     {u.isDemo && <span className="ml-2 text-[11px] font-normal text-violet-600">Demo</span>}
                     {u.suspended && <span className="ml-2 text-[11px] font-normal text-red-600">Suspendido</span>}
-                    {u.budgetingAccess && <span className="ml-2 text-[11px] font-normal text-orange-600">Budgeting</span>}
+                    {u.budgetingAccess && <span className="ml-2 text-[11px] font-normal text-orange-600">Slate</span>}
                   </div>
                   <div className="truncate text-xs text-slate-500">{u.email}</div>
                 </td>
@@ -244,7 +244,7 @@ function UsersInner() {
                         <MenuItem onClick={() => { close(); router.push(`/admindashboard/users/${u.id}`); }}>Abrir ficha</MenuItem>
                         {u.role === "user" && !u.suspended && <MenuItem onClick={() => { close(); router.push(`/admindashboard/users/${u.id}?impersonate=1`); }}>Ver como {u.name.split(" ")[0]}…</MenuItem>}
                         {u.id !== me?.uid && <MenuItem onClick={() => { close(); setRoleFor(u); }}>Cambiar rol…</MenuItem>}
-                        <MenuItem onClick={() => { close(); toggleBudgeting(u); }}>{u.budgetingAccess ? "Quitar Budgeting" : "Dar acceso a Budgeting"}</MenuItem>
+                        <MenuItem onClick={() => { close(); toggleBudgeting(u); }}>{u.budgetingAccess ? "Quitar Slate" : "Dar acceso a Slate"}</MenuItem>
                         {u.id !== me?.uid && (
                           <>
                             <MenuSeparator />

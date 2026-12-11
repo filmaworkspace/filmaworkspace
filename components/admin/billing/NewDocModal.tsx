@@ -224,7 +224,7 @@ export function NewDocModal({ open, onClose, kind, settings, quotes, invoices, p
   const subjectPicker = (
     <>
       <Field label="Qué se factura">
-        <Segmented value={subject} onChange={(v) => { setSubject(v); if (isService(v)) setMode("monthly"); }} options={[{ value: "project", label: "Proyecto" }, { value: "budgeting", label: "Budgeting" }, { value: "sign", label: "Filma Sign" }, { value: "other", label: "Otro" }]} />
+        <Segmented value={subject} onChange={(v) => { setSubject(v); if (isService(v)) setMode("monthly"); }} options={[{ value: "project", label: "Proyecto" }, { value: "budgeting", label: "Slate" }, { value: "sign", label: "Filma Sign" }, { value: "other", label: "Otro" }]} />
       </Field>
       {(subject === "project" || subject === "sign") && billTo === "account" && (
         <Field label={subject === "sign" ? "Proyecto (opcional)" : "Proyecto"}>
@@ -266,7 +266,7 @@ export function NewDocModal({ open, onClose, kind, settings, quotes, invoices, p
           <Field label="Persona">
             <Select value={userId} onChange={(e) => { setUserId(e.target.value); setQuoteId(""); }} disabled={!!fixedUser || !!fixedQuote}>
               <option value="" disabled>Elige un usuario</option>
-              {userList.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}{u.budgetingAccess ? " · Budgeting" : ""}</option>)}
+              {userList.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}{u.budgetingAccess ? " · Slate" : ""}</option>)}
             </Select>
           </Field>
         )}

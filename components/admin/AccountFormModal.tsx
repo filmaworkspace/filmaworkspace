@@ -94,7 +94,7 @@ export function AccountFormModal({ open, onClose, account, projects, producers, 
           <div className="flex flex-wrap gap-x-6 gap-y-1">
             <Checkbox checked={f.accounting} onChange={(v) => setF({ ...f, accounting: v })} label="Contabilidad" />
             <Checkbox checked={f.team} onChange={(v) => setF({ ...f, team: v })} label="Equipo" />
-            <Checkbox checked={f.budgeting} onChange={(v) => setF({ ...f, budgeting: v })} label="Budgeting" />
+            <Checkbox checked={f.budgeting} onChange={(v) => setF({ ...f, budgeting: v })} label="Slate" />
           </div>
         </Field>
         <div className="grid grid-cols-3 gap-3">

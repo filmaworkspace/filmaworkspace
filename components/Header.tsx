@@ -104,7 +104,7 @@ export default function Header() {
   const userInitial = userName.charAt(0).toUpperCase();
   const isAdmin     = user?.role === "admin";
 
-  const openBudgeting = () => router.push("/budgeting");
+  const openBudgeting = () => router.push("/slate");
 
   // ── Detect accounts section ──────────────────────────────────────────────
   const accountsMatch = pathname.match(
@@ -433,15 +433,15 @@ export default function Header() {
             );
           })()}
 
-          {/* Budgeting (solo en el panel de proyectos) */}
+          {/* Slate (solo en el panel de proyectos) */}
           {user?.budgetingAccess && pathname === "/dashboard" && (
             <button
               onClick={openBudgeting}
               className="flex h-8 items-center justify-center rounded-lg px-2.5 transition-opacity hover:opacity-90"
-              style={{ background: "linear-gradient(135deg, #ED8C6E, #E86F4A)" }}
-              title="Budgeting"
+              style={{ background: "linear-gradient(135deg, #EE9A5E, #E2762D)" }}
+              title="Slate"
             >
-              <Image src="/logo-budgeting-white.svg" alt="Budgeting" width={26} height={8} className="h-2.5 w-auto" />
+              <Image src="/logo-slate-white.svg" alt="Slate" width={30} height={10} className="h-3 w-auto" unoptimized />
             </button>
           )}
 

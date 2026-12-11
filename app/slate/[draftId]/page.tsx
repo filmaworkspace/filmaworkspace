@@ -129,7 +129,7 @@ function ChapterRow({
       else if (e.key === "Escape") setDescription(chapter.description);
     };
     return (
-      <div data-budget-row data-drag-row-id={chapter.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 pl-3 pr-3 hover:bg-white group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
+      <div data-budget-row data-drag-row-id={chapter.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 pl-3 pr-3 hover:bg-white group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
         <BudgetingDragHandle onMouseDown={onHandleMouseDown} />
         <span className="!border-l-0" />
         <input
@@ -157,10 +157,10 @@ function ChapterRow({
   }
 
   return (
-    <div data-budget-row data-drag-row-id={chapter.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 pl-3 pr-3 hover:bg-white group ${selected ? "bg-[#E86F4A]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
+    <div data-budget-row data-drag-row-id={chapter.id} className={`grid ${cols} gap-0 divide-x divide-slate-200 pl-3 pr-3 hover:bg-white group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`} onContextMenu={onContextMenu} onMouseDown={onRowMouseDown}>
       <BudgetingDragHandle onMouseDown={onHandleMouseDown} />
-      <Link href={`/budgeting/${draftId}/accounts/${chapter.id}`} className="flex items-center justify-center !border-l-0" title="Entrar">
-        <ChevronRight size={13} className="text-slate-300 group-hover:text-[#E86F4A] group-hover:translate-x-0.5 transition-all" />
+      <Link href={`/slate/${draftId}/accounts/${chapter.id}`} className="flex items-center justify-center !border-l-0" title="Entrar">
+        <ChevronRight size={13} className="text-slate-300 group-hover:text-[#E2762D] group-hover:translate-x-0.5 transition-all" />
       </Link>
       <input autoFocus={autoFocus} value={code} onChange={(e) => setCode(e.target.value)} onBlur={commit} onKeyDown={handleKeyDown}
         className={`${CELL_INPUT} tabular-nums text-xs pl-2`} />
@@ -177,7 +177,7 @@ function ChapterRow({
                 onClick={() => runSlashCommand(c.cmd)}
                 className="w-full flex flex-col items-start px-2.5 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="text-xs font-medium" style={{ color: "#E86F4A" }}>/{c.cmd}</span>
+                <span className="text-xs font-medium" style={{ color: "#E2762D" }}>/{c.cmd}</span>
                 <span className="text-[10px] text-slate-400">{c.hint}</span>
               </button>
             ))}
@@ -252,7 +252,7 @@ export default function BudgetingTopPage() {
   useEffect(() => {
     if (searchParams.get("reports") === "1") {
       setShowReportsModal(true);
-      router.replace(`/budgeting/${draftId}`, { scroll: false });
+      router.replace(`/slate/${draftId}`, { scroll: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, draftId]);
@@ -479,9 +479,9 @@ export default function BudgetingTopPage() {
           }
         }
       }
-      router.push(`/budgeting/${newRef.id}`);
+      router.push(`/slate/${newRef.id}`);
     } catch (e) {
-      console.error("[Budgeting] Error duplicando borrador:", e);
+      console.error("[Slate] Error duplicando borrador:", e);
     } finally {
       setDuplicating(false);
     }
@@ -558,7 +558,7 @@ export default function BudgetingTopPage() {
       setShowTemplateModal(false);
       setTemplateName("");
     } catch (e: any) {
-      console.error("[Budgeting] Error guardando plantilla:", e);
+      console.error("[Slate] Error guardando plantilla:", e);
       setTemplateError(e?.message || "No se pudo guardar la plantilla");
     } finally {
       setSavingTemplate(false);
@@ -1109,8 +1109,8 @@ export default function BudgetingTopPage() {
       </div>
 
       {activeScenarioId && (
-        <div className="flex items-center gap-1.5 mb-3 text-[11px] font-medium" style={{ color: "#E86F4A" }}>
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#E86F4A" }} />
+        <div className="flex items-center gap-1.5 mb-3 text-[11px] font-medium" style={{ color: "#E2762D" }}>
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#E2762D" }} />
           Previsualizando "{scenarios.find((s) => s.id === activeScenarioId)?.label}": los totales de abajo son una simulación, no se ha guardado nada.
         </div>
       )}
@@ -1128,7 +1128,7 @@ export default function BudgetingTopPage() {
             <BudgetingColumnsMenu title="Columnas">
               <label className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-700">Mostrar cargas sociales</span>
-                <input type="checkbox" checked={fringeVisibility.topSheet} onChange={(e) => updateFringeVisibility({ topSheet: e.target.checked })} className="accent-[#E86F4A]" />
+                <input type="checkbox" checked={fringeVisibility.topSheet} onChange={(e) => updateFringeVisibility({ topSheet: e.target.checked })} className="accent-[#E2762D]" />
               </label>
             </BudgetingColumnsMenu>
           </span>
@@ -1468,7 +1468,7 @@ export default function BudgetingTopPage() {
                           key={p.id}
                           onClick={() => handlePickProject(p)}
                           disabled={status === "checking"}
-                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border border-slate-200 rounded-xl text-left hover:border-[#E86F4A] transition-colors disabled:opacity-60"
+                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border border-slate-200 rounded-xl text-left hover:border-[#E2762D] transition-colors disabled:opacity-60"
                         >
                           <span className="text-sm text-slate-800 truncate">{p.name}</span>
                           {status === "checking" && <span className="text-[11px] text-slate-400 flex-shrink-0">Comprobando...</span>}
@@ -1489,7 +1489,7 @@ export default function BudgetingTopPage() {
             {sendStep === "mapping" && (
               <div className="px-5 py-4 space-y-3">
                 <p className="text-xs text-slate-500">
-                  Accounting solo tiene dos niveles (Cuenta y Subcuenta), Budgeting tiene tres. Elige qué código quieres que se pueda asignar en PO, facturas y cajas.
+                  Accounting solo tiene dos niveles (Cuenta y Subcuenta), Slate tiene tres. Elige qué código quieres que se pueda asignar en PO, facturas y cajas.
                 </p>
                 <BudgetLevelMappingChoice value={subaccountLevel} onChange={setSubaccountLevel} />
               </div>
@@ -1504,7 +1504,7 @@ export default function BudgetingTopPage() {
                   {subaccountLevel === "detailLine" ? (
                     <>
                       <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Cuentas (cuentas de Budgeting)</span>
+                        <span className="text-slate-500">Cuentas (cuentas de Slate)</span>
                         <span className="font-medium text-slate-900">{totalSubchapters}</span>
                       </div>
                       <div className="flex items-center justify-between px-3.5 py-2 text-sm">

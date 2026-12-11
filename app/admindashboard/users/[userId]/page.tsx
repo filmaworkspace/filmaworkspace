@@ -116,7 +116,7 @@ function UserInner() {
   const simple = async (act: string, ok: string) => { try { await run(act, {}, ok); } catch (e) { showToast("error", (e as Error).message); } };
 
   const toggleBudgeting = async () => {
-    try { await updateDoc(doc(db, "users", u.id), { budgetingAccess: !u.budgetingAccess }); showToast("success", u.budgetingAccess ? "Budgeting retirado" : "Budgeting concedido"); reload(); }
+    try { await updateDoc(doc(db, "users", u.id), { budgetingAccess: !u.budgetingAccess }); showToast("success", u.budgetingAccess ? "Slate retirado" : "Slate concedido"); reload(); }
     catch { showToast("error", "No se pudo cambiar"); }
   };
   const saveAccount = async () => {
@@ -136,7 +136,7 @@ function UserInner() {
               <Badge>{ROLE_LABEL[u.role]}</Badge>
               {u.isDemo && <Badge tone="info">Demo</Badge>}
               {u.suspended && <Badge tone="danger">Suspendido</Badge>}
-              {u.budgetingAccess && <Badge tone="warning">Budgeting</Badge>}
+              {u.budgetingAccess && <Badge tone="warning">Slate</Badge>}
             </span>
           </>
         }
@@ -147,7 +147,7 @@ function UserInner() {
               {(close) => (
                 <>
                   {!isSelf && <MenuItem onClick={() => { close(); setRoleOpen(true); }}>Cambiar rol…</MenuItem>}
-                  <MenuItem onClick={() => { close(); toggleBudgeting(); }}>{u.budgetingAccess ? "Quitar Budgeting" : "Dar acceso a Budgeting"}</MenuItem>
+                  <MenuItem onClick={() => { close(); toggleBudgeting(); }}>{u.budgetingAccess ? "Quitar Slate" : "Dar acceso a Slate"}</MenuItem>
                   <MenuItem onClick={() => { close(); setAccountId(u.companyId || ""); setAccountOpen(true); }}>Asignar a una cuenta…</MenuItem>
                   <MenuSeparator />
                   <MenuItem onClick={() => { close(); simple("send-reset", "Email para restablecer la contraseña enviado"); }}>Enviar restablecer contraseña</MenuItem>
@@ -285,7 +285,7 @@ function UserInner() {
 
           {u.budgetingAccess && (
             <section>
-              <BlockTitle count={drafts.length}>Presupuestos de Budgeting</BlockTitle>
+              <BlockTitle count={drafts.length}>Presupuestos de Slate</BlockTitle>
               {drafts.length === 0 ? <MiniEmpty>Sin borradores</MiniEmpty> : (
                 <table className="tbl w-full table-fixed text-[13px]">
                   <tbody>
@@ -380,7 +380,7 @@ function UserInner() {
         title="Exportar sus datos"
         danger={false}
         confirmLabel="Descargar JSON"
-        notice="Perfil, cuenta, proyectos y permisos, soporte, emails recibidos y borradores de Budgeting, en un archivo. Queda registrado."
+        notice="Perfil, cuenta, proyectos y permisos, soporte, emails recibidos y borradores de Slate, en un archivo. Queda registrado."
         onConfirm={async () => {
           const { data } = await adminFetch<{ data: unknown }>("/api/admin/users", { uid: u.id, action: "export" });
           downloadJson(`datos_${u.email || u.id}_${new Date().toISOString().slice(0, 10)}.json`, data);
@@ -392,7 +392,7 @@ function UserInner() {
         onClose={() => setAction(null)}
         title={`Eliminar a ${u.name}`}
         confirmLabel="Eliminar usuario"
-        notice="Se borra su cuenta, su perfil, su acceso a los proyectos, sus invitaciones, su historial de soporte y sus borradores de Budgeting. No se puede deshacer. Si solo quieres impedirle el acceso, suspende la cuenta."
+        notice="Se borra su cuenta, su perfil, su acceso a los proyectos, sus invitaciones, su historial de soporte y sus borradores de Slate. No se puede deshacer. Si solo quieres impedirle el acceso, suspende la cuenta."
         onConfirm={async () => {
           await adminFetch("/api/delete-user", { uid: u.id });
           await reload();

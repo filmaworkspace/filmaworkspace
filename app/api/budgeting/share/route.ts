@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (!sharerSnap.exists || !sharerSnap.data()?.budgetingAccess) {
-      return NextResponse.json({ error: "No tienes acceso a Budgeting" }, { status: 403 });
+      return NextResponse.json({ error: "No tienes acceso a Slate" }, { status: 403 });
     }
     if (!draftSnap.exists) {
       return NextResponse.json({ error: "El presupuesto no existe" }, { status: 404 });
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
     const target = targetSnap.data()!;
     if (!target.budgetingAccess) {
-      return NextResponse.json({ error: "Ese usuario no tiene acceso a Budgeting" }, { status: 400 });
+      return NextResponse.json({ error: "Ese usuario no tiene acceso a Slate" }, { status: 400 });
     }
 
     // ── 1. Leer el árbol completo del borrador de origen ──────────────────

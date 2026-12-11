@@ -15,7 +15,7 @@ import {
 } from "@/lib/budgeting";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 
-const ACCENT = "#E86F4A";
+const ACCENT = "#E2762D";
 
 type ReportTab = "cover" | "topsheet" | "detail" | "fringes" | "excel" | "settings";
 
@@ -110,7 +110,7 @@ function FieldsChecklist({ fields, onChange }: { fields: BudgetingExportConfig["
       ] as const).map(([key, label]) => (
         <label key={key} className="flex items-center justify-between gap-2 px-5 py-3 cursor-pointer hover:bg-slate-50">
           <span className="text-sm text-slate-700">{label}</span>
-          <input type="checkbox" checked={fields[key]} onChange={(e) => onChange({ [key]: e.target.checked })} className="accent-[#E86F4A]" />
+          <input type="checkbox" checked={fields[key]} onChange={(e) => onChange({ [key]: e.target.checked })} className="accent-[#E2762D]" />
         </label>
       ))}
     </div>

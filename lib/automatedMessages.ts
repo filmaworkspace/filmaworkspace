@@ -25,7 +25,7 @@ export const DEFAULT_AUTOMATED_MESSAGES: AutomatedMessages = {
     "Estamos tardando en responder. Mientras tanto, escríbenos a ventas@filmaworkspace.com.",
   macros: [
     { id: "m1", label: "Restablecer contraseña", text: "Para restablecer tu contraseña, ve a la pantalla de inicio de sesión y pulsa \"¿Has olvidado tu contraseña?\". Te llegará un correo con el enlace." },
-    { id: "m2", label: "Pedir acceso a Budgeting", text: "El acceso a Budgeting lo activa un administrador desde tu cuenta. Dime el email con el que iniciaste sesión y te lo activo ahora mismo." },
+    { id: "m2", label: "Pedir acceso a Slate", text: "El acceso a Slate lo activa un administrador desde tu cuenta. Dime el email con el que iniciaste sesión y te lo activo ahora mismo." },
     { id: "m3", label: "Derivar a ventas", text: "Para hablar sobre planes y precios, un agente de ventas te atenderá enseguida — gracias por tu paciencia." },
   ],
 };

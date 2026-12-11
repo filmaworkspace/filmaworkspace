@@ -27,7 +27,7 @@ const TABS: { value: Tab; label: string }[] = [
 const AUDIT_LABEL: Record<string, string> = {
   maintenance_enabled: "activó el mantenimiento", maintenance_disabled: "desactivó el mantenimiento",
   project_deleted: "eliminó un proyecto", producer_deleted: "eliminó una cuenta", user_role_changed: "cambió un rol", user_deleted: "eliminó un usuario",
-  budgeting_access_granted: "dio acceso a Budgeting", budgeting_access_revoked: "quitó acceso a Budgeting", broadcast_sent: "envió un comunicado",
+  budgeting_access_granted: "dio acceso a Slate", budgeting_access_revoked: "quitó acceso a Slate", broadcast_sent: "envió un comunicado",
   feature_flag_created: "creó un flag", feature_flag_enabled_globally: "activó un flag para todos", feature_flag_disabled_globally: "desactivó un flag para todos", feature_flag_deleted: "borró un flag",
   user_suspended: "suspendió una cuenta", user_reactivated: "reactivó una cuenta", user_sessions_revoked: "cerró las sesiones de", user_email_verified: "verificó el email de",
   user_email_changed: "cambió el email de", user_reset_sent: "envió restablecer contraseña a", user_data_exported: "exportó los datos de",

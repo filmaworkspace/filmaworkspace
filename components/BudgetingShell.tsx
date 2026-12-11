@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { inter } from "@/lib/fonts";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
@@ -19,7 +18,7 @@ import { useUser } from "@/contexts/UserContext";
 import { BTN_LIGHT, BudgetingDraft } from "@/lib/budgeting";
 import BudgetingLibraryModal, { BudgetingLibraryTab } from "@/components/BudgetingLibraryModal";
 
-const ACCENT = "#E86F4A";
+const ACCENT = "#E2762D";
 const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "versions"];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +43,8 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
   const searchParams = useSearchParams();
 
   const segments = pathname.split("/").filter(Boolean);
-  const draftId = segments[0] === "budgeting" && segments[1] ? segments[1] : null;
+  const draftId = segments[0] === "slate" && segments[1] ? segments[1] : null;
+  const onFicha = segments[2] === "ficha";
 
   const [draft, setDraft] = useState<BudgetingDraft | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -97,14 +97,15 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
   return (
     <div className={`min-h-screen bg-white ${inter.className}`}>
       <header className="h-14 flex-shrink-0 border-b border-slate-100 flex items-center gap-4 px-5 sticky top-0 bg-white z-20">
-        <Link href="/budgeting" className="flex-shrink-0">
-          <Image src="/logo-budgeting.svg" alt="Budgeting" width={82} height={24} className="h-5 w-auto" priority />
+        <Link href="/slate" className="flex-shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-slate.svg" alt="Slate" className="h-5 w-auto" />
         </Link>
 
         {draftId && (
           <>
             <div className="w-px h-5 bg-slate-200 flex-shrink-0" />
-            <Link href="/budgeting" className="flex items-center text-slate-400 hover:text-slate-700 transition-colors flex-shrink-0" title="Presupuestos">
+            <Link href="/slate" className="flex items-center text-slate-400 hover:text-slate-700 transition-colors flex-shrink-0" title="Slate">
               <ArrowLeft size={14} />
             </Link>
             {editingName ? (
@@ -123,7 +124,7 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
             ) : (
               <button
                 onClick={() => setEditingName(true)}
-                className="text-sm font-semibold text-slate-900 hover:text-[#E86F4A] transition-colors text-left truncate max-w-xs min-w-0"
+                className="text-sm font-semibold text-slate-900 hover:text-[#E2762D] transition-colors text-left truncate max-w-xs min-w-0"
                 title="Renombrar"
               >
                 {draft?.name || ""}
@@ -132,9 +133,23 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
           </>
         )}
 
+        {draftId && (
+          <nav className="ml-2 flex items-center gap-1">
+            {[
+              { href: `/slate/${draftId}/ficha`, label: "Ficha", active: onFicha },
+              { href: `/slate/${draftId}`, label: "Presupuesto", active: !onFicha },
+            ].map((t) => (
+              <Link key={t.label} href={t.href}
+                className={`rounded-md px-2.5 py-1 text-[13px] transition-colors ${t.active ? "bg-[#F1F1F3] font-medium text-slate-900" : "text-slate-500 hover:text-slate-800"}`}>
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+        )}
+
         <div className="flex-1" />
 
-        {draftId && (
+        {draftId && !onFicha && (
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <button onClick={() => openLibrary("categories")} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 ${BTN_LIGHT}`}>
               <LibraryBig size={13} />
@@ -144,7 +159,7 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
                 del presupuesto ya calculado): este enlace navega ahí con ?reports=1,
                 que esa página recoge para abrirlo, igual que ?library= aquí arriba. */}
             <Link
-              href={`/budgeting/${draftId}?reports=1`}
+              href={`/slate/${draftId}?reports=1`}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 ${BTN_LIGHT}`}
             >
               <FileDown size={13} />
