@@ -79,25 +79,24 @@ interface Ctx { pdf: jsPDF; logo: string | null; project: string; title: string;
 /** Cabecera de documento: logo, título y datos a la derecha. Devuelve la y donde empieza el contenido. */
 function drawHeader(c: Ctx, subtitle: string): number {
   const { pdf } = c;
-  if (c.logo) pdf.addImage(c.logo, "PNG", M, M, 19, 4.2);
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(15); pdf.setTextColor(...INK);
-  pdf.text(c.project, M, M + 12.5);
+  pdf.text(c.project, M, M + 6.5);
   const tw = pdf.getTextWidth(c.project);
-  pdf.setFont("helvetica", "normal"); pdf.setTextColor(...MUTED); pdf.text("  ·  ", M + tw, M + 12.5);
-  pdf.setFont("helvetica", "bold"); pdf.setTextColor(...INK); pdf.text(subtitle, M + tw + pdf.getTextWidth("  ·  "), M + 12.5);
+  pdf.setFont("helvetica", "normal"); pdf.setTextColor(...MUTED); pdf.text("  ·  ", M + tw, M + 6.5);
+  pdf.setFont("helvetica", "bold"); pdf.setTextColor(...INK); pdf.text(subtitle, M + tw + pdf.getTextWidth("  ·  "), M + 6.5);
   // Datos, alineados a la derecha en columnas
   let x = W - M;
   for (const [label, value] of [...c.meta].reverse()) {
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8);
     const w = Math.max(pdf.getTextWidth(value), 18);
     x -= w;
-    pdf.setTextColor(...INK); pdf.text(value, x, M + 12.5);
+    pdf.setTextColor(...INK); pdf.text(value, x, M + 6.5);
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(5.8); pdf.setTextColor(...MUTED);
-    pdf.text(label.toUpperCase(), x, M + 8.6, { charSpace: 0.35 });
+    pdf.text(label.toUpperCase(), x, M + 2.6, { charSpace: 0.35 });
     x -= 7;
   }
-  pdf.setDrawColor(...INK); pdf.setLineWidth(0.5); pdf.line(M, M + 15.5, W - M, M + 15.5);
-  return M + 19;
+  pdf.setDrawColor(...INK); pdf.setLineWidth(0.5); pdf.line(M, M + 9.5, W - M, M + 9.5);
+  return M + 13;
 }
 
 function drawFooters(c: Ctx) {
@@ -107,7 +106,15 @@ function drawFooters(c: Ctx) {
     pdf.setPage(i);
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(6.5); pdf.setTextColor(...MUTED);
     pdf.text(`${c.project} · ${c.title} · Confidencial`, M, H - 5);
-    pdf.text(`Slate · ${i} / ${n}`, W - M, H - 5, { align: "right" });
+    pdf.text(`${i} / ${n}`, W - M, H - 5, { align: "right" });
+    // El logo, discreto y una sola vez: al pie de la última página
+    if (i === n && c.logo) {
+      const lw = 12.5, lh = lw * 151 / 683;
+      pdf.saveGraphicsState();
+      pdf.setGState(new (pdf as unknown as { GState: new (o: { opacity: number }) => unknown }).GState({ opacity: 0.4 }) as never);
+      pdf.addImage(c.logo, "PNG", W / 2 - lw / 2, H - 5 - lh + 0.4, lw, lh);
+      pdf.restoreGraphicsState();
+    }
   }
 }
 
