@@ -101,9 +101,8 @@ export default function ForgotPasswordPage() {
                   className={ui.input}
                 />
               </div>
+              {error && <AuthError>{error}</AuthError>}
             </div>
-
-            {error && <AuthError>{error}</AuthError>}
 
             <button type="submit" disabled={loading} className={ui.primaryButton}>
               {loading ? (

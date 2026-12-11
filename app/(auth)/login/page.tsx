@@ -145,6 +145,7 @@ export default function LoginPage() {
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
+          {error && <AuthError>{error}</AuthError>}
         </div>
 
         {/* Recordarme */}
@@ -158,8 +159,6 @@ export default function LoginPage() {
           />
           <span className="text-sm text-slate-600">Mantener la sesión iniciada</span>
         </label>
-
-        {error && <AuthError>{error}</AuthError>}
 
         <button type="submit" disabled={loading} className={ui.primaryButton}>
           {loading ? (

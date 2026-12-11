@@ -210,9 +210,7 @@ export default function RegisterPage() {
             <div>
               <label htmlFor="phone" className={ui.label}>Teléfono</label>
               <div className={`flex h-10 rounded-lg border transition focus-within:ring-4 ${
-                phoneError
-                  ? "border-red-300 bg-red-50 focus-within:ring-red-500/15"
-                  : "border-slate-300 bg-white focus-within:border-slate-900 focus-within:ring-slate-900/10"
+                "border-slate-300 bg-white focus-within:border-slate-900 focus-within:ring-slate-900/10"
               }`}>
                 <div className="relative">
                   <button
@@ -257,12 +255,10 @@ export default function RegisterPage() {
                   disabled={loading}
                   autoComplete="tel"
                   inputMode="numeric"
-                  className={`min-w-0 flex-1 rounded-r-lg bg-transparent px-3.5 text-sm placeholder:text-slate-400 focus:outline-none disabled:opacity-60 ${
-                    phoneError ? "text-red-600" : "text-slate-900"
-                  }`}
+                  className="min-w-0 flex-1 rounded-r-lg bg-transparent px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
                 />
               </div>
-              {phoneError && <p className="mt-1.5 text-xs text-red-600">{phoneError}</p>}
+              {phoneError && <AuthError>{phoneError}</AuthError>}
             </div>
 
             <div>
@@ -287,9 +283,8 @@ export default function RegisterPage() {
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {error && <AuthError>{error}</AuthError>}
             </div>
-
-            {error && <AuthError>{error}</AuthError>}
 
             <button type="submit" disabled={loading} className={ui.primaryButton}>
               {loading ? (
@@ -337,9 +332,7 @@ export default function RegisterPage() {
                 disabled={loading}
                 aria-label={`Dígito ${i + 1}`}
                 className={`h-14 w-12 rounded-lg border text-center text-xl font-semibold transition focus:outline-none focus:ring-4 disabled:opacity-60 ${
-                  codeError
-                    ? "border-red-300 bg-red-50 text-red-600 focus:ring-red-500/15"
-                    : d
+                  d
                       ? "border-slate-400 bg-white text-slate-900 focus:border-slate-900 focus:ring-slate-900/10"
                       : "border-slate-300 bg-white text-slate-900 focus:border-slate-900 focus:ring-slate-900/10"
                 }`}
@@ -347,7 +340,7 @@ export default function RegisterPage() {
             ))}
           </div>
 
-          {codeError && <div className="mt-5"><AuthError>{codeError}</AuthError></div>}
+          {codeError && <AuthError className="mt-3 text-center">{codeError}</AuthError>}
 
           {loading && (
             <div className="mt-6 flex justify-center"><Spinner dark /></div>

@@ -4,7 +4,6 @@
 // que las tres pantallas se vean igual.
 
 import Image from "next/image";
-import { AlertCircle } from "lucide-react";
 import { inter } from "@/lib/fonts";
 import { coverGradient } from "@/lib/projectCover";
 
@@ -41,13 +40,9 @@ export const authStyles = {
   back: "mb-8 inline-flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-900",
 };
 
-export function AuthError({ children }: { children: React.ReactNode }) {
-  return (
-    <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
-      <AlertCircle size={16} className="mt-px flex-shrink-0 text-red-500" />
-      <span className="text-sm text-red-700">{children}</span>
-    </div>
-  );
+/** Aviso de error: texto rojo sin caja, justo debajo del campo. */
+export function AuthError({ children, className = "mt-1.5" }: { children: React.ReactNode; className?: string }) {
+  return <p role="alert" className={`text-[13px] leading-snug text-red-600 ${className}`}>{children}</p>;
 }
 
 export function Spinner({ dark = true }: { dark?: boolean }) {
@@ -72,7 +67,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
           <Image src="/logodark.svg" alt="Filma Workspace" width={120} height={24} className="h-auto w-[110px]" priority />
         </div>
 
-        <div className="flex flex-1 items-center justify-center py-10">
+        <div className="flex flex-1 items-center justify-center pb-[16vh] pt-8">
           <div className="w-full max-w-[360px]">{children}</div>
         </div>
       </main>
