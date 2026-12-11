@@ -34,7 +34,7 @@ const longDate = (iso: string) => {
 };
 
 export function callSheetSubject(p: Pick<CallSheetEmailProps, "sheet">) {
-  return `Hoja de rodaje · Día ${p.sheet.dayNumber} · ${p.sheet.project} · ${longDate(p.sheet.date)}`;
+  return `Orden de rodaje · Día ${p.sheet.dayNumber} · ${p.sheet.project} · ${longDate(p.sheet.date)}`;
 }
 
 export function callSheetHtml(p: CallSheetEmailProps): string {
@@ -70,7 +70,7 @@ export function callSheetHtml(p: CallSheetEmailProps): string {
             <td style="font-size:24px;font-weight:800;letter-spacing:-0.5px;color:#FFFFFF;line-height:1;">SLATE</td>
             <td align="right" style="font-size:12px;color:#8A8A8A;">${esc(s.project)}</td>
           </tr></table>
-          <p style="margin:30px 0 6px;font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:${ACCENT_LIGHT};">Hoja de rodaje · Día ${s.dayNumber} de ${s.totalDays}</p>
+          <p style="margin:30px 0 6px;font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:${ACCENT_LIGHT};">Orden de rodaje · Día ${s.dayNumber} de ${s.totalDays}</p>
           <h1 style="margin:0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-0.4px;color:#FFFFFF;text-transform:capitalize;">${esc(longDate(s.date))}</h1>
           <p style="margin:18px 0 0;font-size:14px;color:#A1A1AA;">Hola ${esc(p.name)}${p.role ? ` <span style="color:#71717A;">· ${esc(p.role)}</span>` : ""}, tu citación es a las</p>
           <p style="margin:4px 0 22px;font-size:46px;line-height:1;font-weight:800;letter-spacing:-1px;color:${ACCENT_LIGHT};">${esc(call || "—")}</p>
@@ -95,7 +95,7 @@ export function callSheetHtml(p: CallSheetEmailProps): string {
         <tr><td style="padding:26px 36px 8px;">
           <table cellpadding="0" cellspacing="0" role="presentation"><tr>
             <td style="border-radius:10px;background-color:${ACCENT};background-image:linear-gradient(180deg,${ACCENT_LIGHT},${ACCENT});">
-              <a href="${safeUrl(p.url)}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">Ver la hoja y confirmar &rarr;</a>
+              <a href="${safeUrl(p.url)}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">Ver la orden y confirmar &rarr;</a>
             </td>
           </tr></table>
           <p style="margin:14px 0 0;font-size:13px;line-height:1.6;color:${MUTED};">Lleva el reparto, el equipo, el mapa y el avance de mañana. Desde ahí también puedes descargarla en PDF.</p>
@@ -118,7 +118,7 @@ export function callSheetHtml(p: CallSheetEmailProps): string {
 export function callSheetText(p: CallSheetEmailProps): string {
   const s = p.sheet;
   return [
-    `Hoja de rodaje · ${s.project} · Día ${s.dayNumber} de ${s.totalDays} · ${longDate(s.date)}`,
+    `Orden de rodaje · ${s.project} · Día ${s.dayNumber} de ${s.totalDays} · ${longDate(s.date)}`,
     "",
     `Hola ${p.name}, tu citación es a las ${p.call || s.callTime || "—"}.`,
     s.place ? `Lugar: ${s.place}` : "",
@@ -128,7 +128,7 @@ export function callSheetText(p: CallSheetEmailProps): string {
     "Secuencias:",
     ...s.scenes.map((x) => `  ${x.code}  ${x.setting}. ${x.location} · ${x.time}  (${x.pages})`),
     "",
-    `Ver la hoja y confirmar: ${p.url}`,
+    `Ver la orden y confirmar: ${p.url}`,
     "— Slate · Built on Filma",
   ].filter((l) => l !== "").join("\n");
 }

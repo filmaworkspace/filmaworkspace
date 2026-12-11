@@ -18,7 +18,7 @@ import PeopleModal from "@/components/slate/PeopleModal";
 import { usePresence } from "@/lib/slate/presence";
 
 const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "versions"];
-const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "necesidades", "equipo", "plan", "disponibilidad", "hojas"];
+const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "necesidades", "equipo", "plan", "disponibilidad", "orden"];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Marco de Slate: sin la cabecera de Filma. Un raíl oscuro a la izquierda

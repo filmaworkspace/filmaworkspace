@@ -22,10 +22,10 @@ import { updateSlateItem, usePlanSettings, useSlateItems, type DayItem } from "@
 const shortDate = (iso: string) => (iso ? new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`)) : "Sin fecha");
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-/** Lo que importa para saber si la hoja ha cambiado desde que se envió. */
+/** Lo que importa para saber si la orden ha cambiado desde que se envió. */
 const digest = (s: CallSheet) => JSON.stringify([s.date, s.callTime, s.wrapTime, s.place, s.scenes.map((x) => x.id), s.cast.map((c) => [c.id, c.call]), s.crew.map((c) => [c.id, c.call]), s.notes]);
 
-export default function HojasPage() {
+export default function OrdenPage() {
   const { draftId } = useParams<{ draftId: string }>();
   const search = useSearchParams();
   const router = useRouter();
@@ -42,7 +42,7 @@ export default function HojasPage() {
   // Día abierto: el de la URL, o el próximo con fecha, o el primero
   const wanted = search.get("dia");
   const day = ordered.find((d) => d.id === wanted) || ordered.find((d) => d.date && d.date >= todayIso()) || ordered[0];
-  const pick = (id: string) => router.replace(`/slate/${draftId}/hojas?dia=${id}`, { scroll: false });
+  const pick = (id: string) => router.replace(`/slate/${draftId}/orden?dia=${id}`, { scroll: false });
 
   const sheet = useMemo(() => day ? buildCallSheet({ project, dayId: day.id, days, scenes, characters, locations, crew, settings }) : null,
     [project, day, days, scenes, characters, locations, crew, settings]);
@@ -54,7 +54,7 @@ export default function HojasPage() {
     setPdfBusy(true);
     try {
       const { callSheetPdf } = await import("@/lib/slate/callSheetPdf");
-      (await callSheetPdf(sheet)).save(`${project} - Hoja de rodaje dia ${sheet.dayNumber}.pdf`);
+      (await callSheetPdf(sheet)).save(`${project} - Orden de rodaje dia ${sheet.dayNumber}.pdf`);
     } catch {
       toast.error("No se ha podido generar el PDF");
     } finally {
@@ -64,15 +64,15 @@ export default function HojasPage() {
 
   if (!loading && ordered.length === 0) {
     return (
-      <SectionPage title="Hojas de rodaje">
-        <EmptyHint icon={ClipboardList} title="Crea días en el plan de rodaje y aquí tendrás su hoja lista para enviar"
+      <SectionPage title="Órdenes de rodaje">
+        <EmptyHint icon={ClipboardList} title="Crea días en el plan de rodaje y aquí tendrás su orden lista para enviar"
           action={<Link href={`/slate/${draftId}/plan`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50">Ir al plan de rodaje</Link>} />
       </SectionPage>
     );
   }
 
   return (
-    <SectionPage title="Hojas de rodaje" actions={sheet && (
+    <SectionPage title="Órdenes de rodaje" actions={sheet && (
       <>
         <button onClick={downloadPdf} disabled={pdfBusy} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           <FileDown size={13} /> {pdfBusy ? "Generando…" : "PDF"}
@@ -350,10 +350,10 @@ function SentStatus({ day, sheet }: { day: DayItem; sheet: CallSheet }) {
       <div className="px-3 pb-1 pt-2.5">
         <div className="flex items-baseline justify-between">
           <p className="text-[13px] text-slate-700"><span className="font-semibold text-slate-900">{ok} de {list.length}</span> han confirmado</p>
-          <a href={`/hoja/${day.sheetToken}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-medium text-slate-600 hover:text-slate-900">Ver enlace <ExternalLink size={11} /></a>
+          <a href={`/orden/${day.sheetToken}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-medium text-slate-600 hover:text-slate-900">Ver enlace <ExternalLink size={11} /></a>
         </div>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#E2762D]" style={{ width: `${list.length ? (ok / list.length) * 100 : 0}%` }} /></div>
-        {changed && <p className="mt-2.5 rounded-md bg-[#FFF8F3] px-2.5 py-1.5 text-[12px] text-[#8A3C17]">Has cambiado la hoja desde el envío. Vuelve a enviarla para que les llegue la versión nueva.</p>}
+        {changed && <p className="mt-2.5 rounded-md bg-[#FFF8F3] px-2.5 py-1.5 text-[12px] text-[#8A3C17]">Has cambiado la orden desde el envío. Vuelve a enviarla para que les llegue la versión nueva.</p>}
       </div>
       <ul className="max-h-[220px] overflow-y-auto py-1">
         {list.map((r, i) => (
@@ -386,7 +386,7 @@ function SendModal({ open, onClose, draftId, day, sheet }: { open: boolean; onCl
     setSending(true);
     try {
       const r = await sendCallSheet({ draftId, dayId: day.id, sheet, recipients, message });
-      toast.success(`Hoja enviada a ${r.sent} ${r.sent === 1 ? "persona" : "personas"}`);
+      toast.success(`Orden enviada a ${r.sent} ${r.sent === 1 ? "persona" : "personas"}`);
       onClose();
     } catch (e) {
       toast.error((e as Error).message);
@@ -404,11 +404,11 @@ function SendModal({ open, onClose, draftId, day, sheet }: { open: boolean; onCl
   );
 
   return (
-    <SlateModal open={open} onClose={onClose} eyebrow={`Día ${sheet.dayNumber} · ${longDate(sheet.date) || "sin fecha"}`} title="Enviar la hoja de rodaje" width="max-w-lg"
+    <SlateModal open={open} onClose={onClose} eyebrow={`Día ${sheet.dayNumber} · ${longDate(sheet.date) || "sin fecha"}`} title="Enviar la orden de rodaje" width="max-w-lg"
       footer={<><span className="mr-auto text-[12px] text-slate-500">{chosen.size} de {withEmail.length} seleccionadas</span>
         <button onClick={onClose} className="h-9 rounded-lg px-3 text-[13px] font-medium text-slate-600 hover:bg-slate-100">Cancelar</button>
         <ModalPrimary onClick={send} loading={sending} disabled={!chosen.size}><Send size={13} /> Enviar</ModalPrimary></>}>
-      <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">Cada persona recibe un email con su citación y un enlace para ver la hoja en el móvil y confirmar que la tiene.</p>
+      <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">Cada persona recibe un email con su citación y un enlace para ver la orden en el móvil y confirmar que la tiene.</p>
       <div className="max-h-[300px] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 px-2">
         {withEmail.map((r) => row(r))}
         {without.map((r) => row(r, true))}

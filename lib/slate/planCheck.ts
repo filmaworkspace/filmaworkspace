@@ -3,7 +3,7 @@
 // horaria y punto de referencia para la luz) y los avisos que salen de
 // cruzarlos con los días, las secuencias y la disponibilidad del reparto y
 // las localizaciones. Funciones puras: las usan el plan, la disponibilidad y
-// las hojas de rodaje.
+// las órdenes de rodaje.
 
 import type { CharacterItem, DayItem, LocationItem, SceneItem } from "./production";
 import { sceneCode } from "./production";

@@ -44,7 +44,7 @@ export default function LocalizacionesPage() {
               <th className={`${TH} w-[18%]`}>Localización</th>
               <th className={`${TH} w-32`}>Estado</th>
               <th className={`${TH} w-[20%]`}>Dirección</th>
-              <th className={`${TH} w-[13%]`} title="Pega unas coordenadas o un enlace de mapas: se usan para la luz y el mapa de la hoja de rodaje">Coordenadas</th>
+              <th className={`${TH} w-[13%]`} title="Pega unas coordenadas o un enlace de mapas: se usan para la luz y el mapa de la orden de rodaje">Coordenadas</th>
               <th className={`${TH} w-[13%]`}>Contacto</th>
               <th className={TH}>Secuencias</th>
               <th className={`${TH} w-10`} />

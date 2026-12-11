@@ -70,7 +70,7 @@ export default function PersonajesPage() {
                   <td className={TD}>
                     <InlineText value={c.actor} placeholder="Por decidir" onSave={(v) => save(c.id, { actor: v })} />
                   </td>
-                  <td className={TD}><InlineText value={c.actorEmail || ""} placeholder="Para la hoja de rodaje" onSave={(v) => save(c.id, { actorEmail: v.trim() })} /></td>
+                  <td className={TD}><InlineText value={c.actorEmail || ""} placeholder="Para la orden de rodaje" onSave={(v) => save(c.id, { actorEmail: v.trim() })} /></td>
                   <td className={TD}><InlineText value={c.actorPhone || ""} placeholder="Teléfono" onSave={(v) => save(c.id, { actorPhone: v.trim() })} /></td>
                   <td className={`${TD} px-2.5 py-1`}>
                     {app ? (

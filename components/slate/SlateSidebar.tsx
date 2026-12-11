@@ -20,7 +20,7 @@ import type { Presence } from "@/lib/slate/presence";
 import SlateLogo from "@/components/slate/SlateLogo";
 import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, slateArt, slateInfoOf } from "@/lib/slate";
 
-export type SlateSection = "ficha" | "guion" | "desglose" | "personajes" | "localizaciones" | "necesidades" | "equipo" | "plan" | "disponibilidad" | "hojas" | "presupuesto";
+export type SlateSection = "ficha" | "guion" | "desglose" | "personajes" | "localizaciones" | "necesidades" | "equipo" | "plan" | "disponibilidad" | "orden" | "presupuesto";
 
 interface Item { id: SlateSection; label: string; icon: LucideIcon; soon?: boolean }
 const GROUPS: { label: string | null; items: Item[] }[] = [
@@ -38,7 +38,7 @@ const GROUPS: { label: string | null; items: Item[] }[] = [
     { id: "equipo", label: "Equipo", icon: UsersRound },
     { id: "plan", label: "Plan de rodaje", icon: CalendarDays },
     { id: "disponibilidad", label: "Disponibilidad", icon: CalendarRange },
-    { id: "hojas", label: "Hojas de rodaje", icon: ClipboardList },
+    { id: "orden", label: "Órdenes de rodaje", icon: ClipboardList },
     { id: "presupuesto", label: "Presupuesto", icon: Calculator },
   ] },
 ];

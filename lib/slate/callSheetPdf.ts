@@ -78,7 +78,7 @@ export async function callSheetPdf(s: CallSheet): Promise<jsPDF> {
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(8); pdf.setTextColor(...TEXT);
   pdf.text(s.project, M, M + 3);
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(6.4); pdf.setTextColor(...MUTED);
-  pdf.text("HOJA DE RODAJE", W - M, M + 3, { align: "right", charSpace: 0.35 });
+  pdf.text("ORDEN DE RODAJE", W - M, M + 3, { align: "right", charSpace: 0.35 });
 
   const top = M + 6, hh = 30;
   pdf.setFillColor(18, 18, 18); pdf.rect(M, top, CW, hh, "F");

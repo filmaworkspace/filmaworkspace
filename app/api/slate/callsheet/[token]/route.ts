@@ -18,7 +18,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const { token } = await params;
   if (!(await rateLimit(`callsheet-view:${clientIp(req)}`, 120, 60 * 60 * 1000))) return NextResponse.json({ error: "Demasiadas peticiones" }, { status: 429 });
   const doc = await load(token);
-  if (!doc) return NextResponse.json({ error: "Esta hoja no existe o ya no está disponible" }, { status: 404 });
+  if (!doc) return NextResponse.json({ error: "Esta orden no existe o ya no está disponible" }, { status: 404 });
   const p = req.nextUrl.searchParams.get("p") || "";
   const r = KEY_RE.test(p) ? doc.data.recipients?.[p] : null;
   return NextResponse.json({

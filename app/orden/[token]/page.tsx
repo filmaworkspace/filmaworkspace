@@ -18,7 +18,7 @@ interface Data {
   me: { id: string; kind: string; name: string; role: string; call: string; confirmed: boolean } | null;
 }
 
-export default function HojaPublica() {
+export default function OrdenPublica() {
   const { token } = useParams<{ token: string }>();
   const p = useSearchParams().get("p") || "";
   const [data, setData] = useState<Data | null>(null);
@@ -28,7 +28,7 @@ export default function HojaPublica() {
 
   useEffect(() => {
     fetch(`/api/slate/callsheet/${token}?p=${encodeURIComponent(p)}`, { cache: "no-store" })
-      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "No se ha podido abrir la hoja"); setData(j); })
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "No se ha podido abrir la orden"); setData(j); })
       .catch((e) => setError(e.message));
   }, [token, p]);
 
@@ -50,7 +50,7 @@ export default function HojaPublica() {
     setPdfBusy(true);
     try {
       const { callSheetPdf } = await import("@/lib/slate/callSheetPdf");
-      (await callSheetPdf(data.sheet)).save(`${data.sheet.project} - Hoja de rodaje dia ${data.sheet.dayNumber}.pdf`);
+      (await callSheetPdf(data.sheet)).save(`${data.sheet.project} - Orden de rodaje dia ${data.sheet.dayNumber}.pdf`);
     } finally {
       setPdfBusy(false);
     }
@@ -60,7 +60,7 @@ export default function HojaPublica() {
     return (
       <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#121212] px-6 text-center">
         <img src="/logo-slate-white.svg" alt="Slate" className="h-6 opacity-80" />
-        <p className="mt-6 text-[14px] text-white/60">{error || "Abriendo la hoja…"}</p>
+        <p className="mt-6 text-[14px] text-white/60">{error || "Abriendo la orden…"}</p>
       </main>
     );
   }

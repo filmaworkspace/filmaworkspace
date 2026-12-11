@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body.draftId !== "string" || typeof body.dayId !== "string" || !body.sheet || !Array.isArray(body.recipients)) {
     return NextResponse.json({ error: "Petición no válida" }, { status: 400 });
   }
-  if (JSON.stringify(body.sheet).length > 400_000) return NextResponse.json({ error: "La hoja es demasiado grande" }, { status: 400 });
+  if (JSON.stringify(body.sheet).length > 400_000) return NextResponse.json({ error: "La orden es demasiado grande" }, { status: 400 });
 
   const draftSnap = await db.doc(`budgetingDrafts/${body.draftId}`).get();
   const draft = draftSnap.data();
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
 
   const base = (process.env.NEXT_PUBLIC_BASE_URL || "https://filmaworkspace.com").replace(/\/$/, "");
   const emails = keyed.map((r) => {
-    const props = { sheet, name: r.name, call: r.call, role: r.role, url: `${base}/hoja/${token}?p=${r.key}`, sentByName: me.name, message };
+    const props = { sheet, name: r.name, call: r.call, role: r.role, url: `${base}/orden/${token}?p=${r.key}`, sentByName: me.name, message };
     return {
       to: [r.email], subject: callSheetSubject(props), html: callSheetHtml(props), text: callSheetText(props),
       replyTo: me.email || undefined, tags: [{ name: "type", value: "slate-callsheet" }], ownLayout: true,
