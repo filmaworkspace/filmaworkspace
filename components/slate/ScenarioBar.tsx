@@ -5,10 +5,11 @@
 // guarda la actual y se carga la elegida. Doble clic para renombrar; el menú
 // de cada pestaña permite renombrar, duplicar y borrar.
 
+import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Button, Input, Menu, MenuItem, Modal, Segmented } from "@/components/ds";
+import { Button, Input, Menu, MenuItem, Segmented } from "@/components/ds";
 import { addSlateItem, updateSlateItem, useSlateItems, type DayItem, type SceneItem, type ScheduleItem } from "@/lib/slate/production";
 import { createScenario, deleteScenario, planSummary, snapshotPlan, switchScenario } from "@/lib/slate/scenarios";
 
@@ -101,10 +102,10 @@ export function ScenarioBar({ draftId, days, scenes, busy, setBusy }: {
         {busy && <Loader2 size={14} className="mb-3 ml-1 animate-spin text-slate-400" />}
       </div>
 
-      <Modal open={!!creating} onClose={() => setCreating(null)} title="Nuevo escenario"
+      <SlateModal open={!!creating} onClose={() => setCreating(null)} title="Nuevo escenario"
         footer={<>
           <Button variant="ghost" onClick={() => setCreating(null)}>Cancelar</Button>
-          <Button variant="primary" onClick={create}>Crear</Button>
+          <ModalPrimary onClick={create}>Crear</ModalPrimary>
         </>}>
         {creating && (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create(); }}>
@@ -122,9 +123,9 @@ export function ScenarioBar({ draftId, days, scenes, busy, setBusy }: {
             </p>
           </form>
         )}
-      </Modal>
+      </SlateModal>
 
-      <Modal open={!!removing} onClose={() => setRemoving(null)} title="Borrar escenario"
+      <SlateModal open={!!removing} onClose={() => setRemoving(null)} title="Borrar escenario"
         footer={<>
           <Button variant="ghost" onClick={() => setRemoving(null)}>Cancelar</Button>
           <Button variant="danger" onClick={() => { const r = removing!; setRemoving(null); void run(() => deleteScenario(draftId, live, scenarios, r.id), "No se ha podido borrar el escenario"); }}>Borrar</Button>
@@ -133,7 +134,7 @@ export function ScenarioBar({ draftId, days, scenes, busy, setBusy }: {
           Se borrará «{removing?.name}» con sus días y su reparto de secuencias. Las secuencias no se borran.
           {removing?.active ? " Se abrirá otro escenario." : ""}
         </p>
-      </Modal>
+      </SlateModal>
     </>
   );
 }

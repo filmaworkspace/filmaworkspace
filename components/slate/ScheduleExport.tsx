@@ -3,12 +3,13 @@
 // Ajustes de exportación del plan de rodaje y del DOOD. Se recuerdan en el
 // navegador para que cada versión salga igual que la anterior.
 
+import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { FileDown } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { toast } from "@/lib/toast";
-import { Button, Checkbox, Input, Modal, Segmented } from "@/components/ds";
+import { Button, Checkbox, Input, Segmented } from "@/components/ds";
 import { DEFAULT_EXPORT_OPTIONS, type ScheduleExportOptions } from "@/lib/slate/schedulePdf";
 import type { ScheduleInput } from "@/lib/slate/schedule";
 
@@ -61,11 +62,11 @@ export function ScheduleExportButton({ draftId, input }: { draftId: string; inpu
   return (
     <>
       <Button onClick={() => setOpen(true)}><FileDown size={14} /> Exportar</Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Exportar PDF" width="max-w-xl"
+      <SlateModal open={open} onClose={() => setOpen(false)} title="Exportar PDF" width="max-w-xl"
         footer={<>
           <span className="mr-auto text-[11.5px] text-slate-400">A4 horizontal</span>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
-          <Button variant="primary" loading={busy} onClick={run}>Descargar PDF</Button>
+          <ModalPrimary loading={busy} onClick={run}>Descargar PDF</ModalPrimary>
         </>}>
         <div className="divide-y divide-slate-100">
           <Row label="Documento">
@@ -95,7 +96,7 @@ export function ScheduleExportButton({ draftId, input }: { draftId: string; inpu
             <Input value={o.version} onChange={(e) => set("version", e.target.value)} placeholder="Ej. v3 o Azul" className="max-w-[180px]" />
           </Row>
         </div>
-      </Modal>
+      </SlateModal>
     </>
   );
 }

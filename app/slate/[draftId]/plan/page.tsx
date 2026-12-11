@@ -7,6 +7,7 @@
 // independiente del presupuesto: mover secuencias no cambia ninguna cifra.
 
 import { useMemo, useState } from "react";
+import { numberCast } from "@/lib/slate/schedule";
 import { useParams } from "next/navigation";
 import { CalendarDays, GripVertical, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -14,23 +15,11 @@ import { IconButton } from "@/components/ds";
 import { AddButton, EmptyHint, SectionPage } from "@/components/slate/ui";
 import { ScheduleExportButton } from "@/components/slate/ScheduleExport";
 import { ScenarioBar } from "@/components/slate/ScenarioBar";
+import SceneModal from "@/components/slate/SceneModal";
 import {
-  addSlateItem, batchUpdate, fmtEighths, nextOrder, sortScenes, updateSlateItem, useSlateItems,
+  ELEMENT_CATEGORIES, addSlateItem, batchUpdate, episodeCodes, fmtEighths, sceneCode, stripColor, useDraftSlate, useScripts, nextOrder, sortScenes, updateSlateItem, useSlateItems,
   type CharacterItem, type LocationItem, type SceneItem,
 } from "@/lib/slate/production";
-
-const STRIP: Record<string, { bg: string; band: string }> = {
-  "INT-DÍA": { bg: "#FFFFFF", band: "#CBD5E1" },
-  "EXT-DÍA": { bg: "#FFF6E8", band: "#F3B562" },
-  "INT-NOCHE": { bg: "#ECEFF7", band: "#7C8DB5" },
-  "EXT-NOCHE": { bg: "#DFE5F2", band: "#4A5B86" },
-  "OTRO": { bg: "#FDEBDD", band: "#E2762D" },
-};
-const stripColor = (s: SceneItem) => {
-  const where = s.setting === "EXT" ? "EXT" : "INT";
-  const when = s.time === "DÍA" || s.time === "NOCHE" ? s.time : null;
-  return when ? STRIP[`${where}-${when}`] : STRIP.OTRO;
-};
 
 const fmtDate = (iso: string) => {
   if (!iso) return "";
@@ -47,6 +36,10 @@ export default function PlanPage() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { scripts } = useScripts(draftId);
+  const episodes = episodeCodes(useDraftSlate(draftId));
+  const castNo = useMemo(() => new Map(numberCast(characters, scenes).map((c) => [c.id, c.number])), [characters, scenes]);
 
   const unplanned = useMemo(() => scenes.filter((s) => !s.dayId || !days.some((d) => d.id === s.dayId)).sort(sortScenes), [scenes, days]);
   const ofDay = (dayId: string) => scenes.filter((s) => s.dayId === dayId).sort((a, b) => (a.dayOrder ?? 0) - (b.dayOrder ?? 0));
@@ -64,6 +57,10 @@ export default function PlanPage() {
       .catch(() => toast.error("No se ha podido mover la secuencia"));
   };
 
+  const ordered = useMemo(() => [...days.flatMap((d) => ofDay(d.id)), ...unplanned], [days, scenes, unplanned]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openAt = ordered.findIndex((x) => x.id === openId);
+  const openScene = openAt >= 0 ? ordered[openAt] : null;
+
   const addDay = async () => {
     const last = days.at(-1);
     let date = "";
@@ -78,16 +75,16 @@ export default function PlanPage() {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); void place(dayId, null); },
   });
 
-  const stripProps = { locations, characters, dragId, onDragStart: setDragId, onDragEnd: () => { setDragId(null); setOver(null); } };
+  const stripProps = { locations, castNo, dragId, onOpen: setOpenId, onDragStart: setDragId, onDragEnd: () => { setDragId(null); setOver(null); } };
 
   return (
-    <SectionPage title="Plan de rodaje" actions={days.length > 0 ? <><ScheduleExportButton draftId={draftId} input={{ days, scenes, characters, locations }} /><AddButton onClick={addDay}>Día</AddButton></> : undefined}>
+    <SectionPage title="Plan de rodaje" actions={days.length > 0 || scenes.length > 0 ? <>{days.length > 0 && <ScheduleExportButton draftId={draftId} input={{ days, scenes, characters, locations }} />}<AddButton onClick={addDay}>Día</AddButton></> : undefined}>
       {!loading && days.length === 0 && scenes.length === 0 ? (
         <EmptyHint icon={CalendarDays} title="Crea secuencias en el desglose y repártelas en días de rodaje" action={<AddButton onClick={addDay}>Primer día</AddButton>} />
       ) : (
         <>
         <ScenarioBar draftId={draftId} days={days} scenes={scenes} busy={busy} setBusy={setBusy} />
-        <div className={`grid grid-cols-[320px_minmax(0,1fr)] items-start gap-8 transition-opacity ${busy ? "pointer-events-none opacity-50" : ""}`}>
+        <div className={`grid grid-cols-[300px_minmax(0,1fr)] items-start gap-6 transition-opacity ${busy ? "pointer-events-none opacity-50" : ""}`}>
           {/* Sin planificar */}
           <div {...dropZone("pool", null)}
             className={`sticky top-6 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border p-2 transition-colors ${over === "pool" ? "border-[#E2762D] bg-[#E2762D]/[0.04]" : "border-slate-200 bg-[#FAFAF9]"}`}>
@@ -95,79 +92,92 @@ export default function PlanPage() {
               <span className="text-[12px] font-semibold text-slate-900">Sin planificar</span>
               <span className="text-[11px] tabular-nums text-slate-400">{unplanned.length} · {fmtEighths(unplanned.reduce((s, x) => s + (x.eighths || 0), 0)) || "0"} págs.</span>
             </div>
-            <div className="space-y-1">
+            <div className="divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200">
               {unplanned.map((s) => <Strip key={s.id} scene={s} {...stripProps} compact onDropBefore={() => void place(null, null)} />)}
-              {unplanned.length === 0 && <p className="px-1.5 py-6 text-center text-[12px] text-slate-400">Todo planificado</p>}
+              {unplanned.length === 0 && <p className="bg-white px-1.5 py-6 text-center text-[12px] text-slate-400">Todo planificado</p>}
             </div>
           </div>
 
-          {/* Días */}
-          <div className="space-y-4">
+          {/* Días: una sola tablilla, cada día separado por su franja oscura */}
+          <div className="space-y-3">
+            {days.length > 0 && <div className="overflow-hidden rounded-lg border border-slate-300">
             {days.map((d, i) => {
               const list = ofDay(d.id);
               const eighths = list.reduce((s, x) => s + (x.eighths || 0), 0);
               return (
-                <div key={d.id} {...dropZone(d.id, d.id)}
-                  className={`group/day overflow-hidden rounded-xl border transition-colors ${over === d.id ? "border-[#E2762D]" : "border-slate-200"}`}>
-                  <div className="flex items-center gap-3 bg-[#121212] px-4 py-2 text-white">
-                    <span className="font-mono text-[12px] font-semibold tracking-wider">DÍA {i + 1}</span>
+                <div key={d.id} {...dropZone(d.id, d.id)} className={`group/day ${i ? "border-t-[3px] border-[#121212]" : ""} ${over === d.id ? "outline outline-2 -outline-offset-2 outline-[#E2762D]" : ""}`}>
+                  <div className="flex h-8 items-center gap-3 bg-[#121212] px-3 text-[12px] text-white">
+                    <span className="font-semibold">Día {i + 1}</span>
                     <label className="relative flex items-center">
-                      <span className="text-[12px] text-white/70">{fmtDate(d.date) || "Sin fecha"}</span>
+                      <span className="text-white/70">{fmtDate(d.date) || "Sin fecha"}</span>
                       <input type="date" value={d.date} onChange={(e) => updateSlateItem(draftId, d.id, { date: e.target.value })} aria-label={`Fecha del día ${i + 1}`}
                         className="absolute inset-0 cursor-pointer opacity-0" />
                     </label>
                     <input defaultValue={d.callTime || ""} key={`c${d.callTime}`} onBlur={(e) => e.target.value !== (d.callTime || "") && updateSlateItem(draftId, d.id, { callTime: e.target.value })}
                       placeholder="Citación" aria-label={`Citación del día ${i + 1}`}
-                      className="w-[72px] rounded bg-transparent px-1.5 py-0.5 text-[12px] text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
+                      className="w-[68px] rounded bg-transparent px-1.5 py-0.5 text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
                     <input defaultValue={d.place || ""} key={`p${d.place}`} onBlur={(e) => e.target.value !== (d.place || "") && updateSlateItem(draftId, d.id, { place: e.target.value })}
                       placeholder="Lugar de citación" aria-label={`Lugar del día ${i + 1}`}
-                      className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-[12px] text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
-                    <span className="ml-auto flex-shrink-0 text-[12px] tabular-nums text-white/60">{list.length} sec. · {fmtEighths(eighths) || "0"} págs.</span>
+                      className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
+                    <span className="ml-auto flex-shrink-0 tabular-nums text-white/60">{list.length} sec. · {fmtEighths(eighths) || "0"} págs.</span>
                     <button onClick={() => removeDay(d.id)} aria-label={`Borrar día ${i + 1}`} title="Borrar día"
-                      className="rounded-md p-1 text-white/40 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover/day:opacity-100">
-                      <Trash2 size={13} />
+                      className="rounded p-1 text-white/40 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover/day:opacity-100">
+                      <Trash2 size={12} />
                     </button>
                   </div>
-                  <div className="min-h-[52px] space-y-px bg-slate-100">
+                  <div className="divide-y divide-slate-200">
                     {list.map((s) => <Strip key={s.id} scene={s} {...stripProps} onDropBefore={() => void place(d.id, s.id)} />)}
-                    {list.length === 0 && <p className="bg-white py-4 text-center text-[12px] text-slate-400">Arrastra secuencias aquí</p>}
+                    {list.length === 0 && <p className="bg-white py-2.5 text-center text-[12px] text-slate-400">Arrastra secuencias aquí</p>}
                   </div>
                 </div>
               );
             })}
-            <button onClick={addDay} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-3 text-[12px] font-medium text-slate-500 transition-colors hover:border-[#E2762D] hover:text-[#E2762D]">
+            </div>}
+            <button onClick={addDay} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 py-2 text-[12px] font-medium text-slate-500 transition-colors hover:border-[#E2762D] hover:text-[#E2762D]">
               <Plus size={13} /> Añadir día
             </button>
           </div>
         </div>
         </>
       )}
+      {openScene && (
+        <SceneModal draftId={draftId} scene={openScene} scenes={scenes} characters={characters} locations={locations} days={days}
+          script={scripts[openScene.episode || "main"]} episodes={episodes.length ? episodes.map((e) => e.code) : undefined}
+          position={{ at: openAt + 1, of: ordered.length }}
+          onClose={() => setOpenId(null)}
+          onPrev={openAt > 0 ? () => setOpenId(ordered[openAt - 1].id) : undefined}
+          onNext={openAt < ordered.length - 1 ? () => setOpenId(ordered[openAt + 1].id) : undefined} />
+      )}
     </SectionPage>
   );
 }
 
-function Strip({ scene: s, locations, characters, dragId, onDragStart, onDragEnd, onDropBefore, compact }: {
-  scene: SceneItem; locations: LocationItem[]; characters: CharacterItem[]; dragId: string | null;
+function Strip({ scene: s, locations, castNo, dragId, onOpen, onDragStart, onDragEnd, onDropBefore, compact }: {
+  scene: SceneItem; locations: LocationItem[]; castNo: Map<string, number>; dragId: string | null; onOpen: (id: string) => void;
   onDragStart: (id: string) => void; onDragEnd: () => void; onDropBefore: () => void; compact?: boolean;
 }) {
   const c = stripColor(s);
   const loc = locations.find((l) => l.id === s.locationId)?.name || "Sin localización";
-  const cast = s.characterIds.map((id) => characters.find((x) => x.id === id)?.name).filter(Boolean).join(", ");
+  const cast = s.characterIds.map((id) => castNo.get(id)).filter((n): n is number => !!n).sort((a, b) => a - b);
+  const cats = ELEMENT_CATEGORIES.filter((k) => s.elements?.[k.key]?.length);
   return (
-    <div draggable onDragStart={() => onDragStart(s.id)} onDragEnd={onDragEnd}
+    <div draggable onDragStart={() => onDragStart(s.id)} onDragEnd={onDragEnd} onClick={() => onOpen(s.id)}
       onDragOver={(e) => { if (dragId && dragId !== s.id) { e.preventDefault(); e.stopPropagation(); } }}
       onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDropBefore(); }}
-      className={`group/strip flex cursor-grab items-center gap-3 border-l-[5px] pr-3 transition-opacity active:cursor-grabbing ${compact ? "rounded-md py-1.5 pl-2" : "py-2 pl-3"} ${dragId === s.id ? "opacity-40" : ""}`}
+      title="Abrir secuencia"
+      className={`group/strip flex cursor-pointer items-center gap-2.5 border-l-[5px] py-1 pl-1.5 pr-3 text-[12px] transition-[opacity,filter] hover:brightness-[0.97] ${dragId === s.id ? "opacity-40" : ""}`}
       style={{ background: c.bg, borderLeftColor: c.band }}>
-      <GripVertical size={13} className="flex-shrink-0 text-slate-300 group-hover/strip:text-slate-500" />
-      <span className="w-12 flex-shrink-0 font-mono text-[12px] font-semibold text-slate-900">{s.episode ? `${s.episode}/` : ""}{s.number}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[12px] font-semibold uppercase tracking-wide text-slate-800">{s.setting}. {loc} · {s.time}</p>
-        {!compact && (s.summary || cast) && (
-          <p className="truncate text-[11.5px] text-slate-500">{[s.summary, cast].filter(Boolean).join("  ·  ")}</p>
-        )}
-      </div>
-      <span className="flex-shrink-0 text-[12px] tabular-nums text-slate-600">{fmtEighths(s.eighths)}</span>
+      <GripVertical size={12} className="flex-shrink-0 cursor-grab text-slate-300 group-hover/strip:text-slate-500" />
+      <span className="w-11 flex-shrink-0 font-semibold tabular-nums text-slate-900">{sceneCode(s)}</span>
+      <span className={`${compact ? "min-w-0 flex-1" : "w-[30%] flex-shrink-0"} truncate font-medium text-slate-800`}>{s.setting}. {loc} · {s.time}</span>
+      {!compact && <span className="min-w-0 flex-1 truncate text-slate-500">{s.summary}</span>}
+      {!compact && cats.length > 0 && (
+        <span className="flex flex-shrink-0 gap-0.5" title={cats.map((k) => k.label).join(", ")}>
+          {cats.slice(0, 8).map((k) => <span key={k.key} className="h-2 w-2 rounded-[2px]" style={{ background: k.color }} />)}
+        </span>
+      )}
+      {!compact && <span className="w-24 flex-shrink-0 truncate text-right tabular-nums text-slate-600" title="Reparto">{cast.join(", ")}</span>}
+      <span className="w-10 flex-shrink-0 text-right tabular-nums text-slate-700">{fmtEighths(s.eighths)}</span>
     </div>
   );
 }

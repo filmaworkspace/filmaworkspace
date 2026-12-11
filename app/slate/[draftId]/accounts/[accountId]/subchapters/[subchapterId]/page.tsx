@@ -1,5 +1,7 @@
 "use client";
 
+import { SlateModal } from "@/components/slate/SlateModal";
+
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -304,18 +306,12 @@ function ReceivedSourcesModal({
   const total = sources.reduce((s, l) => s + l.amount, 0);
 
   return (
-    <div
-      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[80vh] flex flex-col">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100 flex-shrink-0">
-          <h3 className="text-sm font-semibold text-slate-900">Cuentas que suman aquí</h3>
-          <button aria-label="Cerrar" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-            <X size={15} />
-          </button>
-        </div>
-        <div className="overflow-y-auto flex-1">
+    <SlateModal open onClose={onClose} title="Cuentas que suman aquí" bodyClass="pb-2"
+      footer={!loading && sources.length > 0 ? <div className="flex w-full items-center justify-between">
+        <span className="text-[12.5px] font-medium text-slate-500">Total</span>
+        <span className="text-[13.5px] font-semibold tabular-nums text-slate-900">{fmtDecimal(total)}</span>
+      </div> : undefined}>
+        <div>
           {loading ? (
             <div className="flex items-center justify-center py-10">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
@@ -343,14 +339,7 @@ function ReceivedSourcesModal({
             </div>
           )}
         </div>
-        {!loading && sources.length > 0 && (
-          <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
-            <span className="text-xs font-medium text-slate-500">Total</span>
-            <span className="text-sm font-semibold text-slate-900">{fmtDecimal(total)}</span>
-          </div>
-        )}
-      </div>
-    </div>
+    </SlateModal>
   );
 }
 

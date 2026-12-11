@@ -1,5 +1,8 @@
 "use client";
 
+import { SlateModal } from "@/components/slate/SlateModal";
+import { Button } from "@/components/ds";
+
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -716,27 +719,14 @@ export default function BudgetingChapterPage() {
       )}
 
       {/* ── Delete confirm ───────────────────────────────────────────────── */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeleteTarget(null); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-1.5">
-              {deleteTarget.length === 1 ? `Borrar subcapítulo "${deleteTarget[0].label}"` : `Borrar ${deleteTarget.length} subcapítulos seleccionados`}
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">Se borrarán también todas sus líneas de detalle. Esta acción no se puede deshacer.</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button onClick={handleConfirmDelete} disabled={saving} className="flex-1 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50">
-                {saving ? "Borrando..." : "Borrar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+        title={deleteTarget && deleteTarget.length === 1 ? `Borrar subcapítulo «${deleteTarget[0].label}»` : `Borrar ${deleteTarget?.length || 0} subcapítulos`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
+          <Button variant="danger" onClick={handleConfirmDelete} loading={saving}>Borrar</Button>
+        </>}>
+        <p className="text-[13px] text-slate-600">Se borran también todas sus líneas de detalle. No se puede deshacer.</p>
+      </SlateModal>
     </div>
   );
 }

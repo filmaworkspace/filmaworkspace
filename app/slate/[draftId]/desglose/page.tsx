@@ -5,17 +5,18 @@
 // extensión en octavos, personajes, elementos y resumen. Salen del guion
 // importado o se crean a mano; las localizaciones y personajes que se
 // escriben aquí y no existen se crean solos en sus secciones. Cada secuencia
-// abre su hoja de desglose en un panel lateral, y las hojas se exportan en PDF.
+// abre su ficha completa en un modal, y el desglose se exporta en PDF.
 
+import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useEffect, useMemo, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { FileDown, ListOrdered, PanelRightOpen, Search, Trash2, X } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { toast } from "@/lib/toast";
-import { Button, Checkbox, IconButton, Modal, Segmented } from "@/components/ds";
-import SceneSheet from "@/components/slate/SceneSheet";
-import { AddButton, EmptyHint, INLINE, InlineSelect, InlineText, SectionPage, TH } from "@/components/slate/ui";
+import { Button, Checkbox, IconButton, Segmented } from "@/components/ds";
+import SceneModal from "@/components/slate/SceneModal";
+import { AddButton, EmptyHint, INLINE, InlineSelect, InlineText, SectionPage, TABLE, TD, TH } from "@/components/slate/ui";
 import { SLATE_ACCENT } from "@/lib/slate";
 import {
   ELEMENT_CATEGORIES, SCENE_SETTINGS, SCENE_TIMES, addSlateItem, deleteSlateItem, episodeCodes, fmtEighths, nextOrder, parseEighths,
@@ -148,66 +149,66 @@ export default function DesglosePage() {
           </div>
           <datalist id="slate-locations">{locations.map((l) => <option key={l.id} value={l.name} />)}</datalist>
           <datalist id="slate-characters">{characters.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-          <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-[13px]">
+          <table className={`${TABLE} min-w-[1080px]`}>
             <thead>
               <tr>
                 <th className={`${TH} w-16`}>Sec.</th>
                 {series && <th className={`${TH} w-20`}>Cap.</th>}
-                <th className={`${TH} w-24`}>Int/Ext</th>
-                <th className={`${TH} w-56`}>Localización</th>
-                <th className={`${TH} w-28`}>Momento</th>
+                <th className={`${TH} w-[72px]`}>Int/Ext</th>
+                <th className={`${TH} w-48`}>Localización</th>
+                <th className={`${TH} w-[104px]`}>Momento</th>
                 <th className={`${TH} w-20`}>Págs.</th>
                 <th className={TH}>Personajes</th>
                 <th className={`${TH} w-[17%]`}>Elementos</th>
                 <th className={`${TH} w-[20%]`}>Resumen</th>
-                <th className="w-16" />
+                <th className={`${TH} w-16`} />
               </tr>
             </thead>
             <tbody>
               {sorted.map((s) => (
                 <tr key={s.id} className={`group ${openId === s.id ? "bg-[#E2762D]/[0.05]" : ""}`}>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <div className="flex items-center">
                       <InlineText value={s.number} onSave={(v) => save(s.id, { number: v.trim() || s.number })} ariaLabel="Número de secuencia"
-                        className="font-mono text-[12.5px] font-semibold" />
+                        className="font-semibold tabular-nums" />
                     </div>
                   </td>
                   {series && (
-                    <td className="border-t border-slate-100 py-1 pr-1">
-                      <select value={s.episode || ""} onChange={(e) => save(s.id, { episode: e.target.value })} aria-label="Capítulo" className={`${INLINE} cursor-pointer font-mono text-[12.5px]`}>
+                    <td className={TD}>
+                      <select value={s.episode || ""} onChange={(e) => save(s.id, { episode: e.target.value })} aria-label="Capítulo" className={`${INLINE} cursor-pointer tabular-nums`}>
                         {episodes.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
                       </select>
                     </td>
                   )}
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <InlineSelect value={s.setting} ariaLabel="Interior o exterior" onChange={(v) => save(s.id, { setting: v })} options={SCENE_SETTINGS.map((x) => ({ value: x, label: x }))} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <LocationInput value={locName(s.locationId)} onSave={(v) => setLocation(s, v)} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <InlineSelect value={s.time} ariaLabel="Momento del día" onChange={(v) => save(s.id, { time: v })} options={SCENE_TIMES.map((x) => ({ value: x, label: x }))} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <InlineText value={fmtEighths(s.eighths)} placeholder="1 3/8" ariaLabel="Páginas" className="tabular-nums"
                       onSave={(v) => { const n = parseEighths(v); if (n === null) toast.error("Escribe las páginas como 1 3/8, 3/8 o 1,5"); else save(s.id, { eighths: n }); }} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <CharacterChips ids={s.characterIds} characters={characters}
                       onRemove={(id) => save(s.id, { characterIds: s.characterIds.filter((x) => x !== id) })}
                       onAdd={(name) => addCharacter(s, name)} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
-                    <button onClick={() => openSheet(s.id)} className="flex min-h-[30px] w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-left hover:bg-slate-50" aria-label="Elementos de la secuencia">
+                  <td className={TD}>
+                    <button onClick={() => openSheet(s.id)} className="flex min-h-[26px] w-full flex-wrap items-center gap-1 rounded px-1.5 py-0.5 text-left hover:bg-slate-100" aria-label="Elementos de la secuencia">
                       <ElementPills scene={s} />
                     </button>
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-1">
+                  <td className={TD}>
                     <InlineText value={s.summary} placeholder="Qué pasa" onSave={(v) => save(s.id, { summary: v })} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 text-right">
+                  <td className={`${TD} text-right`}>
                     <span className="flex items-center justify-end">
-                      <IconButton label="Abrir hoja de desglose" onClick={() => openSheet(s.id)}><PanelRightOpen size={13} /></IconButton>
+                      <IconButton label="Abrir secuencia" onClick={() => openSheet(s.id)}><PanelRightOpen size={13} /></IconButton>
                       <span className="opacity-0 transition-opacity group-hover:opacity-100">
                         <IconButton label="Borrar secuencia" onClick={() => deleteSlateItem(draftId, s.id)}><Trash2 size={13} /></IconButton>
                       </span>
@@ -231,19 +232,19 @@ export default function DesglosePage() {
       )}
 
       {openScene && (
-        <SceneSheet draftId={draftId} scene={openScene} characters={characters} locations={locations} days={days}
-          script={scripts[openScene.episode || "main"]}
+        <SceneModal draftId={draftId} scene={openScene} scenes={scenes} characters={characters} locations={locations} days={days}
+          script={scripts[openScene.episode || "main"]} episodes={series ? episodes.map((e) => e.code) : undefined}
+          position={openAt >= 0 ? { at: openAt + 1, of: sorted.length } : undefined}
           onClose={() => openSheet(null)}
           onPrev={openAt > 0 ? () => openSheet(sorted[openAt - 1].id) : undefined}
-          onNext={openAt >= 0 && openAt < sorted.length - 1 ? () => openSheet(sorted[openAt + 1].id) : undefined}
-          onAddCharacter={(name) => void addCharacter(openScene, name)} />
+          onNext={openAt >= 0 && openAt < sorted.length - 1 ? () => openSheet(sorted[openAt + 1].id) : undefined} />
       )}
 
-      <Modal open={pdfOpen} onClose={() => setPdfOpen(false)} title="Desglose en PDF" width="max-w-md"
+      <SlateModal open={pdfOpen} onClose={() => setPdfOpen(false)} title="Desglose en PDF" width="max-w-md"
         footer={<>
           <span className="mr-auto text-[11.5px] text-slate-400">{pdfFormat === "list" ? `${sorted.length} ${sorted.length === 1 ? "secuencia" : "secuencias"} · A4 apaisado` : `${sorted.length} ${sorted.length === 1 ? "hoja" : "hojas"} · A4`}</span>
           <Button variant="ghost" onClick={() => setPdfOpen(false)}>Cancelar</Button>
-          <Button variant="primary" loading={pdfBusy} onClick={exportSheets} disabled={!sorted.length}>Descargar PDF</Button>
+          <ModalPrimary loading={pdfBusy} onClick={exportSheets} disabled={!sorted.length}>Descargar PDF</ModalPrimary>
         </>}>
         <div className="space-y-4">
           {filtering && <p className="text-[12.5px] text-slate-500">Solo las secuencias que cumplen los filtros.</p>}
@@ -254,7 +255,7 @@ export default function DesglosePage() {
           <Segmented value={pdfBw} onChange={setPdfBw} options={[{ value: "color", label: "Color" }, { value: "bw", label: "Blanco y negro" }]} />
           {pdfFormat === "sheets" && <Checkbox checked={pdfEmpty} onChange={setPdfEmpty} label="Incluir departamentos vacíos" hint="Para rellenar a mano en el rodaje" />}
         </div>
-      </Modal>
+      </SlateModal>
     </SectionPage>
   );
 }
@@ -276,7 +277,7 @@ function ElementPills({ scene }: { scene: SceneItem }) {
   return (
     <>
       {list.slice(0, 4).map((e) => (
-        <span key={`${e.label}-${e.t}`} title={e.label} className="flex max-w-[140px] items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11.5px] text-slate-700">
+        <span key={`${e.label}-${e.t}`} title={e.label} className="flex max-w-[140px] items-center gap-1 rounded bg-slate-100 px-1.5 py-px text-[11.5px] text-slate-700">
           <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: e.color }} /><span className="truncate">{e.t}</span>
         </span>
       ))}
@@ -303,21 +304,21 @@ function CharacterChips({ ids, characters, onAdd, onRemove }: {
   const [v, setV] = useState("");
   const add = () => { if (v.trim()) { onAdd(v); setV(""); } };
   return (
-    <div className="flex flex-wrap items-center gap-1 py-0.5">
+    <div className="flex flex-wrap items-center gap-0.5 py-0.5">
       {ids.map((id) => {
         const c = characters.find((x) => x.id === id);
         if (!c) return null;
         return (
-          <span key={id} className="group/chip flex items-center gap-1 rounded-md bg-[#E2762D]/10 py-0.5 pl-1.5 pr-1 text-[11.5px] font-medium" style={{ color: "#8A3C17" }}>
+          <span key={id} className="group/chip flex items-center gap-0.5 rounded bg-slate-100 py-px pl-1.5 pr-0.5 text-[11.5px] font-medium text-slate-700">
             {c.name}
-            <button onClick={() => onRemove(id)} aria-label={`Quitar ${c.name}`} className="rounded text-[#8A3C17]/50 hover:text-[#8A3C17]"><X size={11} /></button>
+            <button onClick={() => onRemove(id)} aria-label={`Quitar ${c.name}`} className="rounded text-slate-400 opacity-0 hover:text-slate-700 group-hover/chip:opacity-100"><X size={10} /></button>
           </span>
         );
       })}
       <input list="slate-characters" value={v} placeholder={ids.length ? "+" : "Añadir"} aria-label="Añadir personaje"
         onChange={(e) => setV(e.target.value)} onBlur={add}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
-        className="w-20 min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-1 text-[12px] uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-300 hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50"
+        className={`${ids.length ? "w-7 focus:w-24" : "w-20 flex-1"} min-w-0 rounded bg-transparent px-1 py-0.5 text-[12px] uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-300 hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50`}
         style={{ caretColor: SLATE_ACCENT }} />
     </div>
   );

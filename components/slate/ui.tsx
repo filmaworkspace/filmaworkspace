@@ -8,7 +8,7 @@ import { Plus, type LucideIcon } from "lucide-react";
 import { SLATE_ACCENT } from "@/lib/slate";
 
 export const INLINE =
-  "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
+  "w-full min-w-0 rounded bg-transparent px-1.5 py-1 text-[12.5px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
 
 /** Ancho único para todas las secciones de un proyecto de Slate. */
 export const SLATE_PAGE = "w-full px-8 2xl:px-12";
@@ -64,10 +64,13 @@ export function InlineSelect<T extends string>({ value, options, onChange, class
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; ariaLabel?: string;
 }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={ariaLabel} className={`${INLINE} cursor-pointer ${className || ""}`}>
+    <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={ariaLabel} className={`${INLINE} cursor-pointer appearance-none ${className || ""}`}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
 }
 
-export const TH = "px-2 pb-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-400";
+/** Tablas de Slate: compactas, una sola tipografía, cabecera gris y filas con línea fina. */
+export const TABLE = "w-full border-collapse text-[12.5px] [&_tbody_tr:hover]:bg-[#FAFAF9]";
+export const TH = "h-8 whitespace-nowrap border-y border-slate-200 bg-[#F7F7F6] px-2.5 text-left text-[11.5px] font-medium text-slate-500";
+export const TD = "border-b border-slate-100 px-1 py-px align-middle";

@@ -37,6 +37,12 @@ export interface SceneItem {
   elements?: Partial<Record<ElementCategory, string[]>>;
   /** Notas de la hoja de desglose. */
   notes?: string;
+  /** Día de la historia (D1, D2, N1...), para continuidad. */
+  storyDay?: string;
+  /** Tiempo estimado de rodaje, p.ej. "2:30". */
+  estimate?: string;
+  /** Página del guion donde empieza. */
+  scriptPage?: string;
 }
 
 // ── Categorías del desglose ──────────────────────────────────────────────────
@@ -45,11 +51,12 @@ export interface SceneItem {
 
 export type ElementCategory =
   | "figuracion" | "especialistas" | "atrezo" | "vestuario" | "maquillaje" | "vehiculos" | "animales"
-  | "sfx" | "vfx" | "decorado" | "sonido" | "equipo";
+  | "sfx" | "vfx" | "decorado" | "sonido" | "equipo"
+  | "armas" | "musica" | "menores" | "permisos" | "varios";
 
 export const ELEMENT_CATEGORIES: { key: ElementCategory; label: string; color: string }[] = [
   { key: "figuracion", label: "Figuración", color: "#CA8A04" },
-  { key: "especialistas", label: "Especialistas", color: "#0E7490" },
+  { key: "especialistas", label: "Especialistas y dobles", color: "#0E7490" },
   { key: "atrezo", label: "Atrezo", color: "#7C3AED" },
   { key: "vestuario", label: "Vestuario", color: "#0284C7" },
   { key: "maquillaje", label: "Maquillaje y peluquería", color: "#DB2777" },
@@ -58,8 +65,13 @@ export const ELEMENT_CATEGORIES: { key: ElementCategory; label: string; color: s
   { key: "sfx", label: "Efectos especiales", color: "#DC2626" },
   { key: "vfx", label: "Efectos visuales", color: "#2563EB" },
   { key: "decorado", label: "Decorado", color: "#92400E" },
-  { key: "sonido", label: "Sonido y música", color: "#4F46E5" },
+  { key: "sonido", label: "Sonido", color: "#4F46E5" },
+  { key: "musica", label: "Música", color: "#C026D3" },
+  { key: "armas", label: "Armas", color: "#44403C" },
   { key: "equipo", label: "Equipo especial", color: "#475569" },
+  { key: "menores", label: "Menores", color: "#E11D48" },
+  { key: "permisos", label: "Permisos y seguridad", color: "#9A3412" },
+  { key: "varios", label: "Necesidades varias", color: "#64748B" },
 ];
 export const CAST_COLOR = "#E2762D";
 export const categoryOf = (k: ElementCategory) => ELEMENT_CATEGORIES.find((c) => c.key === k)!;
@@ -296,3 +308,18 @@ export function addSceneElement(draftId: string, scene: SceneItem, cat: ElementC
 export function removeSceneElement(draftId: string, scene: SceneItem, cat: ElementCategory, text: string) {
   return updateSlateItem(draftId, scene.id, { [`elements.${cat}`]: (scene.elements?.[cat] || []).filter((x) => x !== text) });
 }
+
+// ── Colores de tira (stripboard) ─────────────────────────────────────────────
+const STRIP: Record<string, { bg: string; band: string }> = {
+  "INT-DÍA": { bg: "#FFFFFF", band: "#CBD5E1" },
+  "EXT-DÍA": { bg: "#FFF6E8", band: "#F3B562" },
+  "INT-NOCHE": { bg: "#ECEFF7", band: "#7C8DB5" },
+  "EXT-NOCHE": { bg: "#DFE5F2", band: "#4A5B86" },
+  "OTRO": { bg: "#FDEBDD", band: "#E2762D" },
+};
+export const stripColor = (s: Pick<SceneItem, "setting" | "time">) => {
+  const where = s.setting === "EXT" ? "EXT" : "INT";
+  const when = s.time === "DÍA" || s.time === "NOCHE" ? s.time : null;
+  return when ? STRIP[`${where}-${when}`] : STRIP.OTRO;
+};
+export const sceneCode = (s: Pick<SceneItem, "episode" | "number">) => `${s.episode ? `${s.episode}/` : ""}${s.number}`;

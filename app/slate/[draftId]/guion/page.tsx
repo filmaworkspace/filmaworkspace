@@ -7,12 +7,13 @@
 // secuencia, y "Generar desglose" crea o actualiza secuencias, localizaciones
 // y personajes a partir del guion.
 
+import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Check, FileText, RefreshCw, Search, Sparkles, Upload, X } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Button, Modal } from "@/components/ds";
+import { Button } from "@/components/ds";
 import { AddButton, SectionPage } from "@/components/slate/ui";
 import { SCRIPT_FONT, ScriptBlock, highlight, sceneMarks } from "@/components/slate/ScriptView";
 import { SLATE_ACCENT } from "@/lib/slate";
@@ -277,8 +278,8 @@ export default function GuionPage() {
         </div>
       )}
 
-      <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Generar desglose" width="max-w-lg"
-        footer={<><Button variant="ghost" onClick={() => setGenOpen(false)}>Cancelar</Button><Button variant="primary" loading={generating} onClick={generate}>Generar</Button></>}>
+      <SlateModal open={genOpen} onClose={() => setGenOpen(false)} title="Generar desglose" width="max-w-lg"
+        footer={<><Button variant="ghost" onClick={() => setGenOpen(false)}>Cancelar</Button><ModalPrimary loading={generating} onClick={generate}>Generar</ModalPrimary></>}>
         {plan && (
           <div className="space-y-4 text-[13px] text-slate-700">
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
@@ -301,7 +302,7 @@ export default function GuionPage() {
             {plan.updates.length > 0 && <p className="text-[12px] text-slate-500">En las secuencias que ya existen se actualizan encabezado y páginas y se suman personajes. Resumen, elementos, notas y día de rodaje se mantienen.</p>}
           </div>
         )}
-      </Modal>
+      </SlateModal>
     </SectionPage>
   );
 }

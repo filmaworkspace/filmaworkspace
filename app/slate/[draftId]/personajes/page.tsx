@@ -9,7 +9,7 @@ import { useParams } from "next/navigation";
 import { Clapperboard, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { IconButton } from "@/components/ds";
-import { AddButton, EmptyHint, InlineSelect, InlineText, SectionPage, TH } from "@/components/slate/ui";
+import { AddButton, EmptyHint, InlineSelect, InlineText, SectionPage, TABLE, TD, TH } from "@/components/slate/ui";
 import {
   CHARACTER_ROLES, addSlateItem, batchUpdate, fmtEighths, nextOrder, sortScenes, updateSlateItem, useSlateItems, type CharacterItem,
 } from "@/lib/slate/production";
@@ -43,7 +43,7 @@ export default function PersonajesPage() {
       {!loading && characters.length === 0 ? (
         <EmptyHint icon={Clapperboard} title="Aún no hay personajes" action={<AddButton onClick={add}>Primer personaje</AddButton>} />
       ) : (
-        <table className="w-full border-separate border-spacing-0 text-[13px]">
+        <table className={TABLE}>
           <thead>
             <tr>
               <th className={`${TH} w-[22%]`}>Personaje</th>
@@ -51,7 +51,7 @@ export default function PersonajesPage() {
               <th className={`${TH} w-[20%]`}>Intérprete</th>
               <th className={TH}>Secuencias</th>
               <th className={`${TH} w-20 text-right`}>Págs.</th>
-              <th className="w-10" />
+              <th className={`${TH} w-10`} />
             </tr>
           </thead>
           <tbody>
@@ -59,24 +59,24 @@ export default function PersonajesPage() {
               const app = byCharacter.get(c.id);
               return (
                 <tr key={c.id} className="group">
-                  <td className="border-t border-slate-100 py-1 pr-2">
-                    <InlineText value={c.name} placeholder="NOMBRE" onSave={(v) => save(c.id, { name: v.trim().toUpperCase() })} className="font-semibold uppercase" />
+                  <td className={TD}>
+                    <InlineText value={c.name} placeholder="NOMBRE" onSave={(v) => save(c.id, { name: v.trim().toUpperCase() })} className="font-medium" />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-2">
+                  <td className={TD}>
                     <InlineSelect value={c.role} ariaLabel="Tipo" onChange={(v) => save(c.id, { role: v })} options={CHARACTER_ROLES.map((r) => ({ value: r, label: r }))} />
                   </td>
-                  <td className="border-t border-slate-100 py-1 pr-2">
+                  <td className={TD}>
                     <InlineText value={c.actor} placeholder="Por decidir" onSave={(v) => save(c.id, { actor: v })} />
                   </td>
-                  <td className="border-t border-slate-100 px-2 py-2">
+                  <td className={`${TD} px-2.5 py-1`}>
                     {app ? (
                       <div className="flex flex-wrap gap-1">
-                        {app.codes.map((code, i) => <span key={i} className="rounded bg-slate-100 px-1.5 py-px font-mono text-[11px] text-slate-600">{code}</span>)}
+                        {app.codes.map((code, i) => <span key={i} className="rounded bg-slate-100 px-1.5 py-px text-[11.5px] tabular-nums text-slate-600">{code}</span>)}
                       </div>
                     ) : <span className="text-[12px] text-slate-300">En ninguna</span>}
                   </td>
-                  <td className="border-t border-slate-100 px-2 py-2 text-right tabular-nums text-slate-700">{app ? fmtEighths(app.eighths) : ""}</td>
-                  <td className="border-t border-slate-100 py-1 text-right">
+                  <td className={`${TD} px-2.5 text-right tabular-nums text-slate-700`}>{app ? fmtEighths(app.eighths) : ""}</td>
+                  <td className={`${TD} text-right`}>
                     <span className="opacity-0 transition-opacity group-hover:opacity-100">
                       <IconButton label="Borrar personaje" onClick={() => remove(c)}><Trash2 size={13} /></IconButton>
                     </span>

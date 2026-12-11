@@ -1,5 +1,8 @@
 "use client";
 
+import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
+import { Button } from "@/components/ds";
+
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -1290,110 +1293,40 @@ export default function BudgetingTopPage() {
         />
       )}
 
-      {/* ── Delete confirm ───────────────────────────────────────────────── */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeleteTarget(null); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-1.5">
-              {deleteTarget.length === 1 ? `Borrar capítulo "${deleteTarget[0].label}"` : `Borrar ${deleteTarget.length} capítulos seleccionados`}
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">Se borrarán también sus subcapítulos y líneas de detalle. Esta acción no se puede deshacer.</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button
-                onClick={handleConfirmDelete}
-                disabled={saving}
-                className="flex-1 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
-              >
-                {saving ? "Borrando..." : "Borrar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+        title={deleteTarget && deleteTarget.length === 1 ? `Borrar capítulo «${deleteTarget[0].label}»` : `Borrar ${deleteTarget?.length || 0} capítulos`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
+          <Button variant="danger" onClick={handleConfirmDelete} loading={saving}>Borrar</Button>
+        </>}>
+        <p className="text-[13px] text-slate-600">Se borran también sus subcapítulos y líneas de detalle. No se puede deshacer.</p>
+      </SlateModal>
 
-      {/* ── Guardar versión ──────────────────────────────────────────────── */}
-      {showSnapshotModal && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowSnapshotModal(false); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900">Guardar versión</h3>
-              <button aria-label="Cerrar" onClick={() => setShowSnapshotModal(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
-            <div className="px-5 py-4">
-              <label className="text-xs font-medium text-slate-700 block mb-1.5">Nombre de esta versión</label>
-              <input
-                autoFocus
-                value={snapshotLabel}
-                onChange={(e) => setSnapshotLabel(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && snapshotLabel.trim()) handleSaveSnapshot(); }}
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2"
-              />
-            </div>
-            <div className="px-5 py-3 border-t border-slate-100 flex gap-2">
-              <button onClick={() => setShowSnapshotModal(false)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button onClick={handleSaveSnapshot} disabled={!snapshotLabel.trim() || savingSnapshot} className={`flex-1 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 ${BTN_LIGHT}`}>
-                {savingSnapshot ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={showSnapshotModal} onClose={() => setShowSnapshotModal(false)} title="Guardar versión"
+        footer={<>
+          <Button variant="ghost" onClick={() => setShowSnapshotModal(false)}>Cancelar</Button>
+          <ModalPrimary onClick={handleSaveSnapshot} disabled={!snapshotLabel.trim()} loading={savingSnapshot}>Guardar</ModalPrimary>
+        </>}>
+        <ModalLabel>Nombre de esta versión</ModalLabel>
+        <input autoFocus value={snapshotLabel} onChange={(e) => setSnapshotLabel(e.target.value)} placeholder="Primera versión, Tras reunión con TVE..."
+          onKeyDown={(e) => { if (e.key === "Enter" && snapshotLabel.trim()) handleSaveSnapshot(); }}
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13.5px] text-slate-900 outline-none placeholder:text-slate-300 focus:border-[#E2762D] focus:ring-2 focus:ring-[#E2762D]/15" />
+      </SlateModal>
 
-      {/* ── Guardar como plantilla ───────────────────────────────────────── */}
-      {showTemplateModal && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowTemplateModal(false); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900">Guardar como plantilla</h3>
-              <button aria-label="Cerrar" onClick={() => setShowTemplateModal(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
-            <div className="px-5 py-4">
-              <p className="text-xs text-slate-500 mb-3">Guarda la estructura de este presupuesto (categorías, capítulos, subcapítulos y detalle) para arrancar otro desde aquí más adelante.</p>
-              <label className="text-xs font-medium text-slate-700 block mb-1.5">Nombre de la plantilla</label>
-              <input
-                autoFocus
-                value={templateName}
-                onChange={(e) => setTemplateName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && templateName.trim()) handleSaveTemplate(); }}
-                placeholder={draft.name}
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2"
-              />
-              {templateError && (
-                <div className="flex items-center gap-1.5 text-xs text-red-600 mt-2.5">
-                  <AlertCircle size={12} />
-                  {templateError}
-                </div>
-              )}
-            </div>
-            <div className="px-5 py-3 border-t border-slate-100 flex gap-2">
-              <button onClick={() => setShowTemplateModal(false)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button onClick={handleSaveTemplate} disabled={!templateName.trim() || savingTemplate} className={`flex-1 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 ${BTN_LIGHT}`}>
-                {savingTemplate ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={showTemplateModal} onClose={() => setShowTemplateModal(false)} title="Guardar como plantilla"
+        footer={<>
+          <Button variant="ghost" onClick={() => setShowTemplateModal(false)}>Cancelar</Button>
+          <ModalPrimary onClick={handleSaveTemplate} disabled={!templateName.trim()} loading={savingTemplate}>Guardar</ModalPrimary>
+        </>}>
+        <ModalLabel>Nombre de la plantilla</ModalLabel>
+        <input autoFocus value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder={draft.name}
+          onKeyDown={(e) => { if (e.key === "Enter" && templateName.trim()) handleSaveTemplate(); }}
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13.5px] text-slate-900 outline-none placeholder:text-slate-300 focus:border-[#E2762D] focus:ring-2 focus:ring-[#E2762D]/15" />
+        <p className="mt-2 text-[12px] text-slate-500">Guarda categorías, capítulos, subcapítulos y detalle para empezar otro presupuesto desde aquí.</p>
+        {templateError && (
+          <div className="mt-2.5 flex items-center gap-1.5 text-[12px] text-red-600"><AlertCircle size={12} />{templateError}</div>
+        )}
+      </SlateModal>
 
       <BudgetingReportsModal
         open={showReportsModal}

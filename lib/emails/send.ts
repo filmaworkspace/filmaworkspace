@@ -33,6 +33,8 @@ export interface EmailPayload {
   replyTo?: string | string[];
   /** Adjuntos además de la cabecera (p. ej. el PDF de una factura), en base64. */
   attachments?: { filename: string; content: string; contentType?: string }[];
+  /** true: correo con plantilla propia (Slate), sin la cabecera de Filma incrustada. */
+  ownLayout?: boolean;
 }
 
 const templateOf = (p: EmailPayload) => p.tags?.find((t) => t.name === "type")?.value || "otro";
@@ -74,10 +76,10 @@ async function writeLog(entries: ReturnType<typeof logEntry>[]) {
 /** Envía un email (cabecera incrustada) y lo registra. Devuelve lo mismo que Resend. */
 export async function sendEmail(p: EmailPayload, opts?: { idempotencyKey?: string }, meta?: Record<string, unknown>) {
   const res = await resend.emails.send(
-    { from: p.from || EMAIL_FROM, to: p.to, subject: p.subject, html: p.html, text: p.text || "", tags: p.tags, replyTo: p.replyTo, attachments: [...emailAttachments(), ...(p.attachments || [])] },
+    { from: p.from || EMAIL_FROM, to: p.to, subject: p.subject, html: p.html, text: p.text || "", tags: p.tags, replyTo: p.replyTo, attachments: [...(p.ownLayout ? [] : emailAttachments()), ...(p.attachments || [])] },
     opts?.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined,
   );
-  await writeLog([logEntry(p, { id: res.data?.id, error: res.error?.message }, meta)]);
+  await writeLog([logEntry(p, { id: res.data?.id, error: res.error?.message }, meta, !p.ownLayout)]);
   return res;
 }
 

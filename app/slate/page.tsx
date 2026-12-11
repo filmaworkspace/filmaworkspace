@@ -1,5 +1,8 @@
 "use client";
 
+import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
+import { Button } from "@/components/ds";
+
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -367,113 +370,50 @@ export default function BudgetingHomePage() {
       </div>
 
       {/* ── New draft modal ─────────────────────────────────────────────── */}
-      {showNewDraft && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowNewDraft(false); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900">Nuevo proyecto</h3>
-              <button aria-label="Cerrar" onClick={() => setShowNewDraft(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
+      <SlateModal open={showNewDraft} onClose={() => setShowNewDraft(false)} title="Nuevo proyecto" width="max-w-md"
+        footer={<>
+          <Button variant="ghost" onClick={() => setShowNewDraft(false)}>Cancelar</Button>
+          <ModalPrimary onClick={handleCreateDraft} disabled={!newDraftName.trim() || creating} loading={creating}>Crear</ModalPrimary>
+        </>}>
+        <div className="space-y-4">
+          <div>
+            <ModalLabel>Nombre</ModalLabel>
+            <input type="text" value={newDraftName} onChange={(e) => setNewDraftName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") handleCreateDraft(); }} autoFocus placeholder="Título del proyecto"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13.5px] text-slate-900 outline-none placeholder:text-slate-300 focus:border-[#E2762D] focus:ring-2 focus:ring-[#E2762D]/15" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <ModalLabel>Formato</ModalLabel>
+              <BudgetingDropdown value={newDraftFormat}
+                options={(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
+                onChange={(v) => setNewDraftFormat(v as SlateFormat)}
+                buttonClassName="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] transition-colors hover:border-slate-300" />
             </div>
-            <div className="px-5 py-4 space-y-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1.5">Nombre</label>
-                <input
-                  type="text"
-                  value={newDraftName}
-                  onChange={(e) => setNewDraftName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") handleCreateDraft(); }}
-                  autoFocus
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1.5">Formato</label>
-                <BudgetingDropdown
-                  value={newDraftFormat}
-                  options={(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
-                  onChange={(v) => setNewDraftFormat(v as SlateFormat)}
-                  buttonClassName="flex items-center justify-between gap-2 w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white hover:border-slate-300 transition-colors"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1.5">Moneda</label>
-                <BudgetingDropdown
-                  value={newDraftCurrency}
-                  options={CURRENCIES.map((c) => ({ value: c.code, label: c.label }))}
-                  onChange={setNewDraftCurrency}
-                  buttonClassName="flex items-center justify-between gap-2 w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white hover:border-slate-300 transition-colors"
-                />
-              </div>
-            </div>
-            <div className="px-5 py-3 border-t border-slate-100 flex gap-2">
-              <button onClick={() => setShowNewDraft(false)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button
-                onClick={handleCreateDraft}
-                disabled={!newDraftName.trim() || creating}
-                className={`flex-1 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 ${BTN_LIGHT}`}
-              >
-                {creating ? "Creando..." : "Crear"}
-              </button>
+            <div>
+              <ModalLabel>Moneda</ModalLabel>
+              <BudgetingDropdown value={newDraftCurrency} options={CURRENCIES.map((c) => ({ value: c.code, label: c.label }))} onChange={setNewDraftCurrency}
+                buttonClassName="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] transition-colors hover:border-slate-300" />
             </div>
           </div>
         </div>
-      )}
+      </SlateModal>
 
-      {/* ── Delete confirm modal ────────────────────────────────────────── */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeleteTarget(null); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-1.5">Borrar "{deleteTarget.name}"</h3>
-            <p className="text-xs text-slate-500 mb-4">Esta acción no se puede deshacer.</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button
-                onClick={handleDeleteDraft}
-                disabled={deleting}
-                className="flex-1 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
-              >
-                {deleting ? "Borrando..." : "Borrar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={`Borrar «${deleteTarget?.name || ""}»`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
+          <Button variant="danger" onClick={handleDeleteDraft} loading={deleting}>Borrar</Button>
+        </>}>
+        <p className="text-[13px] text-slate-600">Se borra el proyecto con su presupuesto, guion, desglose y plan. No se puede deshacer.</p>
+      </SlateModal>
 
-      {/* ── Delete template confirm modal ───────────────────────────────── */}
-      {deleteTemplateTarget && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeleteTemplateTarget(null); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-1.5">Borrar plantilla "{deleteTemplateTarget.name}"</h3>
-            <p className="text-xs text-slate-500 mb-4">Esta acción no se puede deshacer. Los proyectos ya creados desde ella no se ven afectados.</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDeleteTemplateTarget(null)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button
-                onClick={handleDeleteTemplate}
-                className="flex-1 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700"
-              >
-                Borrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlateModal open={!!deleteTemplateTarget} onClose={() => setDeleteTemplateTarget(null)} title={`Borrar plantilla «${deleteTemplateTarget?.name || ""}»`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setDeleteTemplateTarget(null)}>Cancelar</Button>
+          <Button variant="danger" onClick={handleDeleteTemplate}>Borrar</Button>
+        </>}>
+        <p className="text-[13px] text-slate-600">No se puede deshacer. Los proyectos ya creados desde ella no cambian.</p>
+      </SlateModal>
     </div>
   );
 }
