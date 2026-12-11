@@ -16,7 +16,7 @@ export default function SlateLogo({ variant = "full", className, color = "curren
           {variant === "mark" ? <MarkPath /> : <WordPaths />}
         </g>
         {variant === "full" && (
-          <g transform="translate(73 44) translate(1916 4214) scale(1.62) translate(-1916 -4214)" fill={tagColor || color} className="transition-[fill] duration-300">
+          <g transform="translate(73 19.2) translate(1916 4214) scale(1.62) translate(-1916 -4214)" fill={tagColor || color} className="transition-[fill] duration-300">
             <TagPaths />
           </g>
         )}
