@@ -650,6 +650,16 @@ service cloud.firestore {
         allow write: if projectOpen(projectId) && (isAdmin() || hasTeamAccess(projectId));
       }
 
+      // Calendario de Equipo: lo ve quien está en el proyecto, lo edita Equipo.
+      match /calendarEvents/{eventId} {
+        allow read: if isSignedIn() && (
+          isAdmin() ||
+          hasTeamAccess(projectId) ||
+          hasProjectAccess(projectId)
+        );
+        allow write: if projectOpen(projectId) && (isAdmin() || hasTeamAccess(projectId));
+      }
+
       match /logs/{logId} {
         allow read: if isAdmin();
         allow create: if projectOpen(projectId) && (isSignedIn());

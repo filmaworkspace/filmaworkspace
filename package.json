@@ -3,13 +3,15 @@
   "version": "1.0.1",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "postinstall": "node scripts/copy-ocr.mjs",
+    "dev": "node scripts/copy-ocr.mjs && next dev",
+    "build": "node scripts/copy-ocr.mjs && next build",
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run"
   },
   "dependencies": {
+    "@tesseract.js-data/spa": "^1.0.0",
     "fflate": "^0.8.2",
     "firebase": "^10.13.0",
     "firebase-admin": "^12.0.0",

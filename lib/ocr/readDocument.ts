@@ -45,7 +45,13 @@ async function pdfText(bytes: Uint8Array, maxPages = 4) {
 async function ocrImages(images: (Blob | HTMLCanvasElement)[], progress: Progress) {
   const { createWorker } = await import("tesseract.js");
   progress("Preparando el OCR…");
+  // Motor e idioma servidos desde /ocr (scripts/copy-ocr.mjs), sin CDN externo.
+  const base = `${window.location.origin}/ocr`;
   const worker = await createWorker("spa", 1, {
+    workerPath: `${base}/worker.min.js`,
+    corePath: base,
+    langPath: base,
+    workerBlobURL: false,
     logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") progress("Leyendo el documento…", Math.round(m.progress * 100)); },
   });
   try {

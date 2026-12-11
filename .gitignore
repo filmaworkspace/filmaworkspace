@@ -12,3 +12,6 @@ out/
 .DS_Store
 *.log
 .vercel
+
+# motor de OCR copiado desde node_modules (scripts/copy-ocr.mjs)
+public/ocr/
