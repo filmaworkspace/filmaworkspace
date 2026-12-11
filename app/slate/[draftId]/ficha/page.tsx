@@ -1,25 +1,31 @@
 "use client";
 
 // ─── Ficha del proyecto en Slate ───────────────────────────────────────────────
-// Datos creativos y de producción del proyecto: fase, formato, logline,
-// sinopsis, equipo principal, referencias y póster. En series, temporadas y
-// capítulos. Se guarda sola al salir de cada campo. De aquí sale el dossier.
+// Portada con el póster (o el arte propio del proyecto), la parte creativa
+// (logline, sinopsis, referencias) y la ficha técnica al lado. En series,
+// temporadas y capítulos. Se guarda sola al salir de cada campo. De aquí
+// salen el dossier y el archivo .slate.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { FileDown, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { Download, FileDown, ImagePlus, Plus, Trash2 } from "lucide-react";
 
 import { db, storage } from "@/lib/firebase";
 import { useUser } from "@/contexts/UserContext";
 import { toast } from "@/lib/toast";
 import type { BudgetingDraft } from "@/lib/budgeting";
-import { Button, Field, IconButton, Input, Select, Textarea } from "@/components/ds";
+import { IconButton } from "@/components/ds";
 import {
-  FORMAT_LABEL, SLATE_GRADIENT_CSS, SLATE_STAGES, STAGE_LABEL, episodeCode, episodeCount, indexFields, isSeries,
-  newId, newSeason, slateInfoOf, type SlateFormat, type SlateInfo, type SlateSeason, type SlateStage,
+  FORMAT_LABEL, SLATE_ACCENT, SLATE_STAGES, STAGE_LABEL, episodeCode, fmtRuntime, indexFields, isSeries,
+  newId, newSeason, slateArt, slateInfoOf, type SlateFormat, type SlateInfo, type SlateSeason, type SlateStage,
 } from "@/lib/slate";
+
+const INLINE =
+  "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 -mx-2 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
+const LABEL = "text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400";
+const num = (v: string) => (v.trim() ? Number(v.replace(/\D/g, "")) || null : null);
 
 export default function SlateFichaPage() {
   const { draftId } = useParams<{ draftId: string }>();
@@ -27,7 +33,7 @@ export default function SlateFichaPage() {
   const [draft, setDraft] = useState<BudgetingDraft | null>(null);
   const [info, setInfo] = useState<SlateInfo | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState<"" | "dossier" | "file">("");
   const fileRef = useRef<HTMLInputElement>(null);
   const dirty = useRef(false);
 
@@ -81,134 +87,227 @@ export default function SlateFichaPage() {
 
   const makeDossier = async () => {
     if (!info || !draft) return;
-    setMaking(true);
+    setMaking("dossier");
     try {
       const { downloadDossier } = await import("@/lib/slate/dossier");
       await downloadDossier(draft.name, info);
     } catch (e) {
       console.error("[Slate] Error generando el dossier:", e);
       toast.error("No se ha podido generar el dossier");
-    } finally { setMaking(false); }
+    } finally { setMaking(""); }
+  };
+
+  const makeFile = async () => {
+    if (!info || !draft || !draftId) return;
+    setMaking("file");
+    try {
+      const { downloadSlateFile } = await import("@/lib/slate/file");
+      await downloadSlateFile(draftId, draft, info);
+    } catch (e) {
+      console.error("[Slate] Error generando el .slate:", e);
+      toast.error("No se ha podido descargar el proyecto");
+    } finally { setMaking(""); }
   };
 
   // ── Temporadas y capítulos ───────────────────────────────────────────────
   const setSeasons = (seasons: SlateSeason[], now = false) => (now ? commit({ seasons }) : edit({ seasons }));
   const addSeason = () => info && setSeasons([...info.seasons, newSeason((info.seasons.at(-1)?.number || 0) + 1, info.seasons.at(-1)?.episodes.length || 6)], true);
-  const removeSeason = (id: string) => info && setSeasons(info.seasons.filter((s) => s.id !== id), true);
+  const removeSeason = (id: string) => info && setSeasons(info.seasons.filter((s) => s.id !== id).map((s, i) => ({ ...s, number: i + 1 })), true);
   const addEpisode = (sid: string) => info && setSeasons(info.seasons.map((s) => (s.id === sid ? { ...s, episodes: [...s.episodes, { id: newId(), number: (s.episodes.at(-1)?.number || 0) + 1, title: "" }] } : s)), true);
   const removeEpisode = (sid: string, eid: string) => info && setSeasons(info.seasons.map((s) => (s.id === sid ? { ...s, episodes: s.episodes.filter((e) => e.id !== eid).map((e, i) => ({ ...e, number: i + 1 })) } : s)), true);
   const editEpisode = (sid: string, eid: string, patch: { title?: string; durationMin?: number | null }) =>
     info && setSeasons(info.seasons.map((s) => (s.id === sid ? { ...s, episodes: s.episodes.map((e) => (e.id === eid ? { ...e, ...patch } : e)) } : s)));
 
-  const total = useMemo(() => (info ? episodeCount(info) : 0), [info]);
-
   if (!info || !draft) return <div className="min-h-[60vh]" />;
   const series = isSeries(info.format);
-  const greenlit = draft.sentToProjectId || info.stage === "greenlight";
+  const greenlit = !!draft.sentToProjectId || info.stage === "greenlight";
+  const stage: SlateStage = greenlit ? "greenlight" : info.stage;
+  const overline = [FORMAT_LABEL[info.format], info.genre].filter(Boolean).join(" · ");
+  const metaLine = [
+    series ? `${info.seasons.length} ${info.seasons.length === 1 ? "temporada" : "temporadas"}` : "",
+    info.durationMin ? (series ? `${info.durationMin} min por capítulo` : fmtRuntime(info.durationMin)) : "",
+    info.director ? `Dirección: ${info.director}` : "",
+  ].filter(Boolean);
+
+  const tech: { label: string; key: keyof SlateInfo; placeholder?: string }[] = [
+    { label: "Género", key: "genre", placeholder: "Drama" },
+    { label: "Idioma", key: "language" },
+    { label: "País", key: "country" },
+  ];
+  const crew: { label: string; key: keyof SlateInfo }[] = [
+    { label: "Dirección", key: "director" },
+    { label: "Guion", key: "writers" },
+    { label: "Producción", key: "producers" },
+    { label: "Reparto", key: "cast" },
+  ];
 
   return (
-    <div className="mx-auto max-w-5xl px-10 py-8">
-      <div className="grid grid-cols-[220px_1fr] gap-10">
-        {/* Póster y dossier */}
-        <div className="space-y-3">
+    <div className="pb-20">
+      {/* ── Portada ─────────────────────────────────────────────────────── */}
+      <section className="relative isolate overflow-hidden" style={{ background: slateArt(draftId) }}>
+        {info.posterUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={info.posterUrl} alt="" aria-hidden className="absolute inset-0 -z-10 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />
+        )}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/40 to-black/10" />
+        <div className="absolute inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-t from-black/40 to-transparent" />
+
+        <div className="mx-auto flex max-w-6xl items-end gap-9 px-10 pb-10 pt-12">
           <button onClick={() => fileRef.current?.click()} disabled={uploading}
-            className="group relative block aspect-[2/3] w-full overflow-hidden rounded-lg" style={{ background: SLATE_GRADIENT_CSS }}>
+            className="group relative aspect-[2/3] w-[188px] flex-shrink-0 overflow-hidden rounded-xl shadow-[0_24px_48px_-16px_rgba(0,0,0,0.7)] ring-1 ring-white/15"
+            style={{ background: slateArt(draftId) }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {info.posterUrl && <img src={info.posterUrl} alt={`Póster de ${draft.name}`} className="h-full w-full object-cover" />}
-            {!info.posterUrl && <span className="absolute inset-x-4 bottom-4 text-left text-[18px] font-semibold leading-tight text-white">{draft.name}</span>}
-            <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/40 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
-              <ImagePlus size={15} /> {uploading ? "Subiendo…" : info.posterUrl ? "Cambiar póster" : "Subir póster"}
+            {!info.posterUrl && (
+              <span className="absolute inset-x-3.5 bottom-3.5 text-left text-[17px] font-semibold leading-tight text-white">{draft.name}</span>
+            )}
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/45 text-[12px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+              <ImagePlus size={18} /> {uploading ? "Subiendo…" : info.posterUrl ? "Cambiar póster" : "Subir póster"}
             </span>
           </button>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadPoster(f); e.target.value = ""; }} />
-          <Button className="w-full" onClick={makeDossier} loading={making}><FileDown size={14} /> Dossier</Button>
-        </div>
 
-        {/* Ficha */}
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Fase">
-              {greenlit ? (
-                <div className="flex h-8 items-center text-[13px] text-slate-700">{STAGE_LABEL.greenlight}</div>
-              ) : (
-                <Select value={info.stage} onChange={(e) => commit({ stage: e.target.value as SlateStage })}>
-                  {SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                </Select>
-              )}
-            </Field>
-            <Field label="Formato">
-              <Select value={info.format} onChange={(e) => setFormat(e.target.value as SlateFormat)}>
-                {(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
-              </Select>
-            </Field>
-          </div>
-
-          <Field label="Logline">
-            <Textarea rows={2} value={info.logline} onChange={(e) => edit({ logline: e.target.value })} onBlur={blur} placeholder="La historia en una o dos frases" />
-          </Field>
-          <Field label="Sinopsis">
-            <Textarea rows={8} value={info.synopsis} onChange={(e) => edit({ synopsis: e.target.value })} onBlur={blur} />
-          </Field>
-
-          <div className="grid grid-cols-4 gap-4">
-            <Field label="Género"><Input value={info.genre} onChange={(e) => edit({ genre: e.target.value })} onBlur={blur} placeholder="Drama" /></Field>
-            <Field label={series ? "Duración por capítulo (min)" : "Duración (min)"}>
-              <Input inputMode="numeric" value={info.durationMin ?? ""} onChange={(e) => edit({ durationMin: e.target.value.trim() ? Number(e.target.value.replace(/\D/g, "")) || null : null })} onBlur={blur} />
-            </Field>
-            <Field label="Idioma"><Input value={info.language} onChange={(e) => edit({ language: e.target.value })} onBlur={blur} /></Field>
-            <Field label="País"><Input value={info.country} onChange={(e) => edit({ country: e.target.value })} onBlur={blur} /></Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Dirección"><Input value={info.director} onChange={(e) => edit({ director: e.target.value })} onBlur={blur} /></Field>
-            <Field label="Guion"><Input value={info.writers} onChange={(e) => edit({ writers: e.target.value })} onBlur={blur} /></Field>
-            <Field label="Producción"><Input value={info.producers} onChange={(e) => edit({ producers: e.target.value })} onBlur={blur} /></Field>
-            <Field label="Reparto principal"><Input value={info.cast} onChange={(e) => edit({ cast: e.target.value })} onBlur={blur} /></Field>
-          </div>
-
-          <Field label="Referencias">
-            <Textarea rows={3} value={info.references} onChange={(e) => edit({ references: e.target.value })} onBlur={blur} placeholder="Películas, series, fotografía o tono que ayudan a entender el proyecto" />
-          </Field>
-
-          {series && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-t border-slate-100 pt-5">
-                <h2 className="text-[14px] font-semibold text-slate-900">Temporadas <span className="font-normal text-slate-400">{total} capítulos</span></h2>
-                <Button size="sm" onClick={addSeason}><Plus size={13} /> Temporada</Button>
-              </div>
-              {info.seasons.map((s) => (
-                <div key={s.id} className="rounded-lg border border-slate-200">
-                  <div className="flex h-10 items-center justify-between border-b border-slate-100 pl-3 pr-1.5">
-                    <span className="text-[13px] font-medium text-slate-900">Temporada {s.number}</span>
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => addEpisode(s.id)}><Plus size={13} /> Capítulo</Button>
-                      {info.seasons.length > 1 && <IconButton label="Quitar temporada" onClick={() => removeSeason(s.id)}><Trash2 size={13} /></IconButton>}
-                    </div>
-                  </div>
-                  <table className="w-full text-[13px]">
-                    <tbody>
-                      {s.episodes.map((e) => (
-                        <tr key={e.id} className="border-b border-slate-50 last:border-0">
-                          <td className="w-16 py-1.5 pl-3 font-mono text-[12px] text-slate-500">{episodeCode(s.number, e.number)}</td>
-                          <td className="py-1.5 pr-2">
-                            <Input value={e.title} placeholder={`Capítulo ${e.number}`} onChange={(ev) => editEpisode(s.id, e.id, { title: ev.target.value })} onBlur={blur} />
-                          </td>
-                          <td className="w-24 py-1.5 pr-2">
-                            <Input inputMode="numeric" placeholder="min" value={e.durationMin ?? ""} onChange={(ev) => editEpisode(s.id, e.id, { durationMin: ev.target.value.trim() ? Number(ev.target.value.replace(/\D/g, "")) || null : null })} onBlur={blur} />
-                          </td>
-                          <td className="w-10 pr-1.5 text-right">
-                            <IconButton label="Quitar capítulo" onClick={() => removeEpisode(s.id, e.id)}><Trash2 size={13} /></IconButton>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ))}
+          <div className="min-w-0 flex-1 pb-1 text-white">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75">{overline}</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md ${stage === "greenlight" ? "bg-white text-[#8A3C17]" : "bg-white/15 text-white"}`}>
+                {STAGE_LABEL[stage]}
+              </span>
             </div>
-          )}
+            <h1 className="text-[44px] font-semibold leading-[1.05] tracking-tight">{draft.name}</h1>
+            <textarea rows={2} value={info.logline} onChange={(e) => edit({ logline: e.target.value })} onBlur={blur}
+              placeholder="Escribe la logline: la historia en una o dos frases" aria-label="Logline"
+              className="-mx-2 mt-3 block w-full max-w-2xl resize-none rounded-md bg-transparent px-2 py-1.5 text-[16px] leading-relaxed text-white/90 placeholder:text-white/45 transition-colors hover:bg-white/10 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-white/30" />
+            {metaLine.length > 0 && <p className="mt-4 text-[13px] text-white/60">{metaLine.join("   ·   ")}</p>}
+          </div>
+
+          <div className="flex flex-shrink-0 flex-col gap-2 self-start">
+            <button onClick={makeDossier} disabled={!!making}
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-900 shadow-sm transition-colors hover:bg-white/90 disabled:opacity-60">
+              <FileDown size={14} /> {making === "dossier" ? "Generando…" : "Dossier"}
+            </button>
+            <button onClick={makeFile} disabled={!!making}
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-2 text-[13px] font-medium text-white backdrop-blur-md transition-colors hover:bg-white/25 disabled:opacity-60">
+              <Download size={14} /> {making === "file" ? "Preparando…" : "Descargar .slate"}
+            </button>
+          </div>
         </div>
+      </section>
+
+      {/* ── Cuerpo: historia a la izquierda, ficha técnica a la derecha ─── */}
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_340px] gap-14 px-10 pt-12">
+        <div className="space-y-10">
+          <div>
+            <p className={LABEL}>Sinopsis</p>
+            <textarea rows={10} value={info.synopsis} onChange={(e) => edit({ synopsis: e.target.value })} onBlur={blur}
+              placeholder="Qué pasa, a quién y por qué importa"
+              className={`${INLINE} mt-2 resize-none text-[15px] leading-[1.7] text-slate-700`} />
+          </div>
+          <div>
+            <p className={LABEL}>Referencias</p>
+            <textarea rows={3} value={info.references} onChange={(e) => edit({ references: e.target.value })} onBlur={blur}
+              placeholder="Películas, series, fotografía o tono"
+              className={`${INLINE} mt-2 resize-none text-[14px] leading-relaxed text-slate-700`} />
+          </div>
+        </div>
+
+        <aside className="self-start rounded-xl border border-slate-200">
+          <TechGroup title="Ficha técnica">
+            <TechRow label="Fase">
+              {greenlit ? (
+                <span className="px-0 py-1.5 text-[13px] font-medium" style={{ color: SLATE_ACCENT }}>{STAGE_LABEL.greenlight}</span>
+              ) : (
+                <select value={info.stage} onChange={(e) => commit({ stage: e.target.value as SlateStage })} className={`${INLINE} cursor-pointer`}>
+                  {SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                </select>
+              )}
+            </TechRow>
+            <TechRow label="Formato">
+              <select value={info.format} onChange={(e) => setFormat(e.target.value as SlateFormat)} className={`${INLINE} cursor-pointer`}>
+                {(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
+              </select>
+            </TechRow>
+            <TechRow label={series ? "Min. por capítulo" : "Duración (min)"}>
+              <input inputMode="numeric" value={info.durationMin ?? ""} onChange={(e) => edit({ durationMin: num(e.target.value) })} onBlur={blur} placeholder="—" className={`${INLINE} tabular-nums`} />
+            </TechRow>
+            {tech.map((t) => (
+              <TechRow key={t.key} label={t.label}>
+                <input value={(info[t.key] as string) || ""} onChange={(e) => edit({ [t.key]: e.target.value } as Partial<SlateInfo>)} onBlur={blur} placeholder={t.placeholder || "—"} className={INLINE} />
+              </TechRow>
+            ))}
+          </TechGroup>
+          <TechGroup title="Equipo">
+            {crew.map((t) => (
+              <TechRow key={t.key} label={t.label}>
+                <input value={(info[t.key] as string) || ""} onChange={(e) => edit({ [t.key]: e.target.value } as Partial<SlateInfo>)} onBlur={blur} placeholder="—" className={INLINE} />
+              </TechRow>
+            ))}
+          </TechGroup>
+        </aside>
       </div>
+
+      {/* ── Capítulos ───────────────────────────────────────────────────── */}
+      {series && (
+        <div className="mx-auto max-w-6xl px-10 pt-14">
+          <div className="mb-5 flex items-center justify-between">
+            <h2 className="text-[18px] font-semibold tracking-tight text-slate-900">Capítulos</h2>
+            <button onClick={addSeason} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">
+              <Plus size={13} /> Temporada
+            </button>
+          </div>
+          <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))" }}>
+            {info.seasons.map((s) => (
+              <div key={s.id} className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex items-center justify-between px-4 py-3" style={{ background: slateArt(`${draftId}-${s.number}`) }}>
+                  <span className="text-[13px] font-semibold text-white">Temporada {s.number}</span>
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => addEpisode(s.id)} className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-white/85 transition-colors hover:bg-white/15">
+                      <Plus size={12} /> Capítulo
+                    </button>
+                    {info.seasons.length > 1 && (
+                      <button onClick={() => removeSeason(s.id)} aria-label="Quitar temporada" title="Quitar temporada" className="rounded-md p-1.5 text-white/70 transition-colors hover:bg-white/15 hover:text-white">
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {s.episodes.map((e) => (
+                    <div key={e.id} className="group flex items-center gap-3 px-4 py-1">
+                      <span className="w-9 flex-shrink-0 font-mono text-[12px] font-medium" style={{ color: SLATE_ACCENT }}>{episodeCode(s.number, e.number)}</span>
+                      <input value={e.title} placeholder={`Capítulo ${e.number}`} onChange={(ev) => editEpisode(s.id, e.id, { title: ev.target.value })} onBlur={blur} className={INLINE} />
+                      <input inputMode="numeric" value={e.durationMin ?? ""} placeholder={info.durationMin ? String(info.durationMin) : "min"}
+                        onChange={(ev) => editEpisode(s.id, e.id, { durationMin: num(ev.target.value) })} onBlur={blur}
+                        className={`${INLINE} !w-14 flex-shrink-0 text-right tabular-nums`} aria-label="Minutos" />
+                      <span className="opacity-0 transition-opacity group-hover:opacity-100">
+                        <IconButton label="Quitar capítulo" onClick={() => removeEpisode(s.id, e.id)}><Trash2 size={13} /></IconButton>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TechGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="border-b border-slate-100 px-5 pb-3 pt-4 last:border-0">
+      <p className={`${LABEL} mb-1.5`}>{title}</p>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function TechRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3">
+      <span className="text-[12px] text-slate-500">{label}</span>
+      <div className="min-w-0 px-2">{children}</div>
     </div>
   );
 }

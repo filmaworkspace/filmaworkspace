@@ -8,7 +8,7 @@ import Link from "next/link";
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { db } from "@/lib/firebase";
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot,
+  addDoc, collection, deleteDoc, doc, getDoc, onSnapshot,
   orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc,
 } from "firebase/firestore";
 
@@ -18,9 +18,10 @@ import { FileUp, LayoutTemplate, Plus, Search, Trash2, X } from "lucide-react";
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
 import { BTN_LIGHT, BTN_LIGHT_ACTIVE, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
-import { FwbFile, parseFwbText } from "@/lib/budgetingExport";
+import { FwbFile } from "@/lib/budgetingExport";
+import { parseProjectFile } from "@/lib/slate/file";
 import BudgetingDropdown from "@/components/BudgetingDropdown";
-import { FORMAT_LABEL, SLATE_GRADIENT_CSS, SLATE_STAGES, emptySlateInfo, indexFields, type SlateFormat, type SlateStage } from "@/lib/slate";
+import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, emptySlateInfo, indexFields, slateArt, type SlateFormat, type SlateInfo, type SlateStage } from "@/lib/slate";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ function relativeTime(ts: Timestamp | null): string {
   return new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short" }).format(ts.toDate());
 }
 
-/** Fase en el tablero: lo enviado a un proyecto ya tiene luz verde; los presupuestos de antes de Slate, en Desarrollo. */
+/** Fase: lo enviado a un proyecto ya tiene luz verde; los presupuestos de antes de Slate, en Desarrollo. */
 const stageOf = (d: BudgetingDraftIndex): SlateStage => (d.status === "sent" ? "greenlight" : d.stage || "development");
 
 export default function BudgetingHomePage() {
@@ -55,8 +56,6 @@ export default function BudgetingHomePage() {
   const [newDraftName, setNewDraftName] = useState("");
   const [newDraftCurrency, setNewDraftCurrency] = useState("EUR");
   const [newDraftFormat, setNewDraftFormat] = useState<SlateFormat>("feature");
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overStage, setOverStage] = useState<SlateStage | null>(null);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
@@ -95,8 +94,25 @@ export default function BudgetingHomePage() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  const myDrafts = drafts.filter((d) => !d.shared);
-  const sharedDrafts = drafts.filter((d) => d.shared);
+  // Los índices de antes de Slate no guardaban la fecha de creación: se copia
+  // una vez desde el borrador para poder ordenar el tablero por creación.
+  const backfilled = useRef(new Set<string>());
+  useEffect(() => {
+    if (!user) return;
+    for (const d of drafts) {
+      if (d.createdAt !== undefined || backfilled.current.has(d.id)) continue;
+      backfilled.current.add(d.id);
+      getDoc(doc(db, "budgetingDrafts", d.id))
+        .then((snap) => updateDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, d.id), { createdAt: (snap.data()?.createdAt as Timestamp) || d.updatedAt || null }))
+        .catch(() => {});
+    }
+  }, [drafts, user]);
+
+  // Orden de creación, lo más nuevo primero (lo recién creado aún sin hora del servidor, arriba del todo)
+  const createdMs = (d: BudgetingDraftIndex) => (d.createdAt === null ? Infinity : (d.createdAt || d.updatedAt)?.toMillis?.() ?? 0);
+  const sorted = [...drafts].sort((a, b) => createdMs(b) - createdMs(a));
+  const myDrafts = sorted.filter((d) => !d.shared);
+  const sharedDrafts = sorted.filter((d) => d.shared);
   const visibleDrafts = view === "mine" ? myDrafts : sharedDrafts;
   const filteredDrafts = visibleDrafts.filter((d) => d.name.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -126,6 +142,7 @@ export default function BudgetingHomePage() {
       });
       await setDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, ref.id), {
         name: newDraftName.trim(),
+        createdAt: now,
         updatedAt: now,
         status: "draft",
         sentToProjectName: null,
@@ -142,9 +159,11 @@ export default function BudgetingHomePage() {
   };
 
   /** Crea un borrador nuevo a partir de un árbol .fwb, venga de un archivo cargado o de una plantilla guardada. */
-  const createDraftFromFwb = async (fwb: FwbFile, fallbackName: string): Promise<string> => {
+  const createDraftFromFwb = async (fwb: FwbFile, fallbackName: string, slateInfo?: SlateInfo | null): Promise<string> => {
     if (!user) throw new Error("Sin sesión");
     const name = fwb.name?.trim() || fallbackName;
+    // Un .slate trae su ficha; un .fwb suelto o una plantilla arrancan en Desarrollo
+    const info: SlateInfo = slateInfo ? { ...slateInfo, stage: slateInfo.stage === "greenlight" ? "prep" : slateInfo.stage } : { ...emptySlateInfo(), stage: "development" };
     const ref = doc(collection(db, "budgetingDrafts"));
     const now = serverTimestamp();
     // `code` es opcional en el .fwb (los .fwb con categorías desactivadas
@@ -167,10 +186,10 @@ export default function BudgetingHomePage() {
       globals: [],
       fringes: [],
       phases: [],
-      slate: { ...emptySlateInfo(), stage: "development" },
+      slate: info,
     });
     await setDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, ref.id), {
-      name, updatedAt: now, status: "draft", sentToProjectName: null, ...indexFields({ ...emptySlateInfo(), stage: "development" }),
+      name, createdAt: now, updatedAt: now, status: "draft", sentToProjectName: null, ...indexFields(info),
     });
     for (const block of fwb.categories) {
       for (const chapter of block.chapters) {
@@ -198,17 +217,17 @@ export default function BudgetingHomePage() {
     return ref.id;
   };
 
-  const handleImportFwb = async (file: File) => {
+  const handleImportFile = async (file: File) => {
     if (!user) return;
     setImporting(true);
     setImportError("");
     try {
-      const text = await file.text();
-      const fwb = parseFwbText(text);
-      const draftId = await createDraftFromFwb(fwb, file.name.replace(/\.fwb$/i, ""));
-      router.push(`/slate/${draftId}`);
+      const loaded = parseProjectFile(await file.text(), file.name);
+      const fallback = file.name.replace(/\.(slate|fwb)$/i, "");
+      const draftId = await createDraftFromFwb({ ...loaded.budget, name: loaded.name || loaded.budget.name }, fallback, loaded.slate);
+      router.push(loaded.slate ? `/slate/${draftId}/ficha` : `/slate/${draftId}`);
     } catch (e: any) {
-      setImportError(e?.message || "No se pudo cargar el archivo .fwb");
+      setImportError(e?.message || "No se pudo cargar el archivo");
     } finally {
       setImporting(false);
     }
@@ -236,15 +255,6 @@ export default function BudgetingHomePage() {
     setDeleteTemplateTarget(null);
   };
 
-  /** Mover un proyecto de fase. La luz verde no se elige aquí: la da un administrador. */
-  const moveStage = async (d: BudgetingDraftIndex, stage: SlateStage) => {
-    if (!user || stage === "greenlight" || stageOf(d) === "greenlight" || stageOf(d) === stage) return;
-    await Promise.all([
-      updateDoc(doc(db, "budgetingDrafts", d.id), { "slate.stage": stage, updatedAt: serverTimestamp() }),
-      updateDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, d.id), { stage, updatedAt: serverTimestamp() }),
-    ]).catch((e) => console.error("[Slate] Error moviendo proyecto:", e));
-  };
-
   const handleDeleteDraft = async () => {
     if (!deleteTarget || !user) return;
     setDeleting(true);
@@ -262,154 +272,115 @@ export default function BudgetingHomePage() {
   };
 
   return (
-    <div className="min-h-screen px-10 py-8 bg-white">
-      <h1 className="text-2xl font-bold mb-4" style={{ color: "#1D201F" }}>Tablero</h1>
-
-      <div className="flex items-center gap-1 p-0.5 border border-slate-200 rounded-lg bg-slate-50 w-fit mb-5">
-        <button onClick={() => setView("mine")} className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${view === "mine" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-          Mis proyectos {myDrafts.length > 0 && `(${myDrafts.length})`}
-        </button>
-        <button onClick={() => setView("shared")} className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${view === "shared" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-          Compartido conmigo {sharedDrafts.length > 0 && `(${sharedDrafts.length})`}
-        </button>
-      </div>
-
-      <div className="flex items-center gap-2 mb-8 flex-wrap">
-        <button onClick={() => setShowNewDraft(true)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium ${BTN_LIGHT}`}>
-          <Plus size={12} />
-          Nuevo proyecto
-        </button>
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importing}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 ${BTN_LIGHT}`}
-        >
-          <FileUp size={12} />
-          {importing ? "Cargando..." : "Cargar .fwb"}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".fwb"
-          className="hidden"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFwb(f); e.target.value = ""; }}
-        />
-        {templates.length > 0 && (
-          <div ref={templatesPanelRef} className="relative">
+    <div className="min-h-screen bg-white px-10 pb-16 pt-9">
+      <div className="mx-auto max-w-[1400px]">
+        <div className="mb-7 flex flex-wrap items-end gap-x-6 gap-y-4">
+          <div className="min-w-0">
+            <h1 className="text-[28px] font-semibold tracking-tight" style={{ color: "#1D201F" }}>Tablero</h1>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="relative w-56">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar"
+                className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300"
+              />
+            </div>
             <button
-              onClick={() => setTemplatesPanelOpen((o) => !o)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium ${BTN_LIGHT}`}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${BTN_LIGHT}`}
             >
-              <LayoutTemplate size={12} />
-              Plantillas
+              <FileUp size={12} />
+              {importing ? "Cargando..." : "Cargar .slate"}
             </button>
-            {templatesPanelOpen && (
-              <div className="absolute z-30 top-full left-0 mt-1 w-72 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 max-h-80 overflow-y-auto">
-                {templates.map((t) => (
-                  <div key={t.id} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 group">
-                    <button
-                      onClick={() => handleUseTemplate(t)}
-                      disabled={applyingTemplateId === t.id}
-                      className="flex-1 min-w-0 text-left disabled:opacity-50"
-                    >
-                      <p className="text-xs font-medium text-slate-800 truncate">{t.name}</p>
-                      <p className="text-[10px] text-slate-400">{t.chapterCount} capítulos · {t.lineCount} líneas</p>
-                    </button>
-                    {applyingTemplateId === t.id ? (
-                      <span className="text-[10px] text-slate-400 flex-shrink-0">Creando...</span>
-                    ) : (
-                      <button
-                        onClick={() => setDeleteTemplateTarget(t)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 rounded transition-opacity flex-shrink-0"
-                        title="Borrar plantilla"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".slate,.fwb"
+              className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); e.target.value = ""; }}
+            />
+            {templates.length > 0 && (
+              <div ref={templatesPanelRef} className="relative">
+                <button
+                  onClick={() => setTemplatesPanelOpen((o) => !o)}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${BTN_LIGHT}`}
+                >
+                  <LayoutTemplate size={12} />
+                  Plantillas
+                </button>
+                {templatesPanelOpen && (
+                  <div className="absolute right-0 top-full z-30 mt-1 max-h-80 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
+                    {templates.map((t) => (
+                      <div key={t.id} className="group flex items-center gap-2 px-3 py-2 hover:bg-slate-50">
+                        <button
+                          onClick={() => handleUseTemplate(t)}
+                          disabled={applyingTemplateId === t.id}
+                          className="min-w-0 flex-1 text-left disabled:opacity-50"
+                        >
+                          <p className="truncate text-xs font-medium text-slate-800">{t.name}</p>
+                          <p className="text-[10px] text-slate-400">{t.chapterCount} capítulos · {t.lineCount} líneas</p>
+                        </button>
+                        {applyingTemplateId === t.id ? (
+                          <span className="flex-shrink-0 text-[10px] text-slate-400">Creando...</span>
+                        ) : (
+                          <button
+                            onClick={() => setDeleteTemplateTarget(t)}
+                            className="flex-shrink-0 rounded p-1 text-slate-300 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
+                            title="Borrar plantilla"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {templateError && <p className="px-3 pt-1.5 text-[11px] text-red-600">{templateError}</p>}
                   </div>
-                ))}
-                {templateError && (
-                  <p className="text-[11px] text-red-600 px-3 pt-1.5">{templateError}</p>
                 )}
               </div>
             )}
+            <button
+              onClick={() => setShowNewDraft(true)}
+              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-[filter] hover:brightness-110"
+              style={{ background: `linear-gradient(135deg, #EE9A5E, ${SLATE_ACCENT})` }}
+            >
+              <Plus size={13} />
+              Nuevo proyecto
+            </button>
+          </div>
+        </div>
+
+        {sharedDrafts.length > 0 && (
+          <div className="mb-6 flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <button onClick={() => setView("mine")} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === "mine" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
+              Mis proyectos {myDrafts.length > 0 && `(${myDrafts.length})`}
+            </button>
+            <button onClick={() => setView("shared")} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === "shared" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
+              Compartido conmigo ({sharedDrafts.length})
+            </button>
           </div>
         )}
-        <div className="relative ml-auto w-56">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar"
-            className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-sm text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-slate-300"
-          />
+
+        {importError && <p className="mb-4 text-xs text-red-600">{importError}</p>}
+
+        <div className="grid gap-x-6 gap-y-9" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
+          {view === "mine" && !search.trim() && (
+            <button onClick={() => setShowNewDraft(true)}
+              className="group flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 text-slate-400 transition-colors hover:border-[#E2762D] hover:bg-[#E2762D]/[0.04] hover:text-[#E2762D]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-current transition-transform group-hover:scale-105"><Plus size={18} /></span>
+              <span className="text-[13px] font-medium">Nuevo proyecto</span>
+            </button>
+          )}
+          {filteredDrafts.map((d) => <PosterCard key={d.id} d={d} onDelete={() => setDeleteTarget(d)} />)}
         </div>
+
+        {visibleDrafts.length === 0 && view === "shared" && <p className="text-sm text-slate-400">Nadie te ha compartido proyectos todavía.</p>}
+        {search.trim() && filteredDrafts.length === 0 && visibleDrafts.length > 0 && <p className="mt-4 text-sm text-slate-400">Sin resultados.</p>}
       </div>
-
-      {importError && (
-        <p className="text-xs text-red-600 mb-4">{importError}</p>
-      )}
-
-      {visibleDrafts.length === 0 ? (
-        <p className="text-sm text-slate-400">
-          {view === "shared" ? "Nadie te ha compartido proyectos todavía." : "Sin proyectos todavía."}
-        </p>
-      ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${SLATE_STAGES.length}, minmax(200px, 1fr))` }}>
-          {SLATE_STAGES.map((st) => {
-            const items = filteredDrafts.filter((d) => stageOf(d) === st.id);
-            const droppable = st.id !== "greenlight";
-            return (
-              <div key={st.id}
-                onDragOver={(e) => { if (dragId && droppable) { e.preventDefault(); setOverStage(st.id); } }}
-                onDragLeave={() => setOverStage((o) => (o === st.id ? null : o))}
-                onDrop={(e) => { e.preventDefault(); const d = drafts.find((x) => x.id === dragId); setOverStage(null); setDragId(null); if (d) void moveStage(d, st.id); }}
-                className={`min-h-[240px] rounded-xl p-2 transition-colors ${overStage === st.id ? "bg-[#E2762D]/[0.08]" : "bg-[#F7F7F8]"}`}>
-                <div className="flex items-center justify-between px-1.5 pb-2 pt-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">{st.label}</span>
-                  <span className="text-[12px] text-slate-400">{items.length || ""}</span>
-                </div>
-                <div className="space-y-2">
-                  {items.map((d) => (
-                    <div key={d.id} className="group relative" draggable={stageOf(d) !== "greenlight"}
-                      onDragStart={() => setDragId(d.id)} onDragEnd={() => { setDragId(null); setOverStage(null); }}>
-                      <Link href={`/slate/${d.id}/ficha`}
-                        className={`flex gap-3 rounded-lg border bg-white p-2.5 transition-colors hover:border-[#E2762D] ${dragId === d.id ? "opacity-50" : ""} border-slate-200`}>
-                        <div className="h-[60px] w-10 flex-shrink-0 overflow-hidden rounded-[4px]" style={{ background: SLATE_GRADIENT_CSS }}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          {d.posterUrl && <img src={d.posterUrl} alt="" className="h-full w-full object-cover" />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-[13px] font-semibold leading-snug" style={{ color: "#1D201F" }}>{d.name}</p>
-                          <p className="mt-0.5 truncate text-[12px] text-slate-500">
-                            {d.format ? FORMAT_LABEL[d.format] : "Presupuesto"}{d.episodes ? ` · ${d.episodes} capítulos` : ""}
-                          </p>
-                          <p className="mt-1 truncate text-[11px] text-slate-400">
-                            {d.shared && d.sharedByName
-                              ? `Recibido de ${d.sharedByName}`
-                              : d.status === "sent" && d.sentToProjectName
-                                ? `En producción: ${d.sentToProjectName}`
-                                : `Editado ${relativeTime(d.updatedAt)}`}
-                          </p>
-                        </div>
-                      </Link>
-                      <button
-                        onClick={() => setDeleteTarget(d)}
-                        className="absolute right-1.5 top-1.5 rounded-md bg-white p-1 text-slate-300 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
-                        title="Borrar proyecto"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {search.trim() && filteredDrafts.length === 0 && visibleDrafts.length > 0 && <p className="mt-4 text-sm text-slate-400">Sin resultados.</p>}
 
       {/* ── New draft modal ─────────────────────────────────────────────── */}
       {showNewDraft && (
@@ -519,6 +490,57 @@ export default function BudgetingHomePage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Tarjeta de proyecto: póster con fase, formato y cifras ───────────────────
+function PosterCard({ d, onDelete }: { d: BudgetingDraftIndex; onDelete: () => void }) {
+  const stage = stageOf(d);
+  const meta = [d.format ? FORMAT_LABEL[d.format] : "Presupuesto", d.genre, d.episodes ? `${d.episodes} capítulos` : ""].filter(Boolean).join(" · ");
+  const foot = d.shared && d.sharedByName
+    ? `Recibido de ${d.sharedByName}`
+    : d.status === "sent" && d.sentToProjectName
+      ? `En producción: ${d.sentToProjectName}`
+      : `Editado ${relativeTime(d.updatedAt)}`;
+  return (
+    <div className="group relative">
+      <Link href={`/slate/${d.id}/ficha`} className="block focus-visible:outline-none">
+        <div
+          className="relative aspect-[2/3] overflow-hidden rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.06),0_8px_24px_-12px_rgba(58,29,16,0.45)] ring-1 ring-black/5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_2px_4px_rgba(0,0,0,0.08),0_22px_40px_-16px_rgba(58,29,16,0.55)] group-focus-visible:ring-2 group-focus-visible:ring-[#E2762D]"
+          style={{ background: slateArt(d.id) }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {d.posterUrl && <img src={d.posterUrl} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/20" />
+          <div className="absolute inset-x-3.5 top-3 flex items-center justify-between gap-2">
+            <span className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-white/80">{d.format ? FORMAT_LABEL[d.format] : "Presupuesto"}</span>
+            <span className={`flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${stage === "greenlight" ? "bg-white text-[#8A3C17]" : "bg-white/15 text-white"}`}>
+              {STAGE_LABEL[stage]}
+            </span>
+          </div>
+          <div className="absolute inset-x-3.5 bottom-3.5">
+            <p className="line-clamp-3 text-[19px] font-semibold leading-[1.15] tracking-tight text-white">{d.name}</p>
+            {d.logline && (
+              <p className="mt-0 max-h-0 overflow-hidden text-[12px] leading-snug text-white/85 opacity-0 transition-all duration-300 group-hover:mt-2 group-hover:max-h-24 group-hover:opacity-100">
+                <span className="line-clamp-4">{d.logline}</span>
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="mt-3 px-0.5">
+          <p className="truncate text-[12px] text-slate-500">{meta}</p>
+          <p className="mt-0.5 truncate text-[11px] text-slate-400">{foot}</p>
+        </div>
+      </Link>
+      <button
+        onClick={onDelete}
+        aria-label="Borrar proyecto"
+        title="Borrar proyecto"
+        className="absolute right-2 top-9 rounded-md bg-black/30 p-1.5 text-white/80 opacity-0 backdrop-blur-md transition-opacity hover:bg-red-600 hover:text-white group-hover:opacity-100"
+      >
+        <Trash2 size={12} />
+      </button>
     </div>
   );
 }

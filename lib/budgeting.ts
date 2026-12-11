@@ -371,6 +371,8 @@ export interface BudgetingDraftIndex {
   posterUrl?: string | null;
   logline?: string;
   episodes?: number | null;
+  genre?: string;
+  createdAt?: Timestamp | null;
 }
 
 /**
