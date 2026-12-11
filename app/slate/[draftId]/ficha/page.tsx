@@ -1,10 +1,9 @@
 "use client";
 
 // ─── Ficha del proyecto en Slate ───────────────────────────────────────────────
-// Portada con el póster (o el arte propio del proyecto), la parte creativa
-// (logline, sinopsis, referencias) y la ficha técnica al lado. En series,
-// temporadas y capítulos. Se guarda sola al salir de cada campo. De aquí
-// salen el dossier y el archivo .slate.
+// Resumen del proyecto: portada con póster y logline, ficha técnica y, en
+// series, temporadas y capítulos. Se guarda sola al salir de cada campo. De
+// aquí salen el dossier y el archivo .slate.
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
@@ -23,7 +22,7 @@ import {
 } from "@/lib/slate";
 
 const INLINE =
-  "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 -mx-2 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
+  "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
 const LABEL = "text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400";
 const num = (v: string) => (v.trim() ? Number(v.replace(/\D/g, "")) || null : null);
 
@@ -126,19 +125,12 @@ export default function SlateFichaPage() {
   const metaLine = [
     series ? `${info.seasons.length} ${info.seasons.length === 1 ? "temporada" : "temporadas"}` : "",
     info.durationMin ? (series ? `${info.durationMin} min por capítulo` : fmtRuntime(info.durationMin)) : "",
-    info.director ? `Dirección: ${info.director}` : "",
   ].filter(Boolean);
 
   const tech: { label: string; key: keyof SlateInfo; placeholder?: string }[] = [
     { label: "Género", key: "genre", placeholder: "Drama" },
     { label: "Idioma", key: "language" },
     { label: "País", key: "country" },
-  ];
-  const crew: { label: string; key: keyof SlateInfo }[] = [
-    { label: "Dirección", key: "director" },
-    { label: "Guion", key: "writers" },
-    { label: "Producción", key: "producers" },
-    { label: "Reparto", key: "cast" },
   ];
 
   return (
@@ -194,61 +186,37 @@ export default function SlateFichaPage() {
         </div>
       </section>
 
-      {/* ── Cuerpo: historia a la izquierda, ficha técnica a la derecha ─── */}
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_340px] gap-14 px-10 pt-12">
-        <div className="space-y-10">
-          <div>
-            <p className={LABEL}>Sinopsis</p>
-            <textarea rows={10} value={info.synopsis} onChange={(e) => edit({ synopsis: e.target.value })} onBlur={blur}
-              placeholder="Qué pasa, a quién y por qué importa"
-              className={`${INLINE} mt-2 resize-none text-[15px] leading-[1.7] text-slate-700`} />
-          </div>
-          <div>
-            <p className={LABEL}>Referencias</p>
-            <textarea rows={3} value={info.references} onChange={(e) => edit({ references: e.target.value })} onBlur={blur}
-              placeholder="Películas, series, fotografía o tono"
-              className={`${INLINE} mt-2 resize-none text-[14px] leading-relaxed text-slate-700`} />
-          </div>
-        </div>
-
-        <aside className="self-start rounded-xl border border-slate-200">
-          <TechGroup title="Ficha técnica">
-            <TechRow label="Fase">
-              {greenlit ? (
-                <span className="px-0 py-1.5 text-[13px] font-medium" style={{ color: SLATE_ACCENT }}>{STAGE_LABEL.greenlight}</span>
-              ) : (
-                <select value={info.stage} onChange={(e) => commit({ stage: e.target.value as SlateStage })} className={`${INLINE} cursor-pointer`}>
-                  {SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                </select>
-              )}
-            </TechRow>
-            <TechRow label="Formato">
-              <select value={info.format} onChange={(e) => setFormat(e.target.value as SlateFormat)} className={`${INLINE} cursor-pointer`}>
-                {(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
+      {/* ── Ficha técnica ───────────────────────────────────────────────── */}
+      <div className="mx-auto max-w-6xl px-10 pt-10">
+        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200">
+          <TechCell label="Fase">
+            {greenlit ? (
+              <span className="block px-2 py-1.5 text-[13px] font-medium" style={{ color: SLATE_ACCENT }}>{STAGE_LABEL.greenlight}</span>
+            ) : (
+              <select value={info.stage} onChange={(e) => commit({ stage: e.target.value as SlateStage })} className={`${INLINE} cursor-pointer`} aria-label="Fase">
+                {SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select>
-            </TechRow>
-            <TechRow label={series ? "Min. por capítulo" : "Duración (min)"}>
-              <input inputMode="numeric" value={info.durationMin ?? ""} onChange={(e) => edit({ durationMin: num(e.target.value) })} onBlur={blur} placeholder="—" className={`${INLINE} tabular-nums`} />
-            </TechRow>
-            {tech.map((t) => (
-              <TechRow key={t.key} label={t.label}>
-                <input value={(info[t.key] as string) || ""} onChange={(e) => edit({ [t.key]: e.target.value } as Partial<SlateInfo>)} onBlur={blur} placeholder={t.placeholder || "—"} className={INLINE} />
-              </TechRow>
-            ))}
-          </TechGroup>
-          <TechGroup title="Equipo">
-            {crew.map((t) => (
-              <TechRow key={t.key} label={t.label}>
-                <input value={(info[t.key] as string) || ""} onChange={(e) => edit({ [t.key]: e.target.value } as Partial<SlateInfo>)} onBlur={blur} placeholder="—" className={INLINE} />
-              </TechRow>
-            ))}
-          </TechGroup>
-        </aside>
+            )}
+          </TechCell>
+          <TechCell label="Formato">
+            <select value={info.format} onChange={(e) => setFormat(e.target.value as SlateFormat)} className={`${INLINE} cursor-pointer`} aria-label="Formato">
+              {(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
+            </select>
+          </TechCell>
+          <TechCell label={series ? "Minutos por capítulo" : "Duración (min)"}>
+            <input inputMode="numeric" value={info.durationMin ?? ""} onChange={(e) => edit({ durationMin: num(e.target.value) })} onBlur={blur} placeholder="—" aria-label="Duración" className={`${INLINE} tabular-nums`} />
+          </TechCell>
+          {tech.map((t) => (
+            <TechCell key={t.key} label={t.label}>
+              <input value={(info[t.key] as string) || ""} onChange={(e) => edit({ [t.key]: e.target.value } as Partial<SlateInfo>)} onBlur={blur} placeholder={t.placeholder || "—"} aria-label={t.label} className={INLINE} />
+            </TechCell>
+          ))}
+        </div>
       </div>
 
       {/* ── Capítulos ───────────────────────────────────────────────────── */}
       {series && (
-        <div className="mx-auto max-w-6xl px-10 pt-14">
+        <div className="mx-auto max-w-6xl px-10 pt-10">
           <div className="mb-5 flex items-center justify-between">
             <h2 className="text-[18px] font-semibold tracking-tight text-slate-900">Capítulos</h2>
             <button onClick={addSeason} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">
@@ -294,20 +262,11 @@ export default function SlateFichaPage() {
   );
 }
 
-function TechGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function TechCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="border-b border-slate-100 px-5 pb-3 pt-4 last:border-0">
-      <p className={`${LABEL} mb-1.5`}>{title}</p>
-      <div>{children}</div>
-    </div>
-  );
-}
-
-function TechRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3">
-      <span className="text-[12px] text-slate-500">{label}</span>
-      <div className="min-w-0 px-2">{children}</div>
+    <div className="border-b border-r border-slate-100 px-4 pb-2 pt-3 [&:nth-child(3n)]:border-r-0 [&:nth-last-child(-n+3)]:border-b-0">
+      <p className={`${LABEL} mb-0.5 px-2`}>{label}</p>
+      {children}
     </div>
   );
 }

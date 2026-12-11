@@ -19,7 +19,7 @@ import { FileUp, LayoutTemplate, Plus, Search, Trash2, X } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { BTN_LIGHT, BTN_LIGHT_ACTIVE, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
 import { FwbFile } from "@/lib/budgetingExport";
-import { parseProjectFile } from "@/lib/slate/file";
+import { parseProjectFile, writeProjectItems } from "@/lib/slate/file";
 import BudgetingDropdown from "@/components/BudgetingDropdown";
 import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, emptySlateInfo, indexFields, slateArt, type SlateFormat, type SlateInfo, type SlateStage } from "@/lib/slate";
 
@@ -225,6 +225,7 @@ export default function BudgetingHomePage() {
       const loaded = parseProjectFile(await file.text(), file.name);
       const fallback = file.name.replace(/\.(slate|fwb)$/i, "");
       const draftId = await createDraftFromFwb({ ...loaded.budget, name: loaded.name || loaded.budget.name }, fallback, loaded.slate);
+      if (loaded.items.length) await writeProjectItems(draftId, loaded.items);
       router.push(loaded.slate ? `/slate/${draftId}/ficha` : `/slate/${draftId}`);
     } catch (e: any) {
       setImportError(e?.message || "No se pudo cargar el archivo");

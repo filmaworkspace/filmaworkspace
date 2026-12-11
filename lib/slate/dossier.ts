@@ -35,6 +35,19 @@ function gradientCanvas(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
+/** Rasteriza un SVG del logo a PNG (jsPDF no dibuja SVG). */
+async function logoPng(src: string, w: number, h: number): Promise<string | null> {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = w * 3; c.height = h * 3;
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  } catch { return null; }
+}
+
 async function posterCover(url: string, w: number, h: number): Promise<string | null> {
   try {
     const r = await fetch(`/api/storage-proxy?url=${encodeURIComponent(url)}`);
@@ -83,7 +96,9 @@ export async function buildDossier(title: string, info: SlateInfo): Promise<jsPD
   if (logLines.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(13); logLines.forEach((l, i) => pdf.text(l, M, y + i * 6.2)); }
   pdf.setFontSize(8); pdf.setTextColor(255, 255, 255);
   pdf.text(today, M, H - 12);
-  pdf.text("Filma Slate", W - M, H - 12, { align: "right" });
+  const logo = await logoPng("/logo-slate-full-white.svg", 637, 151);
+  if (logo) { const lw = 34, lh = lw * 151 / 637; pdf.addImage(logo, "PNG", W - M - lw, H - 12 - lh + 1.2, lw, lh); }
+  else pdf.text("Slate", W - M, H - 12, { align: "right" });
 
   // ── Páginas interiores ───────────────────────────────────────────────────
   let page = 1;
