@@ -17,7 +17,7 @@ import {
 } from "firebase/firestore";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
-import { FileUp, LayoutTemplate, Plus, Search, Trash2, X } from "lucide-react";
+import { FileUp, LayoutTemplate, Plus, Trash2, X } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
@@ -51,7 +51,6 @@ export default function BudgetingHomePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [drafts, setDrafts] = useState<BudgetingDraftIndex[]>([]);
-  const [search, setSearch] = useState("");
   const [showNewDraft, setShowNewDraft] = useState(false);
   const [newDraftName, setNewDraftName] = useState("");
   const [newDraftCurrency, setNewDraftCurrency] = useState("EUR");
@@ -114,7 +113,7 @@ export default function BudgetingHomePage() {
   const visibleDrafts = sorted;
   // Invitado sin Slate propio: solo ve lo que le comparten
   const canCreate = !!user?.budgetingAccess;
-  const filteredDrafts = visibleDrafts.filter((d) => d.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const filteredDrafts = visibleDrafts;
 
   const handleCreateDraft = async () => {
     if (!newDraftName.trim() || !user) return;
@@ -283,16 +282,6 @@ export default function BudgetingHomePage() {
             <h1 className="text-[28px] font-semibold tracking-tight" style={{ color: "#1D201F" }}>Tablero de proyectos</h1>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar"
-                className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300"
-              />
-            </div>
             {canCreate && <button
               onClick={() => fileInputRef.current?.click()}
               disabled={importing}
@@ -361,7 +350,7 @@ export default function BudgetingHomePage() {
         {importError && <p className="mb-4 text-xs text-red-600">{importError}</p>}
 
         <div className="grid gap-x-6 gap-y-9" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
-          {!search.trim() && canCreate && (
+          {canCreate && (
             <button onClick={() => setShowNewDraft(true)}
               className="group flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 text-slate-400 transition-colors hover:border-[#E2762D] hover:bg-[#E2762D]/[0.04] hover:text-[#E2762D]">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-current transition-transform group-hover:scale-105"><Plus size={18} /></span>
@@ -371,7 +360,6 @@ export default function BudgetingHomePage() {
           {filteredDrafts.map((d) => <PosterCard key={d.id} d={d} onDelete={() => setDeleteTarget(d)} />)}
         </div>
 
-        {search.trim() && filteredDrafts.length === 0 && visibleDrafts.length > 0 && <p className="mt-4 text-sm text-slate-400">Sin resultados.</p>}
       </div>
 
       {/* ── New draft modal ─────────────────────────────────────────────── */}
