@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, X } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { SCRIPT_FONT, ScriptBlock, sceneMarks } from "@/components/slate/ScriptView";
 import { scriptScenes, type ScriptDoc } from "@/lib/slate/script";
 import { numberCast } from "@/lib/slate/schedule";
@@ -194,16 +195,15 @@ export default function SceneModal({ draftId, scene, scenes, characters, locatio
               <Field label="Secuencia"><TextIn value={scene.number} onSave={(v) => v.trim() && save({ number: v.trim() })} /></Field>
               {episodes && episodes.length > 0 ? (
                 <Field label="Capítulo">
-                  <select value={scene.episode || ""} onChange={(e) => save({ episode: e.target.value })} className={INPUT}>
-                    {episodes.map((e) => <option key={e} value={e}>{e}</option>)}
-                  </select>
+                  <SlateSelect variant="field" className="w-full" value={scene.episode || ""} onChange={(v) => { if (v) save({ episode: v }); }} ariaLabel="Capítulo"
+                    options={episodes.map((e) => ({ value: e, label: e }))} />
                 </Field>
               ) : <Field label="Página de guion"><TextIn value={scene.scriptPage || ""} placeholder="—" onSave={(v) => save({ scriptPage: v.trim() })} /></Field>}
               <Field label="Int/Ext">
-                <select value={scene.setting} onChange={(e) => save({ setting: e.target.value })} className={INPUT}>{SCENE_SETTINGS.map((x) => <option key={x}>{x}</option>)}</select>
+                <SlateSelect variant="field" className="w-full" value={scene.setting} onChange={(v) => { if (v) save({ setting: v }); }} ariaLabel="Int/Ext" options={SCENE_SETTINGS.map((x) => ({ value: x as string, label: x }))} />
               </Field>
               <Field label="Momento">
-                <select value={scene.time} onChange={(e) => save({ time: e.target.value })} className={INPUT}>{SCENE_TIMES.map((x) => <option key={x}>{x}</option>)}</select>
+                <SlateSelect variant="field" className="w-full" value={scene.time} onChange={(v) => { if (v) save({ time: v }); }} ariaLabel="Momento" options={SCENE_TIMES.map((x) => ({ value: x as string, label: x }))} />
               </Field>
               <Field label="Localización" wide>
                 <TextIn value={loc?.name || ""} placeholder="Sin localización" list="scene-modal-locations" upper onSave={(v) => void setLocation(v)} />
@@ -223,11 +223,8 @@ export default function SceneModal({ draftId, scene, scenes, characters, locatio
                 <div className="flex items-center gap-2">
                   <MapPin size={13} className="text-slate-400" />
                   <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{loc.name}</span>
-                  <select value={loc.status} onChange={(e) => updateSlateItem(draftId, loc.id, { status: e.target.value })} aria-label="Estado de la localización"
-                    className="rounded bg-transparent text-[12px] text-slate-600 outline-none hover:bg-slate-50">
-                    {LOCATION_STATUSES.map((s) => <option key={s}>{s}</option>)}
-                  </select>
-                  <span className="h-2 w-2 rounded-full" style={{ background: STATUS_DOT[loc.status] }} />
+                  <SlateSelect value={loc.status} onChange={(v) => { if (v) updateSlateItem(draftId, loc.id, { status: v }); }} ariaLabel="Estado de la localización" align="right" minWidth={150}
+                    options={LOCATION_STATUSES.map((x) => ({ value: x as string, label: x, color: STATUS_DOT[x] }))} />
                 </div>
                 <dl className="mt-2 space-y-1 text-slate-600">
                   <Row k="Dirección" v={loc.address} />

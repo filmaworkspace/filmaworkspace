@@ -1,5 +1,6 @@
 "use client";
 
+import { removeFromProject } from "@/lib/slate/members";
 import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
 import { Button } from "@/components/ds";
 
@@ -23,7 +24,7 @@ import { useUser } from "@/contexts/UserContext";
 import { BTN_LIGHT, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
 import { FwbFile } from "@/lib/budgetingExport";
 import { parseProjectFile, writeProjectItems, writeProjectScripts } from "@/lib/slate/file";
-import BudgetingDropdown from "@/components/BudgetingDropdown";
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, emptySlateInfo, indexFields, slateArt, type SlateFormat, type SlateInfo, type SlateStage } from "@/lib/slate";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -111,6 +112,8 @@ export default function BudgetingHomePage() {
   const createdMs = (d: BudgetingDraftIndex) => (d.createdAt === null ? Infinity : (d.createdAt || d.updatedAt)?.toMillis?.() ?? 0);
   const sorted = [...drafts].sort((a, b) => createdMs(b) - createdMs(a));
   const visibleDrafts = sorted;
+  // Invitado sin Slate propio: solo ve lo que le comparten
+  const canCreate = !!user?.budgetingAccess;
   const filteredDrafts = visibleDrafts.filter((d) => d.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   const handleCreateDraft = async () => {
@@ -258,6 +261,8 @@ export default function BudgetingHomePage() {
     if (!deleteTarget || !user) return;
     setDeleting(true);
     try {
+      // Proyecto de otra persona: solo se sale uno de él
+      if (deleteTarget.shared) { await removeFromProject(deleteTarget.id, user.uid); setDeleteTarget(null); return; }
       await Promise.all([
         deleteDoc(doc(db, "budgetingDrafts", deleteTarget.id)),
         deleteDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, deleteTarget.id)),
@@ -288,14 +293,14 @@ export default function BudgetingHomePage() {
                 className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300"
               />
             </div>
-            <button
+            {canCreate && <button
               onClick={() => fileInputRef.current?.click()}
               disabled={importing}
               className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${BTN_LIGHT}`}
             >
               <FileUp size={12} />
               {importing ? "Cargando..." : "Cargar .slate"}
-            </button>
+            </button>}
             <input
               ref={fileInputRef}
               type="file"
@@ -342,21 +347,21 @@ export default function BudgetingHomePage() {
                 )}
               </div>
             )}
-            <button
+            {canCreate && <button
               onClick={() => setShowNewDraft(true)}
               className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-[filter] hover:brightness-110"
               style={{ background: `linear-gradient(135deg, #EE9A5E, ${SLATE_ACCENT})` }}
             >
               <Plus size={13} />
               Nuevo proyecto
-            </button>
+            </button>}
           </div>
         </div>
 
         {importError && <p className="mb-4 text-xs text-red-600">{importError}</p>}
 
         <div className="grid gap-x-6 gap-y-9" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
-          {!search.trim() && (
+          {!search.trim() && canCreate && (
             <button onClick={() => setShowNewDraft(true)}
               className="group flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 text-slate-400 transition-colors hover:border-[#E2762D] hover:bg-[#E2762D]/[0.04] hover:text-[#E2762D]">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-current transition-transform group-hover:scale-105"><Plus size={18} /></span>
@@ -385,26 +390,27 @@ export default function BudgetingHomePage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <ModalLabel>Formato</ModalLabel>
-              <BudgetingDropdown value={newDraftFormat}
+              <SlateSelect variant="field" className="w-full" value={newDraftFormat} ariaLabel="Formato"
                 options={(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
-                onChange={(v) => setNewDraftFormat(v as SlateFormat)}
-                buttonClassName="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] transition-colors hover:border-slate-300" />
+                onChange={(v) => { if (v) setNewDraftFormat(v as SlateFormat); }} />
             </div>
             <div>
               <ModalLabel>Moneda</ModalLabel>
-              <BudgetingDropdown value={newDraftCurrency} options={CURRENCIES.map((c) => ({ value: c.code, label: c.label }))} onChange={setNewDraftCurrency}
-                buttonClassName="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] transition-colors hover:border-slate-300" />
+              <SlateSelect variant="field" className="w-full" value={newDraftCurrency} ariaLabel="Moneda" options={CURRENCIES.map((c) => ({ value: c.code, label: c.label }))}
+                onChange={(v) => { if (v) setNewDraftCurrency(v); }} />
             </div>
           </div>
         </div>
       </SlateModal>
 
-      <SlateModal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={`Borrar «${deleteTarget?.name || ""}»`}
+      <SlateModal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={deleteTarget?.shared ? `Salir de «${deleteTarget?.name || ""}»` : `Borrar «${deleteTarget?.name || ""}»`}
         footer={<>
           <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
-          <Button variant="danger" onClick={handleDeleteDraft} loading={deleting}>Borrar</Button>
+          <Button variant="danger" onClick={handleDeleteDraft} loading={deleting}>{deleteTarget?.shared ? "Salir" : "Borrar"}</Button>
         </>}>
-        <p className="text-[13px] text-slate-600">Se borra el proyecto con su presupuesto, guion, desglose y plan. No se puede deshacer.</p>
+        <p className="text-[13px] text-slate-600">{deleteTarget?.shared
+          ? "Dejarás de ver este proyecto. Quien lo creó puede volver a invitarte."
+          : "Se borra el proyecto con su presupuesto, guion, desglose y plan. No se puede deshacer."}</p>
       </SlateModal>
 
       <SlateModal open={!!deleteTemplateTarget} onClose={() => setDeleteTemplateTarget(null)} title={`Borrar plantilla «${deleteTemplateTarget?.name || ""}»`}
@@ -422,8 +428,8 @@ export default function BudgetingHomePage() {
 function PosterCard({ d, onDelete }: { d: BudgetingDraftIndex; onDelete: () => void }) {
   const stage = stageOf(d);
   const meta = [d.format ? FORMAT_LABEL[d.format] : "Presupuesto", d.genre, d.episodes ? `${d.episodes} capítulos` : ""].filter(Boolean).join(" · ");
-  const foot = d.shared && d.sharedByName
-    ? `Recibido de ${d.sharedByName}`
+  const foot = d.shared
+    ? `Compartido${d.sharedByName ? ` por ${d.sharedByName}` : ""}`
     : d.status === "sent" && d.sentToProjectName
       ? `En producción: ${d.sentToProjectName}`
       : `Editado ${relativeTime(d.updatedAt)}`;
@@ -459,8 +465,8 @@ function PosterCard({ d, onDelete }: { d: BudgetingDraftIndex; onDelete: () => v
       </Link>
       <button
         onClick={onDelete}
-        aria-label="Borrar proyecto"
-        title="Borrar proyecto"
+        aria-label={d.shared ? "Salir del proyecto" : "Borrar proyecto"}
+        title={d.shared ? "Salir del proyecto" : "Borrar proyecto"}
         className="absolute right-2 top-9 rounded-md bg-black/30 p-1.5 text-white/80 opacity-0 backdrop-blur-md transition-opacity hover:bg-red-600 hover:text-white group-hover:opacity-100"
       >
         <Trash2 size={12} />

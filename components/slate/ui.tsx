@@ -6,6 +6,7 @@
 import { forwardRef, useEffect, useState } from "react";
 import { Plus, type LucideIcon } from "lucide-react";
 import { SLATE_ACCENT } from "@/lib/slate";
+import { SlateSelect } from "./SlateSelect";
 
 export const INLINE =
   "w-full min-w-0 rounded bg-transparent px-1.5 py-1 text-[12.5px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
@@ -64,9 +65,7 @@ export function InlineSelect<T extends string>({ value, options, onChange, class
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; ariaLabel?: string;
 }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={ariaLabel} className={`${INLINE} cursor-pointer appearance-none ${className || ""}`}>
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <SlateSelect value={value} options={options} onChange={(v) => { if (v) onChange(v as T); }} ariaLabel={ariaLabel} className={className} variant="inline" />
   );
 }
 

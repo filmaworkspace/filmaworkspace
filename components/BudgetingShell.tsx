@@ -14,6 +14,8 @@ import { useUser } from "@/contexts/UserContext";
 import { BudgetingDraft } from "@/lib/budgeting";
 import BudgetingLibraryModal, { BudgetingLibraryTab } from "@/components/BudgetingLibraryModal";
 import SlateRail, { type SlateSection } from "@/components/slate/SlateSidebar";
+import PeopleModal from "@/components/slate/PeopleModal";
+import { usePresence } from "@/lib/slate/presence";
 
 const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "versions"];
 const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "necesidades", "equipo", "plan"];
@@ -51,6 +53,11 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
     });
   }, [draftId]);
 
+  // Trabajo en directo: quién más está dentro y dónde
+  const me = user ? { uid: user.uid, name: user.name } : null;
+  const online = usePresence(draftId && draft ? draftId : null, me, section);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+
   const rename = async (name: string) => {
     if (!draft || !user) return;
     await Promise.all([
@@ -81,9 +88,14 @@ export default function BudgetingShell({ children }: { children: React.ReactNode
   return (
     <div className={`flex min-h-screen bg-white ${inter.className}`}>
       <SlateRail draftId={draftId} draft={draft} active={draftId ? section : "board"} collapsed={collapsed} onToggle={toggleMenu}
-        onRename={rename} onLibrary={() => { setLibraryTab("categories"); setLibraryOpen(true); }} />
+        onRename={rename} onLibrary={() => { setLibraryTab("categories"); setLibraryOpen(true); }}
+        online={online} meUid={user?.uid || ""} onPeople={() => setPeopleOpen(true)} />
       <main className="min-w-0 flex-1">{children}</main>
 
+      {draftId && draft && user && (
+        <PeopleModal open={peopleOpen} onClose={() => setPeopleOpen(false)} draftId={draftId} draft={draft}
+          me={{ uid: user.uid, name: user.name, email: user.email }} online={online} />
+      )}
       {draftId && (
         <BudgetingLibraryModal draftId={draftId} open={libraryOpen} initialTab={libraryTab} onClose={() => setLibraryOpen(false)} />
       )}

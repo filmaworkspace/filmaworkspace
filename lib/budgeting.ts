@@ -318,6 +318,9 @@ export interface BudgetingDraft {
   name: string;
   ownerUid: string;
   ownerName: string;
+  /** Slate: colaboradores invitados (uids). Solo el servidor cambia esta lista. */
+  members?: string[];
+  memberInfo?: Record<string, { name: string; email: string; owner?: boolean; joinedAt?: string }>;
   currency: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;

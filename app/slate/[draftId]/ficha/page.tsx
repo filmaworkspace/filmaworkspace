@@ -5,6 +5,7 @@
 // series, temporadas y capítulos. Se guarda sola al salir de cada campo. De
 // aquí salen el dossier y el archivo .slate.
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
@@ -193,15 +194,13 @@ export default function SlateFichaPage() {
             {greenlit ? (
               <span className="block px-2 py-1.5 text-[13px] font-medium" style={{ color: SLATE_ACCENT }}>{STAGE_LABEL.greenlight}</span>
             ) : (
-              <select value={info.stage} onChange={(e) => commit({ stage: e.target.value as SlateStage })} className={`${INLINE} cursor-pointer`} aria-label="Fase">
-                {SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
+              <SlateSelect value={info.stage} onChange={(v) => { if (v) commit({ stage: v as SlateStage }); }} ariaLabel="Fase"
+                options={SLATE_STAGES.filter((s) => s.id !== "greenlight").map((s) => ({ value: s.id, label: s.label }))} />
             )}
           </TechCell>
           <TechCell label="Formato">
-            <select value={info.format} onChange={(e) => setFormat(e.target.value as SlateFormat)} className={`${INLINE} cursor-pointer`} aria-label="Formato">
-              {(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
-            </select>
+            <SlateSelect value={info.format} onChange={(v) => { if (v) setFormat(v as SlateFormat); }} ariaLabel="Formato"
+              options={(Object.keys(FORMAT_LABEL) as SlateFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))} />
           </TechCell>
           <TechCell label={series ? "Minutos por capítulo" : "Duración (min)"}>
             <input inputMode="numeric" value={info.durationMin ?? ""} onChange={(e) => edit({ durationMin: num(e.target.value) })} onBlur={blur} placeholder="—" aria-label="Duración" className={`${INLINE} tabular-nums`} />

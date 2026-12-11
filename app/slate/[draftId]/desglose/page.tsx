@@ -7,6 +7,7 @@
 // escriben aquí y no existen se crean solos en sus secciones. Cada secuencia
 // abre su ficha completa en un modal, y el desglose se exporta en PDF.
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useEffect, useMemo, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
@@ -155,12 +156,12 @@ export default function DesglosePage() {
                 <th className={`${TH} w-16`}>Sec.</th>
                 {series && <th className={`${TH} w-20`}>Cap.</th>}
                 <th className={`${TH} w-[72px]`}>Int/Ext</th>
-                <th className={`${TH} w-48`}>Localización</th>
-                <th className={`${TH} w-[104px]`}>Momento</th>
-                <th className={`${TH} w-20`}>Págs.</th>
-                <th className={TH}>Personajes</th>
+                <th className={`${TH} w-40`}>Localización</th>
+                <th className={`${TH} w-[96px]`}>Momento</th>
+                <th className={`${TH} w-16`}>Págs.</th>
+                <th className={`${TH} min-w-[200px]`}>Personajes</th>
                 <th className={`${TH} w-[17%]`}>Elementos</th>
-                <th className={`${TH} w-[20%]`}>Resumen</th>
+                <th className={`${TH} w-[18%]`}>Resumen</th>
                 <th className={`${TH} w-16`} />
               </tr>
             </thead>
@@ -175,9 +176,8 @@ export default function DesglosePage() {
                   </td>
                   {series && (
                     <td className={TD}>
-                      <select value={s.episode || ""} onChange={(e) => save(s.id, { episode: e.target.value })} aria-label="Capítulo" className={`${INLINE} cursor-pointer tabular-nums`}>
-                        {episodes.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
-                      </select>
+                      <SlateSelect value={s.episode || ""} onChange={(v) => { if (v) save(s.id, { episode: v }); }} ariaLabel="Capítulo" minWidth={120}
+                        options={episodes.map((e) => ({ value: e.code, label: e.code }))} className="tabular-nums" />
                     </td>
                   )}
                   <td className={TD}>
@@ -262,11 +262,7 @@ export default function DesglosePage() {
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
-      className={`h-[30px] max-w-[200px] cursor-pointer rounded-full border px-3 text-[12px] font-medium outline-none transition-colors ${value ? "border-[#E2762D] bg-[#E2762D]/[0.06] text-[#8A3C17]" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
-      <option value="">{label}</option>
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <SlateSelect value={value} onChange={(v) => onChange(v)} ariaLabel={label} placeholder={label} variant="pill" clearable options={options} />
   );
 }
 
@@ -318,7 +314,7 @@ function CharacterChips({ ids, characters, onAdd, onRemove }: {
       <input list="slate-characters" value={v} placeholder={ids.length ? "+" : "Añadir"} aria-label="Añadir personaje"
         onChange={(e) => setV(e.target.value)} onBlur={add}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
-        className={`${ids.length ? "w-7 focus:w-24" : "w-20 flex-1"} min-w-0 rounded bg-transparent px-1 py-0.5 text-[12px] uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-300 hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50`}
+        className={`${ids.length ? "w-6 focus:w-24" : "w-20 flex-1"} min-w-0 rounded bg-transparent px-1 py-0.5 text-[12px] uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50`}
         style={{ caretColor: SLATE_ACCENT }} />
     </div>
   );

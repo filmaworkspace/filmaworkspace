@@ -68,11 +68,14 @@ export default function LoginPage() {
       const profile = await getDoc(doc(db, "users", cred.user.uid)).then((d) => d.data() || {}).catch(() => ({} as Record<string, unknown>));
       let path = homePathFor({ role: profile.role as string, companyId: profile.companyId as string }, { mobile: window.innerWidth < 768 });
       // Con Slate y sin ningún proyecto (ni invitación pendiente), su casa es Slate.
-      if (path === "/dashboard" && profile.budgetingAccess) {
+      if (path === "/dashboard" && (profile.budgetingAccess || profile.slateGuest)) {
         const hasProject = await getDocs(query(collection(db, `userProjects/${cred.user.uid}/projects`), limit(1))).then((s) => !s.empty).catch(() => true);
         const hasInvite = hasProject ? true : await getDocs(query(collection(db, "invitations"), where("invitedEmail", "==", cred.user.email), where("status", "==", "pending"), limit(1))).then((s) => !s.empty).catch(() => false);
         if (!hasProject && !hasInvite) path = "/slate";
       }
+      // Vuelta a donde venía (p.ej. el enlace de una invitación de Slate). Solo rutas internas.
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next && /^\/(?!\/)/.test(next)) path = next;
       router.replace(path);
     } catch (err: any) {
       const errorMessages: Record<string, string> = {

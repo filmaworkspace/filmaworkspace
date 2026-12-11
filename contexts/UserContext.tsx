@@ -18,6 +18,8 @@ interface UserData {
   companyId: string | null;
   /** Acceso al entorno Budgeting (fuera de cualquier proyecto) — concedido desde AdminDashboard. */
   budgetingAccess: boolean;
+  /** Invitado a algún proyecto de Slate sin acceso propio: entra en Slate solo a lo compartido. */
+  slateGuest?: boolean;
   isLoading: boolean;
   /** Sesión de "Ver como" abierta por un admin (solo lectura). */
   impersonatedBy: string | null;
@@ -96,6 +98,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         role: userData?.role || "user",
         companyId: userData?.companyId || null,
         budgetingAccess: userData?.budgetingAccess || false,
+        slateGuest: userData?.slateGuest === true,
         isLoading: false,
         impersonatedBy,
         demo: userData?.isDemo && userData?.demoProjectId ? { projectId: userData.demoProjectId, expiresAt: userData.demoExpiresAt?.toDate?.() || null } : null,

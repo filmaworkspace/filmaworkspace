@@ -7,6 +7,7 @@
 // secuencia, y "Generar desglose" crea o actualiza secuencias, localizaciones
 // y personajes a partir del guion.
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { SlateModal, ModalPrimary } from "@/components/slate/SlateModal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -154,10 +155,8 @@ export default function GuionPage() {
 
   const fileInput = <input ref={fileRef} type="file" accept={SCRIPT_ACCEPT} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />;
   const episodePicker = series && (
-    <select value={key} onChange={(e) => setEpisode(e.target.value)} aria-label="Capítulo"
-      className="h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]">
-      {episodes.map((e) => <option key={e.code} value={e.code}>{e.code}{e.title ? ` · ${e.title}` : ""}</option>)}
-    </select>
+    <SlateSelect value={key} onChange={(v) => { if (v) setEpisode(v); }} ariaLabel="Capítulo" variant="field" align="right"
+      options={episodes.map((e) => ({ value: e.code, label: e.code, hint: e.title || undefined }))} />
   );
 
   if (!loading && !script) {

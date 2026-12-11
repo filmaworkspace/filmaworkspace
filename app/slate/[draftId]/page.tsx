@@ -1,5 +1,6 @@
 "use client";
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
 import { Button } from "@/components/ds";
 
@@ -1052,11 +1053,8 @@ export default function BudgetingTopPage() {
           {snapshots.length > 0 && (
             <label className="flex h-[34px] items-center gap-2 rounded-lg border border-slate-200 bg-white pl-2.5 pr-1 text-[12px] text-slate-500" title="Comparar cada capítulo con una versión guardada">
               <GitCompare size={13} className={compareSnap ? "text-[#E2762D]" : "text-slate-400"} />
-              <select value={compareId || ""} onChange={(e) => setCompareId(e.target.value || null)} aria-label="Comparar con versión"
-                className="h-full bg-transparent pr-1 text-[12px] font-medium text-slate-700 outline-none">
-                <option value="">Comparar con…</option>
-                {snapshots.map((sn) => <option key={sn.id} value={sn.id}>{sn.label}</option>)}
-              </select>
+              <SlateSelect value={compareId || ""} onChange={(v) => setCompareId(v || null)} ariaLabel="Comparar con versión" placeholder="Comparar con…" clearable align="right"
+                options={snapshots.map((sn) => ({ value: sn.id, label: sn.label }))} className="font-medium" />
             </label>
           )}
 

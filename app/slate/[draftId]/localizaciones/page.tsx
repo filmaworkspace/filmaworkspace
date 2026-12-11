@@ -4,6 +4,7 @@
 // Dónde se rueda cada sitio del guion, en qué punto está la búsqueda y qué
 // secuencias pasan ahí (sale del desglose).
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { useMemo } from "react";
 import { useParams } from "next/navigation";
 import { MapPin, Trash2 } from "lucide-react";
@@ -57,10 +58,8 @@ export default function LocalizacionesPage() {
                   </td>
                   <td className={TD}>
                     <div className="flex items-center gap-1">
-                      <span className="ml-2 h-2 w-2 flex-shrink-0 rounded-full" style={{ background: STATUS_DOT[l.status] }} />
-                      <select value={l.status} onChange={(e) => save(l.id, { status: e.target.value as LocationStatus })} aria-label="Estado" className={`${INLINE} cursor-pointer appearance-none`}>
-                        {LOCATION_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                      <SlateSelect value={l.status} onChange={(v) => { if (v) save(l.id, { status: v as LocationStatus }); }} ariaLabel="Estado"
+                        options={LOCATION_STATUSES.map((s) => ({ value: s, label: s, color: STATUS_DOT[s] }))} />
                     </div>
                   </td>
                   <td className={TD}><InlineText value={l.address} placeholder="Dirección" onSave={(v) => save(l.id, { address: v })} /></td>
