@@ -19,7 +19,7 @@ import { FORMAT_LABEL, slateArt, slateInfoOf } from "@/lib/slate";
 
 export const SECTION_LABEL: Record<string, string> = {
   ficha: "Resumen", guion: "Guion", desglose: "Desglose", personajes: "Personajes", localizaciones: "Localizaciones",
-  necesidades: "Necesidades", equipo: "Equipo", plan: "Plan de rodaje", presupuesto: "Presupuesto",
+  necesidades: "Necesidades", equipo: "Equipo", plan: "Plan de rodaje", disponibilidad: "Disponibilidad", hojas: "Hojas de rodaje", presupuesto: "Presupuesto",
 };
 
 interface Invite { id: string; email: string; createdAt?: { toDate: () => Date } }

@@ -46,9 +46,11 @@ export default function PersonajesPage() {
         <table className={TABLE}>
           <thead>
             <tr>
-              <th className={`${TH} w-[22%]`}>Personaje</th>
-              <th className={`${TH} w-36`}>Tipo</th>
-              <th className={`${TH} w-[20%]`}>Intérprete</th>
+              <th className={`${TH} w-[18%]`}>Personaje</th>
+              <th className={`${TH} w-32`}>Tipo</th>
+              <th className={`${TH} w-[15%]`}>Intérprete</th>
+              <th className={`${TH} w-[16%]`}>Email</th>
+              <th className={`${TH} w-32`}>Teléfono</th>
               <th className={TH}>Secuencias</th>
               <th className={`${TH} w-20 text-right`}>Págs.</th>
               <th className={`${TH} w-10`} />
@@ -68,6 +70,8 @@ export default function PersonajesPage() {
                   <td className={TD}>
                     <InlineText value={c.actor} placeholder="Por decidir" onSave={(v) => save(c.id, { actor: v })} />
                   </td>
+                  <td className={TD}><InlineText value={c.actorEmail || ""} placeholder="Para la hoja de rodaje" onSave={(v) => save(c.id, { actorEmail: v.trim() })} /></td>
+                  <td className={TD}><InlineText value={c.actorPhone || ""} placeholder="Teléfono" onSave={(v) => save(c.id, { actorPhone: v.trim() })} /></td>
                   <td className={`${TD} px-2.5 py-1`}>
                     {app ? (
                       <div className="flex flex-wrap gap-1">

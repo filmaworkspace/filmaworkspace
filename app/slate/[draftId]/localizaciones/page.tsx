@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import { useParams } from "next/navigation";
 import { MapPin, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { parseCoords } from "@/lib/slate/sun";
 import { IconButton } from "@/components/ds";
 import { AddButton, EmptyHint, INLINE, InlineText, SectionPage, TABLE, TD, TH } from "@/components/slate/ui";
 import {
@@ -40,10 +41,11 @@ export default function LocalizacionesPage() {
         <table className={TABLE}>
           <thead>
             <tr>
-              <th className={`${TH} w-[22%]`}>Localización</th>
-              <th className={`${TH} w-36`}>Estado</th>
-              <th className={`${TH} w-[24%]`}>Dirección</th>
-              <th className={`${TH} w-[16%]`}>Contacto</th>
+              <th className={`${TH} w-[18%]`}>Localización</th>
+              <th className={`${TH} w-32`}>Estado</th>
+              <th className={`${TH} w-[20%]`}>Dirección</th>
+              <th className={`${TH} w-[13%]`} title="Pega unas coordenadas o un enlace de mapas: se usan para la luz y el mapa de la hoja de rodaje">Coordenadas</th>
+              <th className={`${TH} w-[13%]`}>Contacto</th>
               <th className={TH}>Secuencias</th>
               <th className={`${TH} w-10`} />
             </tr>
@@ -63,6 +65,13 @@ export default function LocalizacionesPage() {
                     </div>
                   </td>
                   <td className={TD}><InlineText value={l.address} placeholder="Dirección" onSave={(v) => save(l.id, { address: v })} /></td>
+                  <td className={TD}>
+                    <InlineText value={l.coords || ""} placeholder="Lat, long o enlace" onSave={(v) => {
+                      const c = parseCoords(v);
+                      if (v.trim() && !c) { toast.error("No reconozco esas coordenadas. Pega «40.41, -3.70» o un enlace de Google Maps"); return; }
+                      save(l.id, { coords: c ? `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` : "" });
+                    }} className="tabular-nums" />
+                  </td>
                   <td className={TD}><InlineText value={l.contact} placeholder="Contacto" onSave={(v) => save(l.id, { contact: v })} /></td>
                   <td className={`${TD} px-2.5 py-1`}>
                     {codes.length ? (

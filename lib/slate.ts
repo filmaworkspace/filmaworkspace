@@ -6,6 +6,7 @@
 // guarda lo justo para pintar el tablero sin leer cada proyecto.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { PlanSettings } from "./slate/planCheck";
 export const SLATE_ACCENT = "#E2762D";
 
 export type SlateStage = "idea" | "development" | "financing" | "prep" | "greenlight";
@@ -47,6 +48,8 @@ export interface SlateInfo {
   references: string;
   posterUrl: string | null;
   seasons: SlateSeason[];
+  /** Ajustes del plan de rodaje (festivos, páginas por día, descanso, luz). */
+  plan?: Partial<PlanSettings>;
 }
 
 export const emptySlateInfo = (format: SlateFormat = "feature"): SlateInfo => ({

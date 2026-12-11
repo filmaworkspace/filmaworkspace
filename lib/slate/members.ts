@@ -20,3 +20,7 @@ export const inviteInfo = async (id: string) => {
   if (!r.ok) throw new Error("No encontrada");
   return r.json() as Promise<{ projectName: string; projectMeta: string; posterUrl: string | null; invitedByName: string; email: string; status: string; draftId: string | null }>;
 };
+
+/** Publica la hoja de rodaje de un día y la envía por email a cada persona. */
+export const sendCallSheet = (body: { draftId: string; dayId: string; sheet: unknown; recipients: unknown[]; message: string }) =>
+  call("/api/slate/callsheet", body) as Promise<{ ok: boolean; token: string; sent: number }>;

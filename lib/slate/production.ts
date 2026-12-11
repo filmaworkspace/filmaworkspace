@@ -10,6 +10,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDo
 import { db } from "@/lib/firebase";
 import { episodeCode, isSeries, slateInfoOf, type SlateInfo } from "@/lib/slate";
 import type { ScriptDoc, ScriptScene } from "@/lib/slate/script";
+import { planSettingsOf, type PlanSettings } from "@/lib/slate/planCheck";
 
 export type SlateItemKind = "scene" | "character" | "location" | "crew" | "day" | "schedule";
 
@@ -78,11 +79,25 @@ export const categoryOf = (k: ElementCategory) => ELEMENT_CATEGORIES.find((c) =>
 
 export type CharacterRole = "Protagonista" | "Principal" | "Secundario" | "Reparto" | "Figuración";
 export const CHARACTER_ROLES: CharacterRole[] = ["Protagonista", "Principal", "Secundario", "Reparto", "Figuración"];
-export interface CharacterItem { id: string; kind: "character"; order: number; name: string; role: CharacterRole; actor: string; notes: string }
+export interface CharacterItem {
+  id: string; kind: "character"; order: number; name: string; role: CharacterRole; actor: string; notes: string;
+  /** Contacto del actor, para la hoja de rodaje. */
+  actorEmail?: string; actorPhone?: string;
+  /** Fechas (AAAA-MM-DD) en las que el actor no puede rodar. */
+  unavailable?: string[];
+}
 
 export type LocationStatus = "Buscando" | "Propuesta" | "Confirmada";
 export const LOCATION_STATUSES: LocationStatus[] = ["Buscando", "Propuesta", "Confirmada"];
-export interface LocationItem { id: string; kind: "location"; order: number; name: string; address: string; status: LocationStatus; contact: string; notes: string }
+export interface LocationItem {
+  id: string; kind: "location"; order: number; name: string; address: string; status: LocationStatus; contact: string; notes: string;
+  /** Coordenadas "lat, lng" (o un enlace de mapas), para la luz y el mapa. */
+  coords?: string;
+  /** Datos prácticos para la hoja de rodaje. */
+  parking?: string; hospital?: string;
+  /** Fechas (AAAA-MM-DD) en las que no se puede rodar allí. */
+  unavailable?: string[];
+}
 
 export const CREW_DEPARTMENTS = [
   "Dirección", "Producción", "Guion", "Fotografía", "Arte", "Vestuario", "Maquillaje y peluquería",
@@ -91,7 +106,20 @@ export const CREW_DEPARTMENTS = [
 export type CrewDepartment = (typeof CREW_DEPARTMENTS)[number];
 export interface CrewItem { id: string; kind: "crew"; order: number; name: string; position: string; department: CrewDepartment; email: string; phone: string; confirmed: boolean }
 
-export interface DayItem { id: string; kind: "day"; order: number; date: string; notes: string; callTime?: string; place?: string }
+export interface DayItem {
+  id: string; kind: "day"; order: number; date: string; notes: string;
+  /** Citación general y lugar. */
+  callTime?: string; place?: string;
+  /** Fin de jornada previsto (para el descanso entre jornadas). */
+  wrapTime?: string;
+  /** Citaciones propias por personaje o persona del equipo (si no, la general). */
+  castCalls?: Record<string, string>;
+  crewCalls?: Record<string, string>;
+  /** Notas de la hoja de rodaje (seguridad, transporte, catering...). */
+  sheetNotes?: string;
+  /** Última hoja enviada: enlace público y fecha de envío. */
+  sheetToken?: string; sheetSentAt?: string;
+}
 
 /**
  * Escenario de plan de rodaje. El plan "vivo" (días + dayId/dayOrder de cada
@@ -179,6 +207,15 @@ export function useDraftSlate(draftId: string | undefined) {
     return onSnapshot(doc(db, "budgetingDrafts", draftId), (snap) => setInfo(snap.exists() ? slateInfoOf(snap.data().slate) : null), () => {});
   }, [draftId]);
   return info;
+}
+
+/** Ajustes del plan de rodaje del proyecto y cómo guardarlos. */
+export function usePlanSettings(draftId: string | undefined) {
+  const info = useDraftSlate(draftId);
+  const settings = planSettingsOf(info?.plan);
+  const save = (patch: Partial<PlanSettings>) =>
+    draftId ? updateDoc(doc(db, "budgetingDrafts", draftId), { "slate.plan": { ...settings, ...patch } }) : Promise.resolve();
+  return { settings, save, ready: !!info };
 }
 
 /** Códigos de capítulo de una serie, en orden (101, 102… 201…). */

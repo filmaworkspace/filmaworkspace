@@ -767,6 +767,14 @@ service cloud.firestore {
       }
     }
 
+    // Hojas de rodaje publicadas (copia fija de lo enviado). Las escribe el
+    // servidor; las ve quien trabaja en el proyecto (con quién ha confirmado).
+    // La persona que la recibe la abre por enlace, a través del servidor.
+    match /slateCallSheets/{token} {
+      allow read: if isSignedIn() && (isAdmin() || canDraft(resource.data.draftId));
+      allow write: if false;
+    }
+
     // Invitaciones a proyectos de Slate: las crea y acepta el servidor; las ve
     // quien invita y la persona invitada, y quien invita puede anularlas.
     match /slateInvites/{inviteId} {
