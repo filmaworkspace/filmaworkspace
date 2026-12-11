@@ -11,7 +11,7 @@ import { db } from "@/lib/firebase";
 import { episodeCode, isSeries, slateInfoOf, type SlateInfo } from "@/lib/slate";
 import type { ScriptDoc, ScriptScene } from "@/lib/slate/script";
 
-export type SlateItemKind = "scene" | "character" | "location" | "crew" | "day";
+export type SlateItemKind = "scene" | "character" | "location" | "crew" | "day" | "schedule";
 
 export type SceneSetting = "INT" | "EXT" | "INT/EXT";
 export type SceneTime = "DÍA" | "NOCHE" | "ATARDECER" | "AMANECER";
@@ -81,7 +81,19 @@ export interface CrewItem { id: string; kind: "crew"; order: number; name: strin
 
 export interface DayItem { id: string; kind: "day"; order: number; date: string; notes: string; callTime?: string; place?: string }
 
-export type SlateItem = SceneItem | CharacterItem | LocationItem | CrewItem | DayItem;
+/**
+ * Escenario de plan de rodaje. El plan "vivo" (días + dayId/dayOrder de cada
+ * secuencia) es siempre el del escenario activo; los demás guardan una copia
+ * de sus días y de qué secuencia va en cada uno.
+ */
+export interface ScheduleItem {
+  id: string; kind: "schedule"; order: number; name: string; active: boolean;
+  days: Omit<DayItem, "kind">[];
+  assignments: Record<string, { dayId: string; dayOrder: number }>;
+  updatedAt?: string;
+}
+
+export type SlateItem = SceneItem | CharacterItem | LocationItem | CrewItem | DayItem | ScheduleItem;
 type ByKind<K extends SlateItemKind> = Extract<SlateItem, { kind: K }>;
 
 const col = (draftId: string) => collection(db, `budgetingDrafts/${draftId}/slateItems`);

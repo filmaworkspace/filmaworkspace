@@ -71,13 +71,15 @@ export default function DesglosePage() {
   const [pdfOpen, setPdfOpen] = useState(false);
   const [pdfBw, setPdfBw] = useState<"color" | "bw">("color");
   const [pdfEmpty, setPdfEmpty] = useState(false);
+  const [pdfFormat, setPdfFormat] = useState<"list" | "sheets">("list");
   const [pdfBusy, setPdfBusy] = useState(false);
   const exportSheets = async () => {
     setPdfBusy(true);
     try {
       const name = ((await getDoc(doc(db, "budgetingDrafts", draftId))).data()?.name as string) || "Proyecto";
-      const { downloadBreakdownSheets } = await import("@/lib/slate/breakdownPdf");
-      await downloadBreakdownSheets(name, sorted, { characters, locations, days }, { bw: pdfBw === "bw", emptyBoxes: pdfEmpty });
+      const { downloadBreakdownSheets, downloadBreakdownList } = await import("@/lib/slate/breakdownPdf");
+      if (pdfFormat === "list") await downloadBreakdownList(name, sorted, { characters, locations, days }, { bw: pdfBw === "bw" });
+      else await downloadBreakdownSheets(name, sorted, { characters, locations, days }, { bw: pdfBw === "bw", emptyBoxes: pdfEmpty });
       setPdfOpen(false);
     } catch {
       toast.error("No se ha podido generar el PDF");
@@ -127,7 +129,7 @@ export default function DesglosePage() {
             className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
         </div>
         <button onClick={() => setPdfOpen(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
-          <FileDown size={14} /> Hojas de desglose
+          <FileDown size={14} /> PDF
         </button>
         <AddButton onClick={addScene}>Secuencia</AddButton>
       </>
@@ -237,16 +239,20 @@ export default function DesglosePage() {
           onAddCharacter={(name) => void addCharacter(openScene, name)} />
       )}
 
-      <Modal open={pdfOpen} onClose={() => setPdfOpen(false)} title="Hojas de desglose" width="max-w-md"
+      <Modal open={pdfOpen} onClose={() => setPdfOpen(false)} title="Desglose en PDF" width="max-w-md"
         footer={<>
-          <span className="mr-auto text-[11.5px] text-slate-400">{sorted.length} {sorted.length === 1 ? "hoja" : "hojas"} · A4</span>
+          <span className="mr-auto text-[11.5px] text-slate-400">{pdfFormat === "list" ? `${sorted.length} ${sorted.length === 1 ? "secuencia" : "secuencias"} · A4 apaisado` : `${sorted.length} ${sorted.length === 1 ? "hoja" : "hojas"} · A4`}</span>
           <Button variant="ghost" onClick={() => setPdfOpen(false)}>Cancelar</Button>
           <Button variant="primary" loading={pdfBusy} onClick={exportSheets} disabled={!sorted.length}>Descargar PDF</Button>
         </>}>
         <div className="space-y-4">
           {filtering && <p className="text-[12.5px] text-slate-500">Solo las secuencias que cumplen los filtros.</p>}
+          <div>
+            <p className="mb-1.5 text-[11.5px] font-medium text-slate-500">Formato</p>
+            <Segmented value={pdfFormat} onChange={setPdfFormat} options={[{ value: "list", label: "Listado" }, { value: "sheets", label: "Hojas por secuencia" }]} />
+          </div>
           <Segmented value={pdfBw} onChange={setPdfBw} options={[{ value: "color", label: "Color" }, { value: "bw", label: "Blanco y negro" }]} />
-          <Checkbox checked={pdfEmpty} onChange={setPdfEmpty} label="Incluir departamentos vacíos" hint="Para rellenar a mano en el rodaje" />
+          {pdfFormat === "sheets" && <Checkbox checked={pdfEmpty} onChange={setPdfEmpty} label="Incluir departamentos vacíos" hint="Para rellenar a mano en el rodaje" />}
         </div>
       </Modal>
     </SectionPage>

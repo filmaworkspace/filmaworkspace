@@ -88,7 +88,7 @@ export async function downloadSlateFile(draftId: string, draft: BudgetingDraft, 
   URL.revokeObjectURL(url);
 }
 
-const KINDS = new Set(["scene", "character", "location", "crew", "day"]);
+const KINDS = new Set(["scene", "character", "location", "crew", "day", "schedule"]);
 
 /** Vuelca los elementos de un .slate en un borrador nuevo, con los mismos ids para no romper las referencias entre ellos. */
 export async function writeProjectItems(draftId: string, items: Record<string, unknown>[]) {

@@ -13,6 +13,7 @@ import { toast } from "@/lib/toast";
 import { IconButton } from "@/components/ds";
 import { AddButton, EmptyHint, SectionPage } from "@/components/slate/ui";
 import { ScheduleExportButton } from "@/components/slate/ScheduleExport";
+import { ScenarioBar } from "@/components/slate/ScenarioBar";
 import {
   addSlateItem, batchUpdate, fmtEighths, nextOrder, sortScenes, updateSlateItem, useSlateItems,
   type CharacterItem, type LocationItem, type SceneItem,
@@ -45,6 +46,7 @@ export default function PlanPage() {
   const { items: characters } = useSlateItems(draftId, "character");
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const unplanned = useMemo(() => scenes.filter((s) => !s.dayId || !days.some((d) => d.id === s.dayId)).sort(sortScenes), [scenes, days]);
   const ofDay = (dayId: string) => scenes.filter((s) => s.dayId === dayId).sort((a, b) => (a.dayOrder ?? 0) - (b.dayOrder ?? 0));
@@ -83,7 +85,9 @@ export default function PlanPage() {
       {!loading && days.length === 0 && scenes.length === 0 ? (
         <EmptyHint icon={CalendarDays} title="Crea secuencias en el desglose y repártelas en días de rodaje" action={<AddButton onClick={addDay}>Primer día</AddButton>} />
       ) : (
-        <div className="grid grid-cols-[320px_minmax(0,1fr)] items-start gap-8">
+        <>
+        <ScenarioBar draftId={draftId} days={days} scenes={scenes} busy={busy} setBusy={setBusy} />
+        <div className={`grid grid-cols-[320px_minmax(0,1fr)] items-start gap-8 transition-opacity ${busy ? "pointer-events-none opacity-50" : ""}`}>
           {/* Sin planificar */}
           <div {...dropZone("pool", null)}
             className={`sticky top-6 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border p-2 transition-colors ${over === "pool" ? "border-[#E2762D] bg-[#E2762D]/[0.04]" : "border-slate-200 bg-[#FAFAF9]"}`}>
@@ -136,6 +140,7 @@ export default function PlanPage() {
             </button>
           </div>
         </div>
+        </>
       )}
     </SectionPage>
   );
