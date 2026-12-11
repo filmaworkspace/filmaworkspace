@@ -1,4 +1,4 @@
-// ─── Dossier del título (documento creativo de Slate) ────────────────────────
+// ─── Dossier del proyecto (documento creativo de Slate) ────────────────────────
 // Portada a sangre con el degradado de Slate (o el póster con un velo), y
 // después sinopsis, ficha técnica, temporadas y referencias en páginas
 // blancas con aire. Los documentos técnicos (presupuesto, plan) siguen el

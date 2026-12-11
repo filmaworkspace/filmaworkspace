@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Slate: el entorno de desarrollo de proyectos (antes Budgeting). Cada título
+// Slate: el entorno de desarrollo de proyectos (antes Budgeting). Cada proyecto
 // del slate es un documento de `budgetingDrafts` (se conserva la colección
-// para no migrar datos): el presupuesto sigue igual y la ficha del título
+// para no migrar datos): el presupuesto sigue igual y la ficha del proyecto
 // vive en el campo `slate`. El índice por usuario (userBudgetingDrafts)
-// guarda lo justo para pintar el tablero sin leer cada título.
+// guarda lo justo para pintar el tablero sin leer cada proyecto.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SLATE_ACCENT = "#E2762D";
@@ -68,7 +68,7 @@ export const episodeCode = (season: number, episode: number) => `${season}${Stri
 
 export const episodeCount = (info: SlateInfo) => info.seasons.reduce((s, x) => s + x.episodes.length, 0);
 
-/** Lo que el tablero necesita del título, copiado al índice del usuario. */
+/** Lo que el tablero necesita del proyecto, copiado al índice del usuario. */
 export const indexFields = (info: SlateInfo) => ({
   stage: info.stage, format: info.format, posterUrl: info.posterUrl || null, logline: info.logline || "",
   episodes: isSeries(info.format) ? episodeCount(info) : null,

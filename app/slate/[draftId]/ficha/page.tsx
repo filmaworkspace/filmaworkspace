@@ -1,7 +1,7 @@
 "use client";
 
-// ─── Ficha del título en Slate ───────────────────────────────────────────────
-// Datos creativos y de producción del título: fase, formato, logline,
+// ─── Ficha del proyecto en Slate ───────────────────────────────────────────────
+// Datos creativos y de producción del proyecto: fase, formato, logline,
 // sinopsis, equipo principal, referencias y póster. En series, temporadas y
 // capítulos. Se guarda sola al salir de cada campo. De aquí sale el dossier.
 
