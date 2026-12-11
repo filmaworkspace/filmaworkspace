@@ -2,20 +2,24 @@
 
 // ─── Desglose: secuencias del proyecto ───────────────────────────────────────
 // Una fila por secuencia con su encabezado (INT/EXT, localización, momento),
-// extensión en octavos, personajes y resumen. Se crean a mano; más adelante
-// también saldrán del guion importado. Las localizaciones y personajes que se
-// escriben aquí y no existen se crean solos en sus secciones.
+// extensión en octavos, personajes, elementos y resumen. Salen del guion
+// importado o se crean a mano; las localizaciones y personajes que se
+// escriben aquí y no existen se crean solos en sus secciones. Cada secuencia
+// abre su hoja de desglose en un panel lateral, y las hojas se exportan en PDF.
 
-import { useMemo, useState } from "react";
-import { useParams } from "next/navigation";
-import { ListOrdered, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { FileDown, ListOrdered, PanelRightOpen, Search, Trash2, X } from "lucide-react";
+import { db } from "@/lib/firebase";
 import { toast } from "@/lib/toast";
-import { IconButton } from "@/components/ds";
+import { Button, Checkbox, IconButton, Modal, Segmented } from "@/components/ds";
+import SceneSheet from "@/components/slate/SceneSheet";
 import { AddButton, EmptyHint, INLINE, InlineSelect, InlineText, SectionPage, TH } from "@/components/slate/ui";
 import { SLATE_ACCENT } from "@/lib/slate";
 import {
-  SCENE_SETTINGS, SCENE_TIMES, addSlateItem, deleteSlateItem, episodeCodes, fmtEighths, nextOrder, parseEighths,
-  sortScenes, updateSlateItem, useDraftSlate, useSlateItems, type CharacterItem, type SceneItem,
+  ELEMENT_CATEGORIES, SCENE_SETTINGS, SCENE_TIMES, addSlateItem, deleteSlateItem, episodeCodes, fmtEighths, nextOrder, parseEighths,
+  sortScenes, updateSlateItem, useDraftSlate, useScripts, useSlateItems, type CharacterItem, type SceneItem,
 } from "@/lib/slate/production";
 
 export default function DesglosePage() {
@@ -24,12 +28,66 @@ export default function DesglosePage() {
   const { items: scenes, loading } = useSlateItems(draftId, "scene");
   const { items: locations } = useSlateItems(draftId, "location");
   const { items: characters } = useSlateItems(draftId, "character");
+  const { items: days } = useSlateItems(draftId, "day");
+  const { scripts } = useScripts(draftId);
   const episodes = episodeCodes(info);
   const series = episodes.length > 0;
 
-  const sorted = useMemo(() => [...scenes].sort(sortScenes), [scenes]);
+  // Filtros
+  const [q, setQ] = useState("");
+  const [fSetting, setFSetting] = useState("");
+  const [fTime, setFTime] = useState("");
+  const [fLoc, setFLoc] = useState("");
+  const [fChar, setFChar] = useState("");
+  const [fPlan, setFPlan] = useState("");
+  const filtering = !!(q.trim() || fSetting || fTime || fLoc || fChar || fPlan);
+  const all = useMemo(() => [...scenes].sort(sortScenes), [scenes]);
+  const sorted = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return all.filter((s) => {
+      if (fSetting && s.setting !== fSetting) return false;
+      if (fTime && s.time !== fTime) return false;
+      if (fLoc && s.locationId !== fLoc) return false;
+      if (fChar && !s.characterIds.includes(fChar)) return false;
+      if (fPlan === "si" && !(s.dayId && days.some((d) => d.id === s.dayId))) return false;
+      if (fPlan === "no" && s.dayId && days.some((d) => d.id === s.dayId)) return false;
+      if (!t) return true;
+      const hay = [s.number, s.summary, s.notes || "", locations.find((l) => l.id === s.locationId)?.name || "",
+        ...s.characterIds.map((id) => characters.find((c) => c.id === id)?.name || ""), ...Object.values(s.elements || {}).flat()].join(" ").toLowerCase();
+      return hay.includes(t);
+    });
+  }, [all, q, fSetting, fTime, fLoc, fChar, fPlan, days, locations, characters]);
+  const clearFilters = () => { setQ(""); setFSetting(""); setFTime(""); setFLoc(""); setFChar(""); setFPlan(""); };
+
+  // Hoja de desglose abierta (?sec=id, para poder enlazarla desde el guion)
+  const router = useRouter();
+  const params = useSearchParams();
+  const openId = params.get("sec");
+  const openScene = scenes.find((x) => x.id === openId);
+  const openAt = sorted.findIndex((x) => x.id === openId);
+  const openSheet = (id: string | null) => router.replace(id ? `?sec=${id}` : "?", { scroll: false });
+
+  // Exportar hojas
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfBw, setPdfBw] = useState<"color" | "bw">("color");
+  const [pdfEmpty, setPdfEmpty] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const exportSheets = async () => {
+    setPdfBusy(true);
+    try {
+      const name = ((await getDoc(doc(db, "budgetingDrafts", draftId))).data()?.name as string) || "Proyecto";
+      const { downloadBreakdownSheets } = await import("@/lib/slate/breakdownPdf");
+      await downloadBreakdownSheets(name, sorted, { characters, locations, days }, { bw: pdfBw === "bw", emptyBoxes: pdfEmpty });
+      setPdfOpen(false);
+    } catch {
+      toast.error("No se ha podido generar el PDF");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+  useEffect(() => { if (openId && !loading && !openScene) openSheet(null); }, [openId, loading, openScene]); // eslint-disable-line react-hooks/exhaustive-deps
   const locName = (id: string | null) => locations.find((l) => l.id === id)?.name || "";
-  const totalEighths = scenes.reduce((s, x) => s + (x.eighths || 0), 0);
+  const totalEighths = useMemo(() => sorted.reduce((s, x) => s + (x.eighths || 0), 0), [sorted]);
 
   const save = (id: string, patch: Partial<SceneItem>) => updateSlateItem(draftId, id, patch).catch(() => toast.error("No se ha podido guardar"));
 
@@ -61,11 +119,31 @@ export default function DesglosePage() {
   };
 
   return (
-    <SectionPage title="Desglose" actions={scenes.length > 0 ? <AddButton onClick={addScene}>Secuencia</AddButton> : undefined}>
+    <SectionPage title="Desglose" actions={scenes.length > 0 ? (
+      <>
+        <div className="relative w-52">
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar"
+            className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
+        </div>
+        <button onClick={() => setPdfOpen(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
+          <FileDown size={14} /> Hojas de desglose
+        </button>
+        <AddButton onClick={addScene}>Secuencia</AddButton>
+      </>
+    ) : undefined}>
       {!loading && scenes.length === 0 ? (
         <EmptyHint icon={ListOrdered} title="Aún no hay secuencias" action={<AddButton onClick={addScene}>Primera secuencia</AddButton>} />
       ) : (
         <div className="overflow-x-auto">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <FilterSelect label="Int/Ext" value={fSetting} onChange={setFSetting} options={SCENE_SETTINGS.map((x) => ({ value: x, label: x }))} />
+            <FilterSelect label="Momento" value={fTime} onChange={setFTime} options={SCENE_TIMES.map((x) => ({ value: x, label: x }))} />
+            <FilterSelect label="Localización" value={fLoc} onChange={setFLoc} options={locations.map((l) => ({ value: l.id, label: l.name }))} />
+            <FilterSelect label="Personaje" value={fChar} onChange={setFChar} options={characters.map((c) => ({ value: c.id, label: c.name }))} />
+            <FilterSelect label="Plan" value={fPlan} onChange={setFPlan} options={[{ value: "si", label: "Planificadas" }, { value: "no", label: "Sin planificar" }]} />
+            {filtering && <button onClick={clearFilters} className="flex items-center gap-1 px-1 text-[12px] font-medium text-slate-500 hover:text-[#E2762D]"><X size={12} /> Quitar filtros</button>}
+          </div>
           <datalist id="slate-locations">{locations.map((l) => <option key={l.id} value={l.name} />)}</datalist>
           <datalist id="slate-characters">{characters.map((c) => <option key={c.id} value={c.name} />)}</datalist>
           <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-[13px]">
@@ -78,16 +156,19 @@ export default function DesglosePage() {
                 <th className={`${TH} w-28`}>Momento</th>
                 <th className={`${TH} w-20`}>Págs.</th>
                 <th className={TH}>Personajes</th>
-                <th className={`${TH} w-[26%]`}>Resumen</th>
-                <th className="w-10" />
+                <th className={`${TH} w-[17%]`}>Elementos</th>
+                <th className={`${TH} w-[20%]`}>Resumen</th>
+                <th className="w-16" />
               </tr>
             </thead>
             <tbody>
               {sorted.map((s) => (
-                <tr key={s.id} className="group">
+                <tr key={s.id} className={`group ${openId === s.id ? "bg-[#E2762D]/[0.05]" : ""}`}>
                   <td className="border-t border-slate-100 py-1 pr-1">
-                    <InlineText value={s.number} onSave={(v) => save(s.id, { number: v.trim() || s.number })} ariaLabel="Número de secuencia"
-                      className="font-mono text-[12.5px] font-semibold" />
+                    <div className="flex items-center">
+                      <InlineText value={s.number} onSave={(v) => save(s.id, { number: v.trim() || s.number })} ariaLabel="Número de secuencia"
+                        className="font-mono text-[12.5px] font-semibold" />
+                    </div>
                   </td>
                   {series && (
                     <td className="border-t border-slate-100 py-1 pr-1">
@@ -115,11 +196,19 @@ export default function DesglosePage() {
                       onAdd={(name) => addCharacter(s, name)} />
                   </td>
                   <td className="border-t border-slate-100 py-1 pr-1">
+                    <button onClick={() => openSheet(s.id)} className="flex min-h-[30px] w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-left hover:bg-slate-50" aria-label="Elementos de la secuencia">
+                      <ElementPills scene={s} />
+                    </button>
+                  </td>
+                  <td className="border-t border-slate-100 py-1 pr-1">
                     <InlineText value={s.summary} placeholder="Qué pasa" onSave={(v) => save(s.id, { summary: v })} />
                   </td>
                   <td className="border-t border-slate-100 py-1 text-right">
-                    <span className="opacity-0 transition-opacity group-hover:opacity-100">
-                      <IconButton label="Borrar secuencia" onClick={() => deleteSlateItem(draftId, s.id)}><Trash2 size={13} /></IconButton>
+                    <span className="flex items-center justify-end">
+                      <IconButton label="Abrir hoja de desglose" onClick={() => openSheet(s.id)}><PanelRightOpen size={13} /></IconButton>
+                      <span className="opacity-0 transition-opacity group-hover:opacity-100">
+                        <IconButton label="Borrar secuencia" onClick={() => deleteSlateItem(draftId, s.id)}><Trash2 size={13} /></IconButton>
+                      </span>
                     </span>
                   </td>
                 </tr>
@@ -128,16 +217,65 @@ export default function DesglosePage() {
             {scenes.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={series ? 5 : 4} className="border-t border-slate-200 px-2 pt-2.5 text-[12px] text-slate-500">{scenes.length} {scenes.length === 1 ? "secuencia" : "secuencias"}</td>
+                  <td colSpan={series ? 5 : 4} className="border-t border-slate-200 px-2 pt-2.5 text-[12px] text-slate-500">{sorted.length} {sorted.length === 1 ? "secuencia" : "secuencias"}{filtering ? ` de ${scenes.length}` : ""}</td>
                   <td className="border-t border-slate-200 px-2 pt-2.5 text-[12px] font-semibold tabular-nums text-slate-900">{fmtEighths(totalEighths) || "0"}</td>
-                  <td colSpan={3} className="border-t border-slate-200" />
+                  <td colSpan={4} className="border-t border-slate-200" />
                 </tr>
               </tfoot>
             )}
           </table>
+          {filtering && sorted.length === 0 && <p className="py-10 text-center text-[13px] text-slate-400">Ninguna secuencia cumple los filtros</p>}
         </div>
       )}
+
+      {openScene && (
+        <SceneSheet draftId={draftId} scene={openScene} characters={characters} locations={locations} days={days}
+          script={scripts[openScene.episode || "main"]}
+          onClose={() => openSheet(null)}
+          onPrev={openAt > 0 ? () => openSheet(sorted[openAt - 1].id) : undefined}
+          onNext={openAt >= 0 && openAt < sorted.length - 1 ? () => openSheet(sorted[openAt + 1].id) : undefined}
+          onAddCharacter={(name) => void addCharacter(openScene, name)} />
+      )}
+
+      <Modal open={pdfOpen} onClose={() => setPdfOpen(false)} title="Hojas de desglose" width="max-w-md"
+        footer={<>
+          <span className="mr-auto text-[11.5px] text-slate-400">{sorted.length} {sorted.length === 1 ? "hoja" : "hojas"} · A4</span>
+          <Button variant="ghost" onClick={() => setPdfOpen(false)}>Cancelar</Button>
+          <Button variant="primary" loading={pdfBusy} onClick={exportSheets} disabled={!sorted.length}>Descargar PDF</Button>
+        </>}>
+        <div className="space-y-4">
+          {filtering && <p className="text-[12.5px] text-slate-500">Solo las secuencias que cumplen los filtros.</p>}
+          <Segmented value={pdfBw} onChange={setPdfBw} options={[{ value: "color", label: "Color" }, { value: "bw", label: "Blanco y negro" }]} />
+          <Checkbox checked={pdfEmpty} onChange={setPdfEmpty} label="Incluir departamentos vacíos" hint="Para rellenar a mano en el rodaje" />
+        </div>
+      </Modal>
     </SectionPage>
+  );
+}
+
+function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
+      className={`h-[30px] max-w-[200px] cursor-pointer rounded-full border px-3 text-[12px] font-medium outline-none transition-colors ${value ? "border-[#E2762D] bg-[#E2762D]/[0.06] text-[#8A3C17]" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+      <option value="">{label}</option>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
+
+/** Elementos de la hoja en pequeño: punto de color del departamento y nombre. */
+function ElementPills({ scene }: { scene: SceneItem }) {
+  const list = ELEMENT_CATEGORIES.flatMap((c) => (scene.elements?.[c.key] || []).map((t) => ({ t, color: c.color, label: c.label })));
+  if (!list.length) return <span className="text-[12px] text-slate-300">Añadir</span>;
+  return (
+    <>
+      {list.slice(0, 4).map((e) => (
+        <span key={`${e.label}-${e.t}`} title={e.label} className="flex max-w-[140px] items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11.5px] text-slate-700">
+          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: e.color }} /><span className="truncate">{e.t}</span>
+        </span>
+      ))}
+      {list.length > 4 && <span className="text-[11.5px] font-medium text-slate-400">+{list.length - 4}</span>}
+    </>
   );
 }
 

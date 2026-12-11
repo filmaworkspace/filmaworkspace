@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { auth, db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
 import { homePathFor } from "@/lib/homePath";
 import {
   browserLocalPersistence,
@@ -66,7 +66,14 @@ export default function LoginPage() {
       // Directo a su página (admin, productora, usuario o móvil): nada de
       // pasar por /dashboard y redirigir después.
       const profile = await getDoc(doc(db, "users", cred.user.uid)).then((d) => d.data() || {}).catch(() => ({} as Record<string, unknown>));
-      router.replace(homePathFor({ role: profile.role as string, companyId: profile.companyId as string }, { mobile: window.innerWidth < 768 }));
+      let path = homePathFor({ role: profile.role as string, companyId: profile.companyId as string }, { mobile: window.innerWidth < 768 });
+      // Con Slate y sin ningún proyecto (ni invitación pendiente), su casa es Slate.
+      if (path === "/dashboard" && profile.budgetingAccess) {
+        const hasProject = await getDocs(query(collection(db, `userProjects/${cred.user.uid}/projects`), limit(1))).then((s) => !s.empty).catch(() => true);
+        const hasInvite = hasProject ? true : await getDocs(query(collection(db, "invitations"), where("invitedEmail", "==", cred.user.email), where("status", "==", "pending"), limit(1))).then((s) => !s.empty).catch(() => false);
+        if (!hasProject && !hasInvite) path = "/slate";
+      }
+      router.replace(path);
     } catch (err: any) {
       const errorMessages: Record<string, string> = {
         "auth/invalid-email": "Email no válido",

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Boxes,
   ArrowLeft, Calculator, CalendarDays, ChevronsLeft, ChevronsRight, Clapperboard, FileDown, FileText,
   LayoutDashboard, LayoutGrid, LibraryBig, ListOrdered, MapPin, UsersRound, type LucideIcon,
 } from "lucide-react";
@@ -16,18 +17,19 @@ import type { BudgetingDraft } from "@/lib/budgeting";
 import SlateLogo from "@/components/slate/SlateLogo";
 import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, slateArt, slateInfoOf } from "@/lib/slate";
 
-export type SlateSection = "ficha" | "guion" | "desglose" | "personajes" | "localizaciones" | "equipo" | "plan" | "presupuesto";
+export type SlateSection = "ficha" | "guion" | "desglose" | "personajes" | "localizaciones" | "necesidades" | "equipo" | "plan" | "presupuesto";
 
 interface Item { id: SlateSection; label: string; icon: LucideIcon; soon?: boolean }
 const GROUPS: { label: string | null; items: Item[] }[] = [
   { label: null, items: [{ id: "ficha", label: "Resumen", icon: LayoutDashboard }] },
   { label: "Guion", items: [
-    { id: "guion", label: "Guion", icon: FileText, soon: true },
+    { id: "guion", label: "Guion", icon: FileText },
     { id: "desglose", label: "Desglose", icon: ListOrdered },
   ] },
   { label: "Elementos", items: [
     { id: "personajes", label: "Personajes", icon: Clapperboard },
     { id: "localizaciones", label: "Localizaciones", icon: MapPin },
+    { id: "necesidades", label: "Necesidades", icon: Boxes },
   ] },
   { label: "Producción", items: [
     { id: "equipo", label: "Equipo", icon: UsersRound },

@@ -4,7 +4,7 @@
 // proyecto entre cuentas o guardarlo fuera. Para volcar el presupuesto en
 // Accounting se sigue descargando el .fwb desde Presupuesto > Reportes.
 
-import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, setDoc, doc, getDocs, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { sortByOrder, type BudgetingDraft } from "@/lib/budgeting";
 import { buildFwbFromDraft, isFwbFile, type FwbFile } from "@/lib/budgetingExport";
@@ -22,18 +22,21 @@ export interface SlateFile {
   budget: FwbFile;
   /** Secuencias, personajes, localizaciones, equipo y días de rodaje (con sus ids, que se conservan al cargar). */
   items?: Record<string, unknown>[];
+  /** Guiones importados, por clave ("main" o código de capítulo). */
+  scripts?: Record<string, unknown>;
 }
 
 /** Lo que sale de leer un archivo cargado en el tablero: un .slate completo o un .fwb suelto (solo presupuesto). */
-export interface LoadedProject { name: string; budget: FwbFile; slate: SlateInfo | null; items: Record<string, unknown>[] }
+export interface LoadedProject { name: string; budget: FwbFile; slate: SlateInfo | null; items: Record<string, unknown>[]; scripts: Record<string, unknown> }
 
 export function parseProjectFile(text: string, fileName: string): LoadedProject {
   let data: any;
   try { data = JSON.parse(text); } catch { throw new Error("El archivo no se puede leer"); }
   if (data && typeof data.slateVersion === "number" && isFwbFile(data.budget)) {
-    return { name: data.name || data.budget.name || "", budget: data.budget, slate: slateInfoOf(data.slate), items: Array.isArray(data.items) ? data.items : [] };
+    return { name: data.name || data.budget.name || "", budget: data.budget, slate: slateInfoOf(data.slate), items: Array.isArray(data.items) ? data.items : [],
+      scripts: data.scripts && typeof data.scripts === "object" && !Array.isArray(data.scripts) ? data.scripts : {} };
   }
-  if (isFwbFile(data)) return { name: data.name || "", budget: data, slate: null, items: [] };
+  if (isFwbFile(data)) return { name: data.name || "", budget: data, slate: null, items: [], scripts: {} };
   throw new Error(/\.fwb$/i.test(fileName) ? "El archivo no tiene el formato .fwb esperado" : "El archivo no tiene el formato .slate esperado");
 }
 
@@ -74,6 +77,7 @@ export async function downloadSlateFile(draftId: string, draft: BudgetingDraft, 
     slate: info,
     budget: await loadDraftBudget(draftId, draft),
     items: (await getDocs(collection(db, `budgetingDrafts/${draftId}/slateItems`))).docs.map((d) => ({ id: d.id, ...d.data() })),
+    scripts: Object.fromEntries((await getDocs(collection(db, `budgetingDrafts/${draftId}/slateScript`))).docs.map((d) => [d.id, d.data()])),
   };
   const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -93,5 +97,14 @@ export async function writeProjectItems(draftId: string, items: Record<string, u
     const b = writeBatch(db);
     for (const { id, ...data } of valid.slice(i, i + 400)) b.set(doc(db, `budgetingDrafts/${draftId}/slateItems`, id as string), data);
     await b.commit();
+  }
+}
+
+/** Guiones de un .slate: solo los que tienen la forma esperada. */
+export async function writeProjectScripts(draftId: string, scripts: Record<string, unknown>) {
+  for (const [key, sc] of Object.entries(scripts)) {
+    const v = sc as { elements?: unknown; title?: unknown };
+    if (!/^[\w-]{1,32}$/.test(key) || !Array.isArray(v?.elements)) continue;
+    await setDoc(doc(db, `budgetingDrafts/${draftId}/slateScript`, key), v as Record<string, unknown>);
   }
 }

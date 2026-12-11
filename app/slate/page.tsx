@@ -19,7 +19,7 @@ import { FileUp, LayoutTemplate, Plus, Search, Trash2, X } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { BTN_LIGHT, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
 import { FwbFile } from "@/lib/budgetingExport";
-import { parseProjectFile, writeProjectItems } from "@/lib/slate/file";
+import { parseProjectFile, writeProjectItems, writeProjectScripts } from "@/lib/slate/file";
 import BudgetingDropdown from "@/components/BudgetingDropdown";
 import { FORMAT_LABEL, SLATE_ACCENT, STAGE_LABEL, emptySlateInfo, indexFields, slateArt, type SlateFormat, type SlateInfo, type SlateStage } from "@/lib/slate";
 
@@ -220,6 +220,7 @@ export default function BudgetingHomePage() {
       const fallback = file.name.replace(/\.(slate|fwb)$/i, "");
       const draftId = await createDraftFromFwb({ ...loaded.budget, name: loaded.name || loaded.budget.name }, fallback, loaded.slate);
       if (loaded.items.length) await writeProjectItems(draftId, loaded.items);
+      if (Object.keys(loaded.scripts).length) await writeProjectScripts(draftId, loaded.scripts);
       router.push(loaded.slate ? `/slate/${draftId}/ficha` : `/slate/${draftId}`);
     } catch (e: any) {
       setImportError(e?.message || "No se pudo cargar el archivo");
@@ -267,8 +268,8 @@ export default function BudgetingHomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-white px-10 pb-16 pt-9">
-      <div className="mx-auto max-w-[1400px]">
+    <div className="min-h-screen bg-white px-8 pb-16 pt-9 2xl:px-12">
+      <div className="w-full">
         <div className="mb-7 flex flex-wrap items-end gap-x-6 gap-y-4">
           <div className="min-w-0">
             <h1 className="text-[28px] font-semibold tracking-tight" style={{ color: "#1D201F" }}>Tablero de proyectos</h1>

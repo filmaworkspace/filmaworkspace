@@ -11,7 +11,7 @@ export const INLINE =
   "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
 
 /** Ancho único para todas las secciones de un proyecto de Slate. */
-export const SLATE_PAGE = "mx-auto w-full max-w-[1400px] px-10";
+export const SLATE_PAGE = "w-full px-8 2xl:px-12";
 
 export function SectionPage({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (

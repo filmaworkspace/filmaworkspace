@@ -1032,7 +1032,7 @@ export default function BudgetingTopPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-10 pb-20 pt-8">
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8">
       {/* Cabecera como el resto de secciones de Slate */}
       <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Presupuesto</h1>

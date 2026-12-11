@@ -737,6 +737,14 @@ service cloud.firestore {
            get(/databases/$(database)/documents/budgetingDrafts/$(draftId)).data.ownerUid == request.auth.uid)
         );
       }
+      // Guion importado del proyecto (uno por capítulo en series).
+      match /slateScript/{scriptId} {
+        allow read, write: if isSignedIn() && (
+          isAdmin() ||
+          (hasBudgetingAccess() &&
+           get(/databases/$(database)/documents/budgetingDrafts/$(draftId)).data.ownerUid == request.auth.uid)
+        );
+      }
     }
 
     match /userBudgetingDrafts/{userId}/drafts/{draftId} {

@@ -6,9 +6,10 @@
 // presupuesto ni nada más.
 
 import { useEffect, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { episodeCode, isSeries, slateInfoOf, type SlateInfo } from "@/lib/slate";
+import type { ScriptDoc, ScriptScene } from "@/lib/slate/script";
 
 export type SlateItemKind = "scene" | "character" | "location" | "crew" | "day";
 
@@ -32,7 +33,36 @@ export interface SceneItem {
   /** Día de rodaje al que está asignada (null = sin planificar). */
   dayId: string | null;
   dayOrder?: number;
+  /** Hoja de desglose: elementos por categoría (atrezo, vestuario...). El reparto va en characterIds. */
+  elements?: Partial<Record<ElementCategory, string[]>>;
+  /** Notas de la hoja de desglose. */
+  notes?: string;
 }
+
+// ── Categorías del desglose ──────────────────────────────────────────────────
+// Colores propios de cada departamento, como en una hoja de desglose clásica
+// (y para subrayar en el guion lo que se ha marcado).
+
+export type ElementCategory =
+  | "figuracion" | "especialistas" | "atrezo" | "vestuario" | "maquillaje" | "vehiculos" | "animales"
+  | "sfx" | "vfx" | "decorado" | "sonido" | "equipo";
+
+export const ELEMENT_CATEGORIES: { key: ElementCategory; label: string; color: string }[] = [
+  { key: "figuracion", label: "Figuración", color: "#CA8A04" },
+  { key: "especialistas", label: "Especialistas", color: "#0E7490" },
+  { key: "atrezo", label: "Atrezo", color: "#7C3AED" },
+  { key: "vestuario", label: "Vestuario", color: "#0284C7" },
+  { key: "maquillaje", label: "Maquillaje y peluquería", color: "#DB2777" },
+  { key: "vehiculos", label: "Vehículos", color: "#B45309" },
+  { key: "animales", label: "Animales", color: "#78716C" },
+  { key: "sfx", label: "Efectos especiales", color: "#DC2626" },
+  { key: "vfx", label: "Efectos visuales", color: "#2563EB" },
+  { key: "decorado", label: "Decorado", color: "#92400E" },
+  { key: "sonido", label: "Sonido y música", color: "#4F46E5" },
+  { key: "equipo", label: "Equipo especial", color: "#475569" },
+];
+export const CAST_COLOR = "#E2762D";
+export const categoryOf = (k: ElementCategory) => ELEMENT_CATEGORIES.find((c) => c.key === k)!;
 
 export type CharacterRole = "Protagonista" | "Principal" | "Secundario" | "Reparto" | "Figuración";
 export const CHARACTER_ROLES: CharacterRole[] = ["Protagonista", "Principal", "Secundario", "Reparto", "Figuración"];
@@ -130,3 +160,127 @@ export function useDraftSlate(draftId: string | undefined) {
 /** Códigos de capítulo de una serie, en orden (101, 102… 201…). */
 export const episodeCodes = (info: SlateInfo | null) =>
   info && isSeries(info.format) ? info.seasons.flatMap((s) => s.episodes.map((e) => ({ code: episodeCode(s.number, e.number), title: e.title }))) : [];
+
+// ── Guion guardado ───────────────────────────────────────────────────────────
+// Un documento por guion: "main" en largos y cortos, el código del capítulo en series.
+
+const scriptCol = (draftId: string) => collection(db, `budgetingDrafts/${draftId}/slateScript`);
+
+export function useScripts(draftId: string | undefined) {
+  const [scripts, setScripts] = useState<Record<string, ScriptDoc>>({});
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!draftId) return;
+    return onSnapshot(scriptCol(draftId), (snap) => {
+      setScripts(Object.fromEntries(snap.docs.map((d) => [d.id, d.data() as ScriptDoc])));
+      setLoading(false);
+    }, () => setLoading(false));
+  }, [draftId]);
+  return { scripts, loading };
+}
+export const saveScript = (draftId: string, key: string, script: ScriptDoc) =>
+  setDoc(doc(scriptCol(draftId), key), { ...script, importedAt: new Date().toISOString() });
+export const deleteScript = (draftId: string, key: string) => deleteDoc(doc(scriptCol(draftId), key));
+
+// ── Del guion al desglose ────────────────────────────────────────────────────
+
+export interface BreakdownPlan {
+  newLocations: string[];
+  newCharacters: { name: string; role: CharacterRole }[];
+  creates: { scene: ScriptScene; location: string; characters: string[] }[];
+  updates: { id: string; scene: ScriptScene; location: string; characters: string[] }[];
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Qué hay que crear o actualizar para que el desglose refleje el guion. Las
+ * secuencias se casan por número (y capítulo); de las existentes se respetan
+ * resumen, elementos, notas y día de rodaje, y los personajes se suman.
+ * Los personajes nuevos reciben papel según en cuántas secuencias salen.
+ */
+export function planBreakdown(
+  sceneList: ScriptScene[],
+  existing: { scenes: SceneItem[]; characters: CharacterItem[]; locations: LocationItem[] },
+  episode?: string,
+): BreakdownPlan {
+  const locNames = new Set(existing.locations.map((l) => norm(l.name)));
+  const charNames = new Set(existing.characters.map((c) => norm(c.name)));
+  const newLocations: string[] = [];
+  for (const sc of sceneList) if (sc.location && !locNames.has(norm(sc.location))) { locNames.add(norm(sc.location)); newLocations.push(sc.location); }
+  const count = new Map<string, number>();
+  for (const sc of sceneList) for (const c of sc.characters) count.set(c, (count.get(c) || 0) + 1);
+  const ranked = [...count.entries()].sort((a, b) => b[1] - a[1]);
+  const roleFor = (name: string): CharacterRole => {
+    const rank = ranked.findIndex(([n]) => n === name);
+    const n = count.get(name) || 0;
+    if (rank < 2 && n > 1) return "Protagonista";
+    if (rank < 5 && n > 1) return "Principal";
+    return n >= 3 ? "Secundario" : "Reparto";
+  };
+  const newCharacters = ranked.filter(([n]) => !charNames.has(norm(n))).map(([name]) => ({ name, role: roleFor(name) }));
+  const creates: BreakdownPlan["creates"] = [];
+  const updates: BreakdownPlan["updates"] = [];
+  for (const sc of sceneList) {
+    const match = existing.scenes.find((x) => x.number === sc.number && (x.episode || "") === (episode || ""));
+    if (match) updates.push({ id: match.id, scene: sc, location: sc.location, characters: sc.characters });
+    else creates.push({ scene: sc, location: sc.location, characters: sc.characters });
+  }
+  return { newLocations, newCharacters, creates, updates };
+}
+
+/** Aplica el plan en lotes: localizaciones y personajes nuevos, luego secuencias. */
+export async function applyBreakdown(
+  draftId: string, plan: BreakdownPlan,
+  existing: { scenes: SceneItem[]; characters: CharacterItem[]; locations: LocationItem[] }, episode?: string,
+) {
+  const locId = new Map(existing.locations.map((l) => [norm(l.name), l.id]));
+  const charId = new Map(existing.characters.map((c) => [norm(c.name), c.id]));
+  const writes: { ref: ReturnType<typeof doc>; data?: Record<string, unknown>; patch?: Record<string, unknown> }[] = [];
+  let lo = nextOrder(existing.locations), co = nextOrder(existing.characters), so = nextOrder(existing.scenes);
+  for (const name of plan.newLocations) {
+    const ref = doc(col(draftId)); locId.set(norm(name), ref.id);
+    writes.push({ ref, data: { kind: "location", order: lo++, name, address: "", status: "Buscando", contact: "", notes: "" } });
+  }
+  for (const c of plan.newCharacters) {
+    const ref = doc(col(draftId)); charId.set(norm(c.name), ref.id);
+    writes.push({ ref, data: { kind: "character", order: co++, name: c.name, role: c.role, actor: "", notes: "" } });
+  }
+  const ids = (names: string[]) => names.map((n) => charId.get(norm(n))).filter((x): x is string => !!x);
+  const created = new Map<string, string>();
+  for (const c of plan.creates) {
+    const ref = doc(col(draftId)); created.set(c.scene.number, ref.id);
+    writes.push({ ref, data: {
+      kind: "scene", order: so++, number: c.scene.number, ...(episode ? { episode } : {}),
+      setting: c.scene.setting, locationId: locId.get(norm(c.location)) || null, time: c.scene.time, eighths: c.scene.eighths,
+      summary: c.scene.summary, characterIds: ids(c.characters), dayId: null,
+    } });
+  }
+  for (const u of plan.updates) {
+    const cur = existing.scenes.find((x) => x.id === u.id)!;
+    writes.push({ ref: doc(col(draftId), u.id), patch: {
+      setting: u.scene.setting, time: u.scene.time, eighths: u.scene.eighths,
+      locationId: locId.get(norm(u.location)) || cur.locationId,
+      characterIds: [...new Set([...cur.characterIds, ...ids(u.characters)])],
+      ...(cur.summary ? {} : { summary: u.scene.summary }),
+    } });
+  }
+  for (let i = 0; i < writes.length; i += 400) {
+    const b = writeBatch(db);
+    for (const w of writes.slice(i, i + 400)) { if (w.data) b.set(w.ref, w.data); else b.update(w.ref, w.patch!); }
+    await b.commit();
+  }
+  /** Id de cada secuencia creada, por número. */
+  return created;
+}
+
+/** Añade un elemento a la hoja de desglose de una secuencia (sin duplicar, sin distinguir mayúsculas). */
+export function addSceneElement(draftId: string, scene: SceneItem, cat: ElementCategory, text: string) {
+  const v = text.trim().replace(/\s+/g, " ");
+  const list = scene.elements?.[cat] || [];
+  if (!v || list.some((x) => norm(x) === norm(v))) return Promise.resolve();
+  return updateSlateItem(draftId, scene.id, { [`elements.${cat}`]: [...list, v] });
+}
+export function removeSceneElement(draftId: string, scene: SceneItem, cat: ElementCategory, text: string) {
+  return updateSlateItem(draftId, scene.id, { [`elements.${cat}`]: (scene.elements?.[cat] || []).filter((x) => x !== text) });
+}

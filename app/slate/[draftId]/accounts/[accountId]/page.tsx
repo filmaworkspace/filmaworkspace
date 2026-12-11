@@ -579,7 +579,7 @@ export default function BudgetingChapterPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-10 pb-20 pt-8">
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8">
       {/* Breadcrumb: solo navegación de entrar/volver, sin categorías ni desplegables. A la
           derecha, un navegador para saltar directamente a otro Capítulo del presupuesto. */}
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">

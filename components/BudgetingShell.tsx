@@ -16,7 +16,7 @@ import BudgetingLibraryModal, { BudgetingLibraryTab } from "@/components/Budgeti
 import SlateRail, { type SlateSection } from "@/components/slate/SlateSidebar";
 
 const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "versions"];
-const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "equipo", "plan"];
+const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "necesidades", "equipo", "plan"];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Marco de Slate: sin la cabecera de Filma. Un raíl oscuro a la izquierda
