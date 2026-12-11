@@ -61,7 +61,7 @@ export default function DesglosePage() {
   };
 
   return (
-    <SectionPage title="Desglose" wide actions={scenes.length > 0 ? <AddButton onClick={addScene}>Secuencia</AddButton> : undefined}>
+    <SectionPage title="Desglose" actions={scenes.length > 0 ? <AddButton onClick={addScene}>Secuencia</AddButton> : undefined}>
       {!loading && scenes.length === 0 ? (
         <EmptyHint icon={ListOrdered} title="Aún no hay secuencias" action={<AddButton onClick={addScene}>Primera secuencia</AddButton>} />
       ) : (

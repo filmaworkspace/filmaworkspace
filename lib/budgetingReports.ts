@@ -28,6 +28,10 @@ interface ReportLine {
   isTextLine?: boolean; isSubtotal?: boolean; textBold?: boolean; textColor?: string | null;
 }
 
+/** Total con recargos (si los hay). */
+const finalTotal = (p: { grandTotal: number; markups?: { amount: number }[] }) =>
+  Math.round((p.grandTotal + (p.markups || []).reduce((s, m) => s + m.amount, 0)) * 100) / 100;
+
 export interface BudgetReportParams {
   draftName: string;
   currency: string;
@@ -45,6 +49,8 @@ export interface BudgetReportParams {
   /** Datos de producción para la cabecera del PDF (portada estilo Top Sheet). */
   projectInfo?: BudgetingProjectInfo;
   grandTotal: number;
+  /** Recargos sobre el total de costes, ya calculados. El total final es grandTotal más todos ellos. */
+  markups?: { label: string; pct: number; amount: number }[];
   exportConfig?: BudgetingExportConfig;
   /** Texto de marca de agua ya resuelto (personalizada de un solo uso, o "BORRADOR"/"DRAFT" si el ajuste guardado está activo): quien llama decide cuál gana, aquí solo se dibuja si viene algo. */
   watermark?: string;
@@ -164,8 +170,25 @@ export function downloadBudgetExcel(p: BudgetReportParams) {
   const totalRow: (string | number)[] = header.map(() => "");
   totalRow[4] = "Total";
   const amountColIdx = header.indexOf("Total");
-  if (amountColIdx >= 0) totalRow[amountColIdx] = p.grandTotal;
-  rows.push(totalRow);
+  const mk = p.markups || [];
+  if (mk.length) {
+    totalRow[4] = "Total costes";
+    if (amountColIdx >= 0) totalRow[amountColIdx] = p.grandTotal;
+    rows.push(totalRow);
+    for (const m of mk) {
+      const r: (string | number)[] = header.map(() => "");
+      r[4] = `${m.label} (${m.pct} %)`;
+      if (amountColIdx >= 0) r[amountColIdx] = m.amount;
+      rows.push(r);
+    }
+    const fin: (string | number)[] = header.map(() => "");
+    fin[4] = "Total";
+    if (amountColIdx >= 0) fin[amountColIdx] = finalTotal(p);
+    rows.push(fin);
+  } else {
+    if (amountColIdx >= 0) totalRow[amountColIdx] = p.grandTotal;
+    rows.push(totalRow);
+  }
   const bytes = buildXlsx("Presupuesto", rows);
   const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const a = document.createElement("a");
@@ -682,9 +705,15 @@ export function buildBudgetPdf(p: BudgetReportParams): FilmaPDF {
       dataRow(topCols, [code, label, fmt(amount)], { size: F.body, color: MUTED });
     });
 
+    if (p.markups?.length) {
+      breakIfNeeded(rowHeight(F.body) * (p.markups.length + 1) + rowHeight(F.total) + 4);
+      rule(INK, 0.3);
+      dataRow(topCols, ["", t.subtotalFallback, fmt(p.grandTotal)], { bold: true, size: F.body });
+      p.markups.forEach((m) => dataRow(topCols, ["", `${m.label} (${m.pct} %)`, fmt(m.amount)], { size: F.body }));
+    }
     breakIfNeeded(rowHeight(F.total) + 4);
     rule(INK, 0.5);
-    dataRow(topCols, ["", t.grandTotal, fmt(p.grandTotal)], { bold: true, size: F.total, fill: TOTAL_BG });
+    dataRow(topCols, ["", t.grandTotal, fmt(finalTotal(p))], { bold: true, size: F.total, fill: TOTAL_BG });
     doc.y += 4;
   }
 
@@ -904,7 +933,11 @@ export function buildBudgetPdf(p: BudgetReportParams): FilmaPDF {
 
   breakIfNeeded(rowHeight(F.total) + 4);
   rule(INK, 0.5);
-  detailDataTextRow(t.grandTotal, fmt(p.grandTotal), { bold: true, size: F.total, color: INK, fill: TOTAL_BG });
+  if (p.markups?.length) {
+    detailDataTextRow(t.subtotalFallback, fmt(p.grandTotal), { bold: true, size: F.body, color: INK });
+    p.markups.forEach((m) => detailDataTextRow(`${m.label} (${m.pct} %)`, fmt(m.amount), { bold: false, size: F.body, color: INK }));
+  }
+  detailDataTextRow(t.grandTotal, fmt(finalTotal(p)), { bold: true, size: F.total, color: INK, fill: TOTAL_BG });
   }
 
   // ─── Cargas Sociales: mismo "topsheet" (Capítulo → Cuenta, sin bajar a las

@@ -347,6 +347,25 @@ export interface BudgetingDraft {
   receivedAt?: Timestamp | null;
   /** Ficha del título en Slate (fase, formato, logline, temporadas...). */
   slate?: Partial<SlateInfo>;
+  /** Recargos sobre el total de costes (imprevistos, gastos generales, beneficio industrial...), en el orden en que se aplican. */
+  markups?: BudgetMarkup[];
+}
+
+/** Recargo porcentual sobre el total de costes. Todos se calculan sobre la misma base (no en cascada), como en un presupuesto ICAA. */
+export interface BudgetMarkup { id: string; label: string; pct: number }
+
+export const MARKUP_PRESETS: { label: string; pct: number }[] = [
+  { label: "Imprevistos", pct: 5 },
+  { label: "Gastos generales", pct: 7 },
+  { label: "Beneficio industrial", pct: 7 },
+  { label: "Seguros", pct: 1.5 },
+];
+
+/** Importe de cada recargo y total final. */
+export function applyMarkups(base: number, markups: BudgetMarkup[] | undefined) {
+  const rows = (markups || []).map((m) => ({ ...m, amount: Math.round(base * (Number(m.pct) || 0)) / 100 }));
+  const total = Math.round((base + rows.reduce((s, r) => s + r.amount, 0)) * 100) / 100;
+  return { rows, total };
 }
 
 export interface BudgetingSharedWithEntry {

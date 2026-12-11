@@ -3,7 +3,7 @@
 // palabra, o el monograma "S" para el menú contraído.
 
 export type SlateLogoVariant = "full" | "word" | "mark";
-const VIEWBOX: Record<SlateLogoVariant, string> = { full: "0 0 637 151", word: "0 0 462 151", mark: "0 0 97 151" };
+const VIEWBOX: Record<SlateLogoVariant, string> = { full: "0 0 683 151", word: "0 0 462 151", mark: "0 0 97 151" };
 
 export default function SlateLogo({ variant = "full", className, color = "currentColor", tagColor, title = "Slate" }: {
   variant?: SlateLogoVariant; className?: string; color?: string; tagColor?: string; title?: string;
@@ -15,7 +15,7 @@ export default function SlateLogo({ variant = "full", className, color = "curren
           {variant === "mark" ? <MarkPath /> : <WordPaths />}
         </g>
         {variant === "full" && (
-          <g transform="translate(74 9.084031)" fill={tagColor || color} className="transition-[fill] duration-300">
+          <g transform="translate(74 9.084031) translate(1916 4214) scale(1.32) translate(-1916 -4214)" fill={tagColor || color} className="transition-[fill] duration-300">
             <TagPaths />
           </g>
         )}

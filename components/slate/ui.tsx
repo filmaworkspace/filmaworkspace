@@ -10,9 +10,12 @@ import { SLATE_ACCENT } from "@/lib/slate";
 export const INLINE =
   "w-full min-w-0 rounded-md bg-transparent px-2 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-300 transition-colors hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E2762D]/50";
 
-export function SectionPage({ title, actions, children, wide }: { title: string; actions?: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+/** Ancho único para todas las secciones de un proyecto de Slate. */
+export const SLATE_PAGE = "mx-auto w-full max-w-[1400px] px-10";
+
+export function SectionPage({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={`mx-auto px-10 pb-20 pt-8 ${wide ? "max-w-[1400px]" : "max-w-6xl"}`}>
+    <div className={`${SLATE_PAGE} pb-20 pt-8`}>
       <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{title}</h1>
         <div className="ml-auto flex items-center gap-2">{actions}</div>

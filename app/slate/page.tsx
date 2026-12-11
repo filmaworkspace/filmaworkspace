@@ -17,7 +17,7 @@ import { FileUp, LayoutTemplate, Plus, Search, Trash2, X } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
-import { BTN_LIGHT, BTN_LIGHT_ACTIVE, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
+import { BTN_LIGHT, BudgetingDraftIndex, BudgetingTemplate, CURRENCIES, DEFAULT_CATEGORIES } from "@/lib/budgeting";
 import { FwbFile } from "@/lib/budgetingExport";
 import { parseProjectFile, writeProjectItems } from "@/lib/slate/file";
 import BudgetingDropdown from "@/components/BudgetingDropdown";
@@ -48,10 +48,6 @@ export default function BudgetingHomePage() {
 
   const [drafts, setDrafts] = useState<BudgetingDraftIndex[]>([]);
   const [search, setSearch] = useState("");
-  // "Compartido conmigo": copias que otros usuarios te han enviado (ver
-  // BudgetingShareModal) — mismo índice userBudgetingDrafts, filtrado por el
-  // flag `shared` que pone app/api/budgeting/share/route.ts al crearlas.
-  const [view, setView] = useState<"mine" | "shared">("mine");
   const [showNewDraft, setShowNewDraft] = useState(false);
   const [newDraftName, setNewDraftName] = useState("");
   const [newDraftCurrency, setNewDraftCurrency] = useState("EUR");
@@ -111,9 +107,7 @@ export default function BudgetingHomePage() {
   // Orden de creación, lo más nuevo primero (lo recién creado aún sin hora del servidor, arriba del todo)
   const createdMs = (d: BudgetingDraftIndex) => (d.createdAt === null ? Infinity : (d.createdAt || d.updatedAt)?.toMillis?.() ?? 0);
   const sorted = [...drafts].sort((a, b) => createdMs(b) - createdMs(a));
-  const myDrafts = sorted.filter((d) => !d.shared);
-  const sharedDrafts = sorted.filter((d) => d.shared);
-  const visibleDrafts = view === "mine" ? myDrafts : sharedDrafts;
+  const visibleDrafts = sorted;
   const filteredDrafts = visibleDrafts.filter((d) => d.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   const handleCreateDraft = async () => {
@@ -277,7 +271,7 @@ export default function BudgetingHomePage() {
       <div className="mx-auto max-w-[1400px]">
         <div className="mb-7 flex flex-wrap items-end gap-x-6 gap-y-4">
           <div className="min-w-0">
-            <h1 className="text-[28px] font-semibold tracking-tight" style={{ color: "#1D201F" }}>Tablero</h1>
+            <h1 className="text-[28px] font-semibold tracking-tight" style={{ color: "#1D201F" }}>Tablero de proyectos</h1>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="relative w-56">
@@ -355,21 +349,10 @@ export default function BudgetingHomePage() {
           </div>
         </div>
 
-        {sharedDrafts.length > 0 && (
-          <div className="mb-6 flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            <button onClick={() => setView("mine")} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === "mine" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-              Mis proyectos {myDrafts.length > 0 && `(${myDrafts.length})`}
-            </button>
-            <button onClick={() => setView("shared")} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === "shared" ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-              Compartido conmigo ({sharedDrafts.length})
-            </button>
-          </div>
-        )}
-
         {importError && <p className="mb-4 text-xs text-red-600">{importError}</p>}
 
         <div className="grid gap-x-6 gap-y-9" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
-          {view === "mine" && !search.trim() && (
+          {!search.trim() && (
             <button onClick={() => setShowNewDraft(true)}
               className="group flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 text-slate-400 transition-colors hover:border-[#E2762D] hover:bg-[#E2762D]/[0.04] hover:text-[#E2762D]">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-current transition-transform group-hover:scale-105"><Plus size={18} /></span>
@@ -379,7 +362,6 @@ export default function BudgetingHomePage() {
           {filteredDrafts.map((d) => <PosterCard key={d.id} d={d} onDelete={() => setDeleteTarget(d)} />)}
         </div>
 
-        {visibleDrafts.length === 0 && view === "shared" && <p className="text-sm text-slate-400">Nadie te ha compartido proyectos todavía.</p>}
         {search.trim() && filteredDrafts.length === 0 && visibleDrafts.length > 0 && <p className="mt-4 text-sm text-slate-400">Sin resultados.</p>}
       </div>
 

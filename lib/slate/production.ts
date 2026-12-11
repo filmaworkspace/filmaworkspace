@@ -49,7 +49,7 @@ export const CREW_DEPARTMENTS = [
 export type CrewDepartment = (typeof CREW_DEPARTMENTS)[number];
 export interface CrewItem { id: string; kind: "crew"; order: number; name: string; position: string; department: CrewDepartment; email: string; phone: string; confirmed: boolean }
 
-export interface DayItem { id: string; kind: "day"; order: number; date: string; notes: string }
+export interface DayItem { id: string; kind: "day"; order: number; date: string; notes: string; callTime?: string; place?: string }
 
 export type SlateItem = SceneItem | CharacterItem | LocationItem | CrewItem | DayItem;
 type ByKind<K extends SlateItemKind> = Extract<SlateItem, { kind: K }>;

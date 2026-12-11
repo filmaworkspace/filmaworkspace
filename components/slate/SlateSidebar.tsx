@@ -52,10 +52,10 @@ export default function SlateRail({ draftId, draft, active, collapsed, onToggle,
   return (
     <aside className={`sticky top-0 flex h-screen flex-shrink-0 flex-col bg-[#121212] text-white transition-[width] duration-200 ${collapsed ? "w-14" : "w-[216px]"}`}>
       <div className={`flex h-12 flex-shrink-0 items-center ${collapsed ? "justify-center" : "px-4"}`}>
-        <Link href="/slate" title="Tablero" className="group/logo flex items-center">
+        <Link href="/slate" title="Tablero de proyectos" className="group/logo flex items-center">
           {collapsed
             ? <SlateLogo variant="mark" color="#FFFFFF" className="h-4 w-auto transition-[fill] group-hover/logo:[&_g]:fill-[#E2762D]" />
-            : <SlateLogo variant="full" color="#FFFFFF" tagColor="rgba(255,255,255,0.5)" className="h-[21px] w-auto group-hover/logo:[&>g>g:last-child]:fill-[#E2762D]" />}
+            : <SlateLogo variant="full" color="#FFFFFF" tagColor="rgba(255,255,255,0.62)" className="h-[21px] w-auto group-hover/logo:[&>g>g:last-child]:fill-[#E2762D]" />}
         </Link>
       </div>
 
@@ -87,12 +87,12 @@ export default function SlateRail({ draftId, draft, active, collapsed, onToggle,
         </>
       ) : (
         <nav className="flex-1 px-2 pt-1">
-          <RailLink href="/slate" icon={LayoutGrid} label="Tablero" on={active === "board"} collapsed={collapsed} />
+          <RailLink href="/slate" icon={LayoutGrid} label="Tablero de proyectos" on={active === "board"} collapsed={collapsed} />
         </nav>
       )}
 
       <div className="flex-shrink-0 border-t border-white/[0.07] p-2">
-        {draftId && <RailLink href="/slate" icon={LayoutGrid} label="Tablero" on={false} collapsed={collapsed} />}
+        {draftId && <RailLink href="/slate" icon={LayoutGrid} label="Tablero de proyectos" on={false} collapsed={collapsed} />}
         <RailLink href="/dashboard" icon={ArrowLeft} label="Filma" on={false} collapsed={collapsed} />
         <button onClick={onToggle} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} title={collapsed ? "Expandir menú" : "Contraer menú"}
           className={`${ITEM} ${collapsed ? "justify-center" : "px-2"} ${IDLE}`}>

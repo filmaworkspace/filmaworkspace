@@ -144,7 +144,7 @@ export default function SlateFichaPage() {
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/40 to-black/10" />
         <div className="absolute inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-t from-black/40 to-transparent" />
 
-        <div className="mx-auto flex max-w-6xl items-end gap-9 px-10 pb-10 pt-12">
+        <div className="mx-auto flex max-w-[1400px] items-end gap-9 px-10 pb-10 pt-12">
           <button onClick={() => fileRef.current?.click()} disabled={uploading}
             className="group relative aspect-[2/3] w-[188px] flex-shrink-0 overflow-hidden rounded-xl shadow-[0_24px_48px_-16px_rgba(0,0,0,0.7)] ring-1 ring-white/15"
             style={{ background: slateArt(draftId) }}>
@@ -187,7 +187,7 @@ export default function SlateFichaPage() {
       </section>
 
       {/* ── Ficha técnica ───────────────────────────────────────────────── */}
-      <div className="mx-auto max-w-6xl px-10 pt-10">
+      <div className="mx-auto max-w-[1400px] px-10 pt-10">
         <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200">
           <TechCell label="Fase">
             {greenlit ? (
@@ -216,7 +216,7 @@ export default function SlateFichaPage() {
 
       {/* ── Capítulos ───────────────────────────────────────────────────── */}
       {series && (
-        <div className="mx-auto max-w-6xl px-10 pt-10">
+        <div className="mx-auto max-w-[1400px] px-10 pt-10">
           <div className="mb-5 flex items-center justify-between">
             <h2 className="text-[18px] font-semibold tracking-tight text-slate-900">Capítulos</h2>
             <button onClick={addSeason} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">

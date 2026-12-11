@@ -12,6 +12,7 @@ import { CalendarDays, GripVertical, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { IconButton } from "@/components/ds";
 import { AddButton, EmptyHint, SectionPage } from "@/components/slate/ui";
+import { ScheduleExportButton } from "@/components/slate/ScheduleExport";
 import {
   addSlateItem, batchUpdate, fmtEighths, nextOrder, sortScenes, updateSlateItem, useSlateItems,
   type CharacterItem, type LocationItem, type SceneItem,
@@ -78,7 +79,7 @@ export default function PlanPage() {
   const stripProps = { locations, characters, dragId, onDragStart: setDragId, onDragEnd: () => { setDragId(null); setOver(null); } };
 
   return (
-    <SectionPage title="Plan de rodaje" wide actions={days.length > 0 ? <AddButton onClick={addDay}>Día</AddButton> : undefined}>
+    <SectionPage title="Plan de rodaje" actions={days.length > 0 ? <><ScheduleExportButton draftId={draftId} input={{ days, scenes, characters, locations }} /><AddButton onClick={addDay}>Día</AddButton></> : undefined}>
       {!loading && days.length === 0 && scenes.length === 0 ? (
         <EmptyHint icon={CalendarDays} title="Crea secuencias en el desglose y repártelas en días de rodaje" action={<AddButton onClick={addDay}>Primer día</AddButton>} />
       ) : (
@@ -111,7 +112,13 @@ export default function PlanPage() {
                       <input type="date" value={d.date} onChange={(e) => updateSlateItem(draftId, d.id, { date: e.target.value })} aria-label={`Fecha del día ${i + 1}`}
                         className="absolute inset-0 cursor-pointer opacity-0" />
                     </label>
-                    <span className="ml-auto text-[12px] tabular-nums text-white/60">{list.length} sec. · {fmtEighths(eighths) || "0"} págs.</span>
+                    <input defaultValue={d.callTime || ""} key={`c${d.callTime}`} onBlur={(e) => e.target.value !== (d.callTime || "") && updateSlateItem(draftId, d.id, { callTime: e.target.value })}
+                      placeholder="Citación" aria-label={`Citación del día ${i + 1}`}
+                      className="w-[72px] rounded bg-transparent px-1.5 py-0.5 text-[12px] text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
+                    <input defaultValue={d.place || ""} key={`p${d.place}`} onBlur={(e) => e.target.value !== (d.place || "") && updateSlateItem(draftId, d.id, { place: e.target.value })}
+                      placeholder="Lugar de citación" aria-label={`Lugar del día ${i + 1}`}
+                      className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-[12px] text-white/80 outline-none placeholder:text-white/30 hover:bg-white/10 focus:bg-white/10" />
+                    <span className="ml-auto flex-shrink-0 text-[12px] tabular-nums text-white/60">{list.length} sec. · {fmtEighths(eighths) || "0"} págs.</span>
                     <button onClick={() => removeDay(d.id)} aria-label={`Borrar día ${i + 1}`} title="Borrar día"
                       className="rounded-md p-1 text-white/40 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover/day:opacity-100">
                       <Trash2 size={13} />

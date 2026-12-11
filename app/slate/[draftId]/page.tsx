@@ -7,32 +7,30 @@ import Link from "next/link";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { db } from "@/lib/firebase";
-import { setBudgetFigure } from "@/lib/budgetFigures";
-import { canSeeBudget } from "@/hooks/useCanSeeBudget";
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot,
-  query, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, onSnapshot,
+  serverTimestamp, setDoc, Timestamp, updateDoc,
 } from "firebase/firestore";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import {
   AlertCircle, BookmarkPlus, Check, ChevronRight, Copy,
-  FolderOutput, History, MoreHorizontal, Search, Share2, Trash2, X,
+  Download, FileText, GitCompare, History, MoreHorizontal, Plus, Search, Trash2, X,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
 import {
+  applyMarkups, MARKUP_PRESETS, type BudgetMarkup, type BudgetingSnapshot,
   BTN_LIGHT, BTN_LIGHT_ACTIVE, BudgetingDraft, BudgetingCategoryDef, BudgetingAccount, BudgetingSubchapter, BudgetingDetailLine, BudgetingExportConfig, BudgetingFolder, BudgetingFringe, BudgetingFringeVisibility, BudgetingProjectInfo, FringeGroupTarget,
   CELL_INPUT, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, DEFAULT_UNITS, normalizeExportConfig, categoriesEnabled, clearBudgetingClipboard, computeFringeAmountForLine, computeLineTotalForScenario, effectiveLineUnits, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, resolveCategories, resolveGlobals, setBudgetingClipboard, fmtCurrency, ICON_BTN_LIGHT, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
+import { useSlateItems } from "@/lib/slate/production";
 import { buildFwbFromDraft, downloadFwb } from "@/lib/budgetingExport";
 import { downloadBudgetExcel, downloadBudgetPdf } from "@/lib/budgetingReports";
 import BudgetingColumnsMenu from "@/components/BudgetingColumnsMenu";
 import BudgetingFringeLineRow from "@/components/BudgetingFringeLineRow";
 import BudgetingRowContextMenu, { BudgetingRowContextMenuState } from "@/components/BudgetingRowContextMenu";
-import BudgetLevelMappingChoice, { BudgetSubaccountLevel } from "@/components/BudgetLevelMappingChoice";
-import BudgetingShareModal from "@/components/BudgetingShareModal";
 import BudgetingPhantomRow from "@/components/BudgetingPhantomRow";
 import BudgetingDragHandle from "@/components/BudgetingDragHandle";
 import BudgetingFloatingMenu from "@/components/BudgetingFloatingMenu";
@@ -46,8 +44,42 @@ type DeleteTarget = { chapterId: string; label: string };
 // Array siempre (aunque sea de un solo capítulo), para poder borrar toda la
 // selección múltiple de una vez, igual que copiar/cortar.
 type DeleteTargets = DeleteTarget[];
-type EligibleProject = { id: string; name: string };
-const cols = "grid-cols-[20px_26px_100px_1fr_100px_40px]";
+// Columnas del Top Sheet. La celda de importes agrupa peso, versión comparada,
+// diferencia y total; con comparación activa se ensancha.
+const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_236px_40px]";
+const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_456px_40px]";
+const META_BASE = "grid-cols-[110px_minmax(0,1fr)]";
+const META_CMP = "grid-cols-[110px_110px_110px_minmax(0,1fr)]";
+
+/** Peso de un capítulo: porcentaje sobre el total y barra relativa al capítulo más grande. */
+function Weight({ pct, bar }: { pct: number; bar: number }) {
+  return (
+    <span className="flex items-center gap-2 pl-2 pr-1">
+      <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-slate-100">
+        <span className="block h-full rounded-full bg-[#E2762D]/70" style={{ width: `${Math.min(100, Math.max(0, bar))}%` }} />
+      </span>
+      <span className="w-10 text-right text-[11px] tabular-nums text-slate-400">{pct >= 0.05 ? `${pct.toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %` : ""}</span>
+    </span>
+  );
+}
+
+/** Celda de importes de una fila de capítulo: peso, [versión, diferencia] y total. */
+function MetaCell({ total, base, max, prev, fmt }: { total: number; base: number; max: number; prev?: number | null; fmt: (n: number) => string }) {
+  const compare = prev !== undefined;
+  const diff = compare ? total - (prev || 0) : 0;
+  return (
+    <span className={`grid ${compare ? META_CMP : META_BASE} items-center`}>
+      <Weight pct={base ? (total / base) * 100 : 0} bar={max ? (total / max) * 100 : 0} />
+      {compare && <span className="pr-2 text-right text-xs tabular-nums text-slate-400">{prev === null ? "Nuevo" : fmt(prev || 0)}</span>}
+      {compare && (
+        <span className={`pr-2 text-right text-xs tabular-nums ${Math.abs(diff) < 0.005 ? "text-slate-300" : diff > 0 ? "text-[#C2410C]" : "text-sky-700"}`}>
+          {Math.abs(diff) < 0.005 ? "=" : `${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))}`}
+        </span>
+      )}
+      <span className="pr-2 text-right text-xs font-medium tabular-nums text-slate-800">{fmt(total)}</span>
+    </span>
+  );
+}
 
 /** Todo lo que hace falta para recrear un Capítulo entero al copiarlo/cortarlo: sus Cuentas y las líneas de Detalle de cada una. */
 interface ChapterLineClipboardData {
@@ -65,14 +97,48 @@ interface ChapterClipboardData {
   subchapters: ChapterSubClipboardData[];
 }
 
+/** Recargo editable en el pie del Top Sheet: nombre y porcentaje, se guardan al salir. */
+function MarkupRow({ m, amount, fmt, cols, onChange, onDelete }: {
+  m: BudgetMarkup; amount: number; fmt: (n: number) => string; cols: string;
+  onChange: (patch: Partial<BudgetMarkup>) => void; onDelete: () => void;
+}) {
+  const [label, setLabel] = useState(m.label);
+  const [pct, setPct] = useState(String(m.pct).replace(".", ","));
+  useEffect(() => { setLabel(m.label); setPct(String(m.pct).replace(".", ",")); }, [m.label, m.pct]);
+  const commitPct = () => {
+    const n = Number(pct.replace(",", "."));
+    if (!isFinite(n) || n < 0) { setPct(String(m.pct).replace(".", ",")); return; }
+    if (n !== m.pct) onChange({ pct: Math.round(n * 100) / 100 });
+  };
+  return (
+    <div className={`group grid ${cols} items-center pl-3 pr-3`}>
+      <span /><span />
+      <span className="flex items-center pl-2">
+        <input value={pct} onChange={(e) => setPct(e.target.value)} onBlur={commitPct} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          aria-label={`Porcentaje de ${m.label}`} inputMode="decimal"
+          className="w-12 rounded bg-transparent px-1 py-1.5 text-right text-xs tabular-nums text-slate-700 outline-none hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-[#E2762D]" />
+        <span className="ml-0.5 text-xs text-slate-400">%</span>
+      </span>
+      <input value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => label.trim() && label.trim() !== m.label ? onChange({ label: label.trim() }) : setLabel(m.label)}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} aria-label="Nombre del recargo"
+        className="w-full rounded bg-transparent px-2 py-1.5 text-xs text-slate-700 outline-none hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-[#E2762D]" />
+      <span className="pr-2 text-right text-xs tabular-nums text-slate-700">{fmt(amount)}</span>
+      <span className="flex items-center justify-end pl-2 opacity-0 transition-opacity group-hover:opacity-100">
+        <button onClick={onDelete} className="rounded p-0.5 text-slate-300 transition-colors hover:text-red-500" title="Quitar recargo" aria-label="Quitar recargo"><Trash2 size={11} /></button>
+      </span>
+    </div>
+  );
+}
+
 // ─── Fila de capítulo, siempre editable in situ (MMB-style): sin caja, sin
 // placeholder, guarda sola al perder el foco. Componentes de módulo
 // estables: no se redefinen entre renders, así los inputs no pierden el foco. ──
 function ChapterRow({
-  chapter, draftId, fmt, total, subtotalValue, autoFocus, selected,
+  chapter, draftId, fmt, total, subtotalValue, autoFocus, selected, cols, meta,
   onCommit, onCommitTextLine, onHandleMouseDown, onDelete, onCreateTextAfter, onCreateSubtotalAfter, onContextMenu, onRowMouseDown,
 }: {
   chapter: BudgetingAccount; draftId: string; fmt: (n: number) => string; total: number; subtotalValue?: number; autoFocus?: boolean; selected?: boolean;
+  cols: string; meta: React.ReactNode;
   onCommit: (code: string, description: string) => void;
   onCommitTextLine: (patch: { description?: string; textBold?: boolean; textColor?: string }) => void;
   onHandleMouseDown: (e: React.MouseEvent) => void;
@@ -184,7 +250,7 @@ function ChapterRow({
           </BudgetingFloatingMenu>
         )}
       </div>
-      <span className="flex items-center justify-end text-xs font-medium text-slate-700 pr-2">{fmt(total)}</span>
+      <span className="flex items-center">{meta}</span>
       <span className="flex items-center justify-end pl-2 opacity-0 group-hover:opacity-100 transition-opacity">
         <button onClick={onDelete} className="p-0.5 text-slate-300 hover:text-red-500 rounded transition-colors" title="Borrar capítulo">
           <Trash2 size={11} />
@@ -224,19 +290,6 @@ export default function BudgetingTopPage() {
   const [selectedChapterIds, setSelectedChapterIds] = useState<Set<string>>(new Set());
   const [chapterSelectionAnchor, setChapterSelectionAnchor] = useState<{ id: string; category: string | null } | null>(null);
 
-  // Enviar a proyecto
-  const [showSendModal, setShowSendModal] = useState(false);
-  const [sendStep, setSendStep] = useState<"pick" | "mapping" | "confirm" | "done">("pick");
-  const [loadingProjects, setLoadingProjects] = useState(false);
-  const [eligibleProjects, setEligibleProjects] = useState<EligibleProject[]>([]);
-  const [selectedProject, setSelectedProject] = useState<EligibleProject | null>(null);
-  const [projectStatus, setProjectStatus] = useState<Record<string, "checking" | "empty" | "occupied">>({});
-  const [sending, setSending] = useState(false);
-  // Budgeting tiene 3 niveles (Capítulo→Cuenta→Detalle), Accounting solo 2
-  // (Cuenta→Subcuenta): hay que elegir cuál se queda como código operativo.
-  const [subaccountLevel, setSubaccountLevel] = useState<BudgetSubaccountLevel>("subchapter");
-  const [sendError, setSendError] = useState("");
-
   // Snapshots / versiones
   const [showSnapshotModal, setShowSnapshotModal] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -268,10 +321,6 @@ export default function BudgetingTopPage() {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
-
-  // Compartir: envía una copia completa e independiente a otro usuario (ver
-  // BudgetingShareModal y app/api/budgeting/share/route.ts) — no es un link en vivo.
-  const [showShareModal, setShowShareModal] = useState(false);
 
   // Guardar como plantilla: estructura reutilizable para arrancar otro borrador
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -401,6 +450,37 @@ export default function BudgetingTopPage() {
   const currency = draft?.currency || "EUR";
   const fmt = (n: number) => fmtCurrency(n, currency);
 
+  // ── Recargos, comparación con versiones y coste por día de rodaje ──────
+  const markups: BudgetMarkup[] = draft?.markups || [];
+  const withMarkups = applyMarkups(grandTotal, markups);
+  const saveMarkups = (next: BudgetMarkup[]) => updateDoc(doc(db, "budgetingDrafts", draftId), { markups: next, updatedAt: serverTimestamp() });
+  const addMarkup = (label: string, pct: number) => { setMarkupMenu(false); void saveMarkups([...markups, { id: crypto.randomUUID().slice(0, 8), label, pct }]); };
+
+  const [snapshots, setSnapshots] = useState<BudgetingSnapshot[]>([]);
+  const [compareId, setCompareId] = useState<string | null>(null);
+  useEffect(() => onSnapshot(collection(db, `budgetingDrafts/${draftId}/snapshots`), (snap) => {
+    setSnapshots(snap.docs.map((d) => ({ id: d.id, ...d.data() } as BudgetingSnapshot))
+      .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)));
+  }, () => {}), [draftId]);
+  const compareSnap = snapshots.find((x) => x.id === compareId) || null;
+  // Totales por capítulo de la versión: los guardados (con cargas) o, en
+  // versiones antiguas, la suma de sus líneas.
+  const prevTotals = useMemo(() => {
+    if (!compareSnap) return null;
+    const saved = (compareSnap as BudgetingSnapshot & { chapterTotals?: Record<string, number> }).chapterTotals;
+    const m = new Map<string, number>();
+    for (const c of compareSnap.chapters) m.set(c.id, saved?.[c.id] ?? c.subchapters.reduce((s, sub) => s + sub.lines.reduce((s2, l) => s2 + (l.total || 0), 0), 0));
+    return m;
+  }, [compareSnap]);
+  const cols = compareSnap ? COLS_CMP : COLS_BASE;
+  const maxChapter = Math.max(0, ...chapters.filter((c) => !c.isTextLine && !c.isSubtotal).map((c) => chapterTotal(c.id)));
+  const metaFor = (chapterId: string) => (
+    <MetaCell total={chapterTotal(chapterId)} base={grandTotal} max={maxChapter} fmt={fmt}
+      prev={prevTotals ? (prevTotals.has(chapterId) ? prevTotals.get(chapterId)! : null) : undefined} />
+  );
+  const { items: shootDays } = useSlateItems(draftId, "day");
+  const [markupMenu, setMarkupMenu] = useState(false);
+
   const q = search.trim().toLowerCase();
   const matchesSearch = (c: BudgetingAccount) => !q || c.code.toLowerCase().includes(q) || c.description.toLowerCase().includes(q);
 
@@ -525,6 +605,7 @@ export default function BudgetingTopPage() {
     units: draft?.units ?? DEFAULT_UNITS,
     projectInfo: draft?.projectInfo,
     grandTotal,
+    markups: withMarkups.rows.map((m) => ({ label: m.label, pct: m.pct, amount: m.amount })),
     exportConfig: draft?.exportConfig,
   });
   const reportParams = () => buildReportParams(false);
@@ -594,6 +675,7 @@ export default function BudgetingTopPage() {
       }));
       await addDoc(collection(db, `budgetingDrafts/${draftId}/snapshots`), {
         label: snapshotLabel.trim(), createdAt: Timestamp.now(), createdBy: user.uid, grandTotal, chapters: tree,
+        chapterTotals: Object.fromEntries(chapters.map((c) => [c.id, chapterTotal(c.id)])),
       });
       setShowSnapshotModal(false);
       setSnapshotLabel("");
@@ -878,125 +960,6 @@ export default function BudgetingTopPage() {
     }
   };
 
-  // ── Enviar a proyecto ────────────────────────────────────────────────────
-  const openSendModal = async () => {
-    setShowSendModal(true);
-    setSendStep("pick");
-    setSelectedProject(null);
-    setSendError("");
-    setSubaccountLevel("subchapter");
-    if (!user) return;
-    setLoadingProjects(true);
-    try {
-      const upSnap = await getDocs(collection(db, `userProjects/${user.uid}/projects`));
-      const eligible: EligibleProject[] = [];
-      for (const d of upSnap.docs) {
-        const data = d.data();
-        if (!data.permissions?.accounting) continue;
-        // Solo quien puede escribir presupuesto (contabilidad avanzada, EP, PM).
-        const memberSnap = await getDoc(doc(db, `projects/${d.id}/members`, user.uid));
-        if (!canSeeBudget(memberSnap.exists() ? (memberSnap.data() as any) : null)) continue;
-        const projSnap = await getDoc(doc(db, "projects", d.id));
-        if (projSnap.exists()) eligible.push({ id: d.id, name: projSnap.data().name || "Proyecto" });
-      }
-      setEligibleProjects(eligible);
-    } finally {
-      setLoadingProjects(false);
-    }
-  };
-
-  const handlePickProject = async (project: EligibleProject) => {
-    setSelectedProject(project);
-    setProjectStatus((p) => ({ ...p, [project.id]: "checking" }));
-    const [accSnap, posSnap, invSnap] = await Promise.all([
-      getDocs(query(collection(db, `projects/${project.id}/accounts`), limit(1))),
-      getDocs(query(collection(db, `projects/${project.id}/pos`), limit(1))),
-      getDocs(query(collection(db, `projects/${project.id}/invoices`), limit(1))),
-    ]);
-    const empty = accSnap.empty && posSnap.empty && invSnap.empty;
-    setProjectStatus((p) => ({ ...p, [project.id]: empty ? "empty" : "occupied" }));
-    if (empty) setSendStep("mapping");
-  };
-
-  const handleSendToProject = async () => {
-    if (!selectedProject || !draft || !user) return;
-    setSending(true);
-    setSendError("");
-    try {
-      // Accounting solo tiene dos niveles (Cuenta → Subcuenta) y Budgeting
-      // tres (Capítulo → Cuenta → Detalle): según lo elegido en el paso
-      // anterior, o bien Capítulo→Cuenta/Cuenta→Subcuenta (de siempre), o
-      // bien Cuenta→Cuenta/Detalle→Subcuenta (el Capítulo no se conserva).
-      if (subaccountLevel === "detailLine") {
-        for (const sub of allSubchapters.filter((s) => !s.sub.isTextLine && !s.sub.isSubtotal)) {
-          const accountRef = await addDoc(collection(db, `projects/${selectedProject.id}/accounts`), {
-            code: sub.sub.code, description: sub.sub.description, createdAt: Timestamp.now(), createdBy: user.uid,
-          });
-          // El código de la línea es referencial y puede venir vacío: si no
-          // tiene, se usa su posición dentro de la Cuenta para no perderla.
-          // La redirección "Sumar en" no tiene un destino de nivel línea
-          // claro aquí, así que no se traslada: cada línea queda en su
-          // Cuenta física con su propio importe.
-          const lines = sortByOrder(linesBySubchapter[sub.sub.id] || []).filter((l) => !l.isTextLine && !l.isSubtotal);
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            const subCode = line.code?.trim() || String(i + 1).padStart(2, "0");
-            const subRef = doc(collection(db, `projects/${selectedProject.id}/accounts/${accountRef.id}/subaccounts`));
-            const batch = writeBatch(db);
-            batch.set(subRef, {
-              code: subCode, description: line.description,
-              committed: 0, actual: 0, accountId: accountRef.id, createdAt: Timestamp.now(), createdBy: user.uid,
-            });
-            setBudgetFigure(batch, selectedProject.id, subRef.id, { budgeted: line.total || 0, accountId: accountRef.id, code: subCode });
-            await batch.commit();
-          }
-        }
-      } else {
-        // Las líneas de detalle no se envían como entidades propias, solo su
-        // suma; una línea con `routedTo` suma en la Cuenta destino, no en la física.
-        const sumBySubId: Record<string, number> = {};
-        for (const sub of allSubchapters) sumBySubId[sub.sub.id] = 0;
-        for (const sub of allSubchapters) {
-          for (const line of linesBySubchapter[sub.sub.id] || []) {
-            const targetSubId = line.routedTo?.subchapterId ?? sub.sub.id;
-            sumBySubId[targetSubId] = (sumBySubId[targetSubId] || 0) + (line.total || 0);
-          }
-        }
-
-        const accountIdByChapterId: Record<string, string> = {};
-        for (const chapter of chapters.filter((c) => !c.isTextLine && !c.isSubtotal)) {
-          const accountRef = await addDoc(collection(db, `projects/${selectedProject.id}/accounts`), {
-            code: chapter.code, description: chapter.description, createdAt: Timestamp.now(), createdBy: user.uid,
-          });
-          accountIdByChapterId[chapter.id] = accountRef.id;
-        }
-        for (const sub of allSubchapters.filter((s) => !s.sub.isTextLine && !s.sub.isSubtotal)) {
-          const accountId = accountIdByChapterId[sub.chapterId];
-          if (!accountId) continue;
-          const subRef = doc(collection(db, `projects/${selectedProject.id}/accounts/${accountId}/subaccounts`));
-          const batch = writeBatch(db);
-          batch.set(subRef, {
-            code: sub.sub.code, description: sub.sub.description,
-            committed: 0, actual: 0, accountId, createdAt: Timestamp.now(), createdBy: user.uid,
-          });
-          setBudgetFigure(batch, selectedProject.id, subRef.id, { budgeted: sumBySubId[sub.sub.id] || 0, accountId, code: sub.sub.code });
-          await batch.commit();
-        }
-      }
-      const now = serverTimestamp();
-      await updateDoc(doc(db, "budgetingDrafts", draftId), {
-        sentToProjectId: selectedProject.id, sentToProjectName: selectedProject.name, sentAt: now, updatedAt: now,
-      });
-      await updateDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, draftId), {
-        status: "sent", sentToProjectName: selectedProject.name, updatedAt: now,
-      });
-      setSendStep("done");
-    } catch (e: any) {
-      setSendError(e?.message || "Error al enviar el presupuesto");
-    } finally {
-      setSending(false);
-    }
-  };
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -1017,113 +980,142 @@ export default function BudgetingTopPage() {
     );
   }
 
-  return (
-    <div className="w-full px-10 py-6">
-      {/* Top bar: título, luego acciones, y Buscar cerrando la barra del todo a la derecha */}
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <h1 className="text-sm font-semibold flex-shrink-0" style={{ color: "#1D201F" }}>{draft.name}</h1>
-        <div className="flex items-center gap-3 flex-1 min-w-0 justify-end">
-          {draft.sentToProjectId && (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 flex-shrink-0">
-              <Check size={10} /> Enviado a {draft.sentToProjectName}
-            </span>
-          )}
-          {scenarios.length > 0 && (
-            <div className="flex items-center gap-1 p-0.5 border border-slate-200 rounded-lg bg-slate-50 flex-shrink-0" title="Vista previa de escenario: no cambia lo guardado">
-              <button onClick={() => setActiveScenario(null)} className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${!activeScenarioId ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-                Real
-              </button>
-              {scenarios.map((sc) => (
-                <button key={sc.id} onClick={() => setActiveScenario(sc.id)} className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${activeScenarioId === sc.id ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
-                  {sc.label}
+  const days = shootDays.length;
+  const budgetFooter = (
+    <div className="rounded-b-xl border-t border-slate-200 bg-[#FAFAF9] py-1.5">
+      <div className={`grid ${cols} items-center pl-3 pr-3 py-1.5`}>
+        <span /><span /><span />
+        <span className="pl-2 text-xs font-semibold text-slate-900">{markups.length ? "Total costes" : "Total"}</span>
+        <span className="pr-2 text-right text-xs font-semibold tabular-nums text-slate-900">{fmt(grandTotal)}</span>
+        <span />
+      </div>
+      {withMarkups.rows.map((m) => (
+        <MarkupRow key={m.id} m={m} amount={m.amount} fmt={fmt} cols={cols}
+          onChange={(patch) => saveMarkups(markups.map((x) => (x.id === m.id ? { ...x, ...patch } : x)))}
+          onDelete={() => saveMarkups(markups.filter((x) => x.id !== m.id))} />
+      ))}
+      <div className={`grid ${cols} items-center pl-3 pr-3`}>
+        <span /><span />
+        <span className="relative col-span-2 pl-1">
+          <button onClick={() => setMarkupMenu((o) => !o)} className="flex items-center gap-1 rounded px-1 py-1.5 text-[11.5px] font-medium text-slate-400 transition-colors hover:text-[#E2762D]">
+            <Plus size={12} /> Recargo
+          </button>
+          {markupMenu && (
+            <div className="absolute left-0 top-full z-30 mt-1 w-60 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg" onMouseLeave={() => setMarkupMenu(false)}>
+              {MARKUP_PRESETS.filter((pr) => !markups.some((m) => m.label === pr.label)).map((pr) => (
+                <button key={pr.label} onClick={() => addMarkup(pr.label, pr.pct)} className="flex w-full items-center justify-between px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                  {pr.label}<span className="tabular-nums text-slate-400">{String(pr.pct).replace(".", ",")} %</span>
                 </button>
+              ))}
+              <button onClick={() => addMarkup("Otro recargo", 0)} className="flex w-full items-center px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">Otro</button>
+            </div>
+          )}
+        </span>
+      </div>
+      {markups.length > 0 && (
+        <div className={`grid ${cols} items-center border-t border-slate-200 pl-3 pr-3 py-2.5`}>
+          <span /><span /><span />
+          <span className="pl-2 text-[13px] font-bold text-slate-900">Total presupuesto</span>
+          <span className="pr-2 text-right text-[13px] font-bold tabular-nums text-slate-900">{fmt(withMarkups.total)}</span>
+          <span />
+        </div>
+      )}
+      {days > 0 && (
+        <div className={`grid ${cols} items-center pl-3 pr-3 pb-1`}>
+          <span /><span /><span />
+          <Link href={`/slate/${draftId}/plan`} className="pl-2 text-[11.5px] text-slate-500 hover:text-[#E2762D]">Por día de rodaje · {days} {days === 1 ? "día" : "días"} en el plan</Link>
+          <span className="pr-2 text-right text-[11.5px] tabular-nums text-slate-500">{fmt(withMarkups.total / days)}</span>
+          <span />
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[1400px] px-10 pb-20 pt-8">
+      {/* Cabecera como el resto de secciones de Slate */}
+      <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
+        <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Presupuesto</h1>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {scenarios.length > 0 && (
+            <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-[#F7F7F8] p-0.5" title="Vista previa de escenario: no cambia lo guardado">
+              <button onClick={() => setActiveScenario(null)} className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${!activeScenarioId ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>Real</button>
+              {scenarios.map((sc) => (
+                <button key={sc.id} onClick={() => setActiveScenario(sc.id)} className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${activeScenarioId === sc.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{sc.label}</button>
               ))}
             </div>
           )}
 
-          <div className="flex items-center gap-4 flex-shrink-0">
-            {/* "···" Más acciones: Guardar como plantilla, Versiones, Guardar versión, Duplicar */}
-            <div ref={moreMenuRef} className="relative">
-              <button onClick={() => setMoreMenuOpen((o) => !o)} className={`p-1.5 rounded-lg ${ICON_BTN_LIGHT}`} title="Más acciones">
-                <MoreHorizontal size={14} />
-              </button>
-              {moreMenuOpen && (
-                <div className="absolute z-30 top-full right-0 mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5">
-                  <button
-                    onClick={() => { setMoreMenuOpen(false); setTemplateError(""); setShowTemplateModal(true); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
-                  >
-                    <BookmarkPlus size={13} className="text-slate-400" /> Guardar como plantilla
-                  </button>
-                  <Link
-                    href="?library=versions"
-                    onClick={() => setMoreMenuOpen(false)}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
-                  >
-                    <History size={13} className="text-slate-400" /> Versiones
-                  </Link>
-                  <button
-                    onClick={() => { setMoreMenuOpen(false); setShowSnapshotModal(true); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
-                  >
-                    <Check size={13} className="text-slate-400" /> Guardar versión
-                  </button>
-                  <div className="border-t border-slate-100 my-1" />
-                  <button
-                    onClick={() => { setMoreMenuOpen(false); handleDuplicateDraft(); }}
-                    disabled={duplicating}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    <Copy size={13} className="text-slate-400" /> {duplicating ? "Duplicando..." : "Duplicar presupuesto"}
-                  </button>
-                </div>
-              )}
-            </div>
+          {snapshots.length > 0 && (
+            <label className="flex h-[34px] items-center gap-2 rounded-lg border border-slate-200 bg-white pl-2.5 pr-1 text-[12px] text-slate-500" title="Comparar cada capítulo con una versión guardada">
+              <GitCompare size={13} className={compareSnap ? "text-[#E2762D]" : "text-slate-400"} />
+              <select value={compareId || ""} onChange={(e) => setCompareId(e.target.value || null)} aria-label="Comparar con versión"
+                className="h-full bg-transparent pr-1 text-[12px] font-medium text-slate-700 outline-none">
+                <option value="">Comparar con…</option>
+                {snapshots.map((sn) => <option key={sn.id} value={sn.id}>{sn.label}</option>)}
+              </select>
+            </label>
+          )}
 
-            <div className="flex items-center gap-1.5">
-              {/* Compartir: copia independiente a otro usuario, distinto de "Enviar a proyecto" */}
-              <button onClick={() => setShowShareModal(true)} className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg ${BTN_LIGHT}`} title="Compartir con otro usuario">
-                <Share2 size={13} />
-                Compartir
-              </button>
-
-              {/* Botón propio (no el de enviar mensaje): esto manda el presupuesto a un proyecto, no a una persona.
-                  Se queda fuera del "···" a propósito: es la acción principal de cierre de un presupuesto. */}
-              <button onClick={openSendModal} className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg ${BTN_LIGHT}`} title="Enviar a proyecto">
-                <FolderOutput size={13} />
-                Enviar
-              </button>
-            </div>
+          <div className="relative w-48">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar capítulo"
+              className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
           </div>
 
-          <div className="relative w-44 flex-shrink-0">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-300" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar"
-              className="w-full pl-7 pr-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300"
-            />
+          <button onClick={() => setShowReportsModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
+            <FileText size={14} /> Reportes
+          </button>
+          <button onClick={handleExportFwb} title="Para importarlo en Accounting"
+            className="flex h-[34px] items-center gap-1.5 rounded-lg bg-[#121212] px-3 text-[12.5px] font-medium text-white hover:bg-black">
+            <Download size={14} /> Descargar .fwb
+          </button>
+
+          {/* "···": plantilla, versiones, duplicar */}
+          <div ref={moreMenuRef} className="relative">
+            <button onClick={() => setMoreMenuOpen((o) => !o)} className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800" title="Más acciones" aria-label="Más acciones">
+              <MoreHorizontal size={15} />
+            </button>
+            {moreMenuOpen && (
+              <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
+                <button onClick={() => { setMoreMenuOpen(false); setShowSnapshotModal(true); }} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                  <Check size={13} className="text-slate-400" /> Guardar versión
+                </button>
+                <Link href="?library=versions" onClick={() => setMoreMenuOpen(false)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                  <History size={13} className="text-slate-400" /> Versiones
+                </Link>
+                <button onClick={() => { setMoreMenuOpen(false); setTemplateError(""); setShowTemplateModal(true); }} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                  <BookmarkPlus size={13} className="text-slate-400" /> Guardar como plantilla
+                </button>
+                <div className="my-1 border-t border-slate-100" />
+                <button onClick={() => { setMoreMenuOpen(false); handleDuplicateDraft(); }} disabled={duplicating} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                  <Copy size={13} className="text-slate-400" /> {duplicating ? "Duplicando..." : "Duplicar presupuesto"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {activeScenarioId && (
-        <div className="flex items-center gap-1.5 mb-3 text-[11px] font-medium" style={{ color: "#E2762D" }}>
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#E2762D" }} />
-          Previsualizando "{scenarios.find((s) => s.id === activeScenarioId)?.label}": los totales de abajo son una simulación, no se ha guardado nada.
+        <div className="mb-3 flex items-center gap-1.5 text-[12px] font-medium text-[#E2762D]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#E2762D]" />
+          Escenario «{scenarios.find((sc) => sc.id === activeScenarioId)?.label}»: los importes son una simulación, no se ha guardado nada.
         </div>
       )}
 
-      {/* Budget */}
-      <h2 className="text-sm font-semibold mb-2" style={{ color: "#1D201F" }}>Top Sheet</h2>
-      <div className="border border-slate-200 rounded-2xl overflow-hidden">
-        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400 bg-slate-50/60`}>
+      <div className="rounded-xl border border-slate-200">
+        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#FAFAF9] rounded-t-xl`}>
           <span></span>
           <span className="!border-l-0"></span>
           <span className="flex items-center py-2 pl-2">Código</span>
           <span className="flex items-center py-2 pl-2">Descripción</span>
-          <span className="flex items-center justify-end py-2 pr-2">Total</span>
+          <span className={`grid ${compareSnap ? META_CMP : META_BASE} items-center`}>
+            <span className="py-2 pl-2">Peso</span>
+            {compareSnap && <span className="truncate py-2 pr-2 text-right" title={compareSnap.label}>{compareSnap.label}</span>}
+            {compareSnap && <span className="py-2 pr-2 text-right">Diferencia</span>}
+            <span className="py-2 pr-2 text-right">Total</span>
+          </span>
           <span className="flex items-center justify-end pl-2">
             <BudgetingColumnsMenu title="Columnas">
               <label className="flex items-center justify-between gap-2">
@@ -1154,6 +1146,8 @@ export default function BudgetingTopPage() {
                         draftId={draftId}
                         fmt={fmt}
                         total={chapterTotal(chapter.id)}
+                        cols={cols}
+                        meta={metaFor(chapter.id)}
                         subtotalValue={chapter.isSubtotal ? chapterSubtotalValue(cat.id, chapter.id) : undefined}
                         autoFocus={chapter.id === justAddedId}
                         selected={selectedChapterIds.has(chapter.id)}
@@ -1211,14 +1205,7 @@ export default function BudgetingTopPage() {
                 </div>
               </div>
             )}
-            <div className={`grid ${cols} gap-1 items-center pl-3 pr-3 py-2.5 border-t border-slate-200 bg-slate-50/70`}>
-              <span />
-              <span />
-              <span />
-              <span className="text-xs font-bold pl-2" style={{ color: "#1D201F" }}>Total</span>
-              <span className="text-xs font-bold text-right pr-2" style={{ color: "#1D201F" }}>{fmt(grandTotal)}</span>
-              <span />
-            </div>
+            {budgetFooter}
           </>
         ) : (
           <>
@@ -1250,6 +1237,8 @@ export default function BudgetingTopPage() {
                     draftId={draftId}
                     fmt={fmt}
                     total={chapterTotal(chapter.id)}
+                    cols={cols}
+                    meta={metaFor(chapter.id)}
                     subtotalValue={chapter.isSubtotal ? chapterSubtotalValue(null, chapter.id) : undefined}
                     autoFocus={chapter.id === justAddedId}
                     selected={selectedChapterIds.has(chapter.id)}
@@ -1286,14 +1275,7 @@ export default function BudgetingTopPage() {
                 </div>
               </div>
             )}
-            <div className={`grid ${cols} gap-1 items-center pl-3 pr-3 py-2.5 border-t border-slate-200 bg-slate-50/70`}>
-              <span />
-              <span />
-              <span />
-              <span className="text-xs font-bold pl-2" style={{ color: "#1D201F" }}>Total</span>
-              <span className="text-xs font-bold text-right pr-2" style={{ color: "#1D201F" }}>{fmt(grandTotal)}</span>
-              <span />
-            </div>
+            {budgetFooter}
           </>
         )}
       </div>
@@ -1371,13 +1353,6 @@ export default function BudgetingTopPage() {
       )}
 
       {/* ── Guardar como plantilla ───────────────────────────────────────── */}
-      <BudgetingShareModal
-        draftId={draftId}
-        sharedWith={draft.sharedWith || []}
-        open={showShareModal}
-        onClose={() => setShowShareModal(false)}
-      />
-
       {showTemplateModal && (
         <div
           className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
@@ -1434,161 +1409,6 @@ export default function BudgetingTopPage() {
         onDownloadFwb={handleExportFwb}
       />
 
-      {/* ── Send to project modal ────────────────────────────────────────── */}
-      {showSendModal && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowSendModal(false); }}
-        >
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900">
-                {sendStep === "pick" && "Enviar a proyecto"}
-                {sendStep === "mapping" && "Cuentas y subcuentas"}
-                {sendStep === "confirm" && "Confirmar envío"}
-                {sendStep === "done" && "Enviado"}
-              </h3>
-              <button aria-label="Cerrar" onClick={() => setShowSendModal(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
-
-            {sendStep === "pick" && (
-              <div className="px-5 py-4">
-                {loadingProjects ? (
-                  <p className="text-xs text-slate-400 text-center py-6">Cargando proyectos...</p>
-                ) : eligibleProjects.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-6">No tienes proyectos con acceso a Accounting.</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto">
-                    {eligibleProjects.map((p) => {
-                      const status = projectStatus[p.id];
-                      return (
-                        <button
-                          key={p.id}
-                          onClick={() => handlePickProject(p)}
-                          disabled={status === "checking"}
-                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border border-slate-200 rounded-xl text-left hover:border-[#E2762D] transition-colors disabled:opacity-60"
-                        >
-                          <span className="text-sm text-slate-800 truncate">{p.name}</span>
-                          {status === "checking" && <span className="text-[11px] text-slate-400 flex-shrink-0">Comprobando...</span>}
-                          {status === "occupied" && <span className="text-[11px] text-amber-600 flex-shrink-0">Ya tiene actividad</span>}
-                        </button>
-                      );
-                    })}
-                    {Object.values(projectStatus).includes("occupied") && (
-                      <p className="text-[11px] text-slate-400 pt-1">
-                        Los proyectos con actividad en Accounting no se pueden rellenar así: contacta con el equipo de Filma Workspace para cargarlo.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {sendStep === "mapping" && (
-              <div className="px-5 py-4 space-y-3">
-                <p className="text-xs text-slate-500">
-                  Accounting solo tiene dos niveles (Cuenta y Subcuenta), Slate tiene tres. Elige qué código quieres que se pueda asignar en PO, facturas y cajas.
-                </p>
-                <BudgetLevelMappingChoice value={subaccountLevel} onChange={setSubaccountLevel} />
-              </div>
-            )}
-
-            {sendStep === "confirm" && selectedProject && (
-              <div className="px-5 py-4 space-y-4">
-                <p className="text-sm text-slate-600">
-                  Se creará el presupuesto en <span className="font-medium text-slate-900">{selectedProject.name}</span>:
-                </p>
-                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
-                  {subaccountLevel === "detailLine" ? (
-                    <>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Cuentas (cuentas de Slate)</span>
-                        <span className="font-medium text-slate-900">{totalSubchapters}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Subcuentas (líneas de detalle)</span>
-                        <span className="font-medium text-slate-900">{totalLines}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Capítulos</span>
-                        <span className="font-medium text-slate-400">no se conservan</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Cuentas (capítulos)</span>
-                        <span className="font-medium text-slate-900">{chapters.length}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Subcuentas (cuentas)</span>
-                        <span className="font-medium text-slate-900">{totalSubchapters}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                        <span className="text-slate-500">Líneas de detalle (se suman en cada subcuenta)</span>
-                        <span className="font-medium text-slate-900">{totalLines}</span>
-                      </div>
-                    </>
-                  )}
-                  <div className="flex items-center justify-between px-3.5 py-2 text-sm">
-                    <span className="text-slate-500">Total</span>
-                    <span className="font-semibold text-slate-900">{fmt(grandTotal)}</span>
-                  </div>
-                </div>
-                {sendError && (
-                  <div className="flex items-center gap-1.5 text-xs text-red-600">
-                    <AlertCircle size={12} />
-                    {sendError}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {sendStep === "done" && (
-              <div className="px-5 py-8 flex flex-col items-center gap-2 text-center">
-                <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center">
-                  <Check size={18} className="text-emerald-600" />
-                </div>
-                <p className="text-sm text-slate-700">Enviado a {selectedProject?.name}</p>
-              </div>
-            )}
-
-            <div className="px-5 py-3 border-t border-slate-100 flex gap-2">
-              {sendStep === "mapping" && (
-                <>
-                  <button onClick={() => setSendStep("pick")} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                    Volver
-                  </button>
-                  <button onClick={() => setSendStep("confirm")} className={`flex-1 py-2.5 rounded-xl text-sm font-medium ${BTN_LIGHT}`}>
-                    Continuar
-                  </button>
-                </>
-              )}
-              {sendStep === "confirm" && (
-                <>
-                  <button onClick={() => setSendStep("mapping")} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                    Volver
-                  </button>
-                  <button
-                    onClick={handleSendToProject}
-                    disabled={sending}
-                    className={`flex-1 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 ${BTN_LIGHT}`}
-                  >
-                    {sending ? "Enviando..." : "Confirmar"}
-                  </button>
-                </>
-              )}
-              {(sendStep === "pick" || sendStep === "done") && (
-                <button onClick={() => setShowSendModal(false)} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
-                  Cerrar
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
