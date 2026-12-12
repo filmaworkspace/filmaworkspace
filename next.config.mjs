@@ -37,9 +37,6 @@ const securityHeaders = [
 const nextConfig = {
   async redirects() {
     return [
-      // De momento no hay portada: la raíz lleva directamente al login.
-      // Temporal (307) para que los navegadores no lo memoricen.
-      { source: "/", destination: "/login", permanent: false },
       // Móvil: Buscar, Actividad y Caja ya no son secciones globales; van
       // dentro de cada proyecto (Contabilidad). Los enlaces viejos, a Proyectos.
       { source: "/m/buscar", destination: "/m", permanent: false },

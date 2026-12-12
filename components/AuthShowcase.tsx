@@ -1,12 +1,12 @@
 "use client";
 
-// Capturas de la app en el panel de acceso. Van deslizándose entre los
+// Capturas de la app en el panel de acceso. Van pasando entre los
 // entornos (Contabilidad, Equipo y Slate, con su plan y su presupuesto) y
 // cada una lleva encima pequeñas acciones animadas (una aprobación, unas
 // horas recibidas, una secuencia que se planifica, los exports) para que se vea la app en movimiento. Son ilustrativas.
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, Check, Clock, GripVertical, MousePointer2, Sun } from "lucide-react";
 
 const ENVS = [
@@ -94,7 +94,7 @@ function PlanLayer() {
       <div className="as-drag absolute left-[20%] top-[38%] z-20 flex w-[36%] items-center gap-1.5 whitespace-nowrap rounded-md border-l-[3px] border-[#E2762D] bg-[#FFF3EA] px-2 py-1.5 text-[10.5px] font-semibold text-slate-900 shadow-[0_14px_30px_-10px_rgba(15,23,42,0.5)]" style={{ ...d(0.9), ["--dx" as string]: "140px", ["--dy" as string]: "92px" }}>
         <GripVertical size={11} className="text-slate-400" /> 12 · EXT. PUERTO · AMANECER <span className="ml-auto font-medium text-slate-500">5/8</span>
       </div>
-      <div className={`${card} as-pop left-[24%] top-[62%] flex items-center gap-2 px-3 py-2`} style={d(3)}>
+      <div className={`${card} as-pop left-[3%] top-[76%] flex items-center gap-2 px-3 py-2`} style={d(3)}>
         <Sun size={13} className="text-[#E2762D]" />
         <span className="text-[11px] text-slate-700">Día 3 · luz de 07:24 a 19:23</span>
       </div>
@@ -124,65 +124,108 @@ function BudgetLayer() {
 
 const LAYERS = { accounting: AccountingLayer, team: TeamLayer, plan: PlanLayer, budget: BudgetLayer };
 
+// Luz de fondo de cada entorno: un tono principal y otro más suave.
+const GLOW = [
+  ["rgba(47,82,224,0.24)", "rgba(123,97,255,0.14)"],
+  ["rgba(107,163,25,0.24)", "rgba(134,184,58,0.14)"],
+  ["rgba(226,118,45,0.22)", "rgba(238,154,94,0.16)"],
+] as const;
+
 export default function AuthShowcase() {
-  // pos va de 0 a SLIDES.length; la última posición es una copia de la
-  // primera para que el deslizamiento siempre vaya hacia la izquierda.
-  const [pos, setPos] = useState(0);
-  const [animate, setAnimate] = useState(true);
+  const [active, setActive] = useState(0);
   const [cycle, setCycle] = useState(0);
-  const active = pos % SLIDES.length;
+  const [paused, setPaused] = useState(false);
+  const env = SLIDES[active].env;
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = window.setInterval(() => { setAnimate(true); setPos((p) => p + 1); setCycle((c) => c + 1); }, STEP_MS);
-    return () => window.clearInterval(t);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPaused(true);
   }, []);
 
-  // Al llegar a la copia, salta sin animación a la primera de verdad
   useEffect(() => {
-    if (pos !== SLIDES.length) return;
-    const t = window.setTimeout(() => { setAnimate(false); setPos(0); }, 900);
+    if (paused) return;
+    const t = window.setTimeout(() => { setActive((a) => (a + 1) % SLIDES.length); setCycle((c) => c + 1); }, STEP_MS);
     return () => window.clearTimeout(t);
-  }, [pos]);
+  }, [active, paused]);
 
-  const track = [...SLIDES, SLIDES[0]];
+  const go = (e: number) => {
+    const n = SLIDES.findIndex((s) => s.env === e);
+    if (n === active || SLIDES[active].env === e) return;
+    setActive(n);
+    setCycle((c) => c + 1);
+  };
+
+  // Fondo del selector: se mide la etiqueta activa y se desliza hasta ella
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = tabs.current[env];
+      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [env]);
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] [perspective:1800px]">
-      <style>{CSS}</style>
-
-      {/* Entorno que se está viendo */}
-      <div className="absolute left-1/2 top-0 z-10 flex -translate-x-1/2 -translate-y-[calc(100%+14px)] items-center gap-1 rounded-full border border-slate-200 bg-white/80 p-1 backdrop-blur">
-        {ENVS.map((s, n) => (
-          <span
-            key={s.label}
-            className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-500 ${n === SLIDES[active].env ? "bg-slate-900 text-white" : "text-slate-500"}`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />
-            {s.label}
-          </span>
-        ))}
+    <>
+      {/* Luz de fondo con el color del entorno */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-0">
+        <div className="absolute -left-24 bottom-0 h-[420px] w-[520px] rounded-full blur-3xl transition-[background-color,transform] duration-[1400ms] ease-out" style={{ backgroundColor: GLOW[env][0], transform: `translateX(${env * 40}px)` }} />
+        <div className="absolute -right-24 bottom-10 h-[380px] w-[460px] rounded-full blur-3xl transition-[background-color,transform] duration-[1400ms] ease-out" style={{ backgroundColor: GLOW[env][1], transform: `translateX(${-env * 30}px)` }} />
       </div>
 
-      <div
-        aria-hidden="true"
-        className="absolute left-1/2 top-0 w-[86%] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_40px_80px_-30px_rgba(15,23,42,0.45)] [transform-origin:50%_0] [transform:translateX(-50%)_rotateX(16deg)]"
-      >
+      <div className="absolute inset-x-0 bottom-0 h-[34%] [perspective:1800px]">
+        <style>{CSS}</style>
+
+        {/* Selector de entorno: el fondo oscuro se desliza entre los nombres */}
+        <div className="absolute left-1/2 top-0 z-10 flex -translate-x-1/2 -translate-y-[calc(100%+14px)] items-center rounded-full border border-slate-200 bg-white/80 p-1 backdrop-blur">
+          {pill && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1 h-7 rounded-full transition-[left,width,background-color] duration-700 ease-[cubic-bezier(.65,0,.25,1)]"
+              style={{ left: pill.left, width: pill.width, backgroundColor: ENVS[env].color }}
+            />
+          )}
+          {ENVS.map((s, n) => (
+            <button
+              key={s.label}
+              type="button"
+              tabIndex={-1}
+              ref={(el) => { tabs.current[n] = el; }}
+              onClick={() => { go(n); setPaused(false); }}
+              className={`relative z-10 flex h-7 items-center rounded-full px-3.5 text-xs font-medium transition-colors duration-500 ${n === env ? "text-white" : "text-slate-500 hover:text-slate-800"}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
         <div
-          className={`flex ${animate ? "transition-transform duration-[900ms] ease-[cubic-bezier(.65,0,.25,1)]" : ""}`}
-          style={{ transform: `translateX(-${pos * 100}%)` }}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-0 w-[86%] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_40px_80px_-30px_rgba(15,23,42,0.45)] [transform-origin:50%_0] [transform:translateX(-50%)_rotateX(16deg)]"
         >
-          {track.map((s, n) => {
+          {SLIDES.map((s, n) => {
             const Layer = LAYERS[s.key];
+            const on = n === active;
             return (
-              <div key={n} className="relative w-full shrink-0">
+              <div
+                key={s.key}
+                className={`${n === 0 ? "relative" : "absolute inset-0"} transition-[opacity,transform,filter] duration-[1100ms] ease-[cubic-bezier(.22,1,.36,1)]`}
+                style={{
+                  opacity: on ? 1 : 0,
+                  transform: on ? "none" : "translateY(14px) scale(0.975)",
+                  filter: on ? "none" : "blur(6px)",
+                  zIndex: on ? 2 : 1,
+                }}
+              >
                 <Image src={s.src} alt="" width={1600} height={833} priority={n === 0} className="h-auto w-full" />
-                {n === pos && <Layer key={cycle} />}
+                {on && <Layer key={cycle} />}
               </div>
             );
           })}
         </div>
       </div>
-    </div>
+    </>
   );
 }
