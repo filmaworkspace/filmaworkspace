@@ -131,7 +131,15 @@ const GLOW = [
   ["rgba(226,118,45,0.22)", "rgba(238,154,94,0.16)"],
 ] as const;
 
+// Colores del degradado del titular («en un solo lugar.») en cada entorno.
+const HUE = [
+  ["#2F52E0", "#7B61FF"],
+  ["#4E8A12", "#86B83A"],
+  ["#D9651C", "#F0A060"],
+] as const;
+
 export default function AuthShowcase() {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [cycle, setCycle] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -146,6 +154,14 @@ export default function AuthShowcase() {
     const t = window.setTimeout(() => { setActive((a) => (a + 1) % SLIDES.length); setCycle((c) => c + 1); }, STEP_MS);
     return () => window.clearTimeout(t);
   }, [active, paused]);
+
+  // El titular vive en AuthShell: se le pasa el color por variables CSS del panel.
+  useEffect(() => {
+    const aside = rootRef.current?.closest("aside");
+    if (!aside) return;
+    aside.style.setProperty("--env-a", HUE[env][0]);
+    aside.style.setProperty("--env-b", HUE[env][1]);
+  }, [env]);
 
   const go = (e: number) => {
     const n = SLIDES.findIndex((s) => s.env === e);
@@ -175,7 +191,7 @@ export default function AuthShowcase() {
         <div className="absolute -right-24 bottom-10 h-[380px] w-[460px] rounded-full blur-3xl transition-[background-color,transform] duration-[1400ms] ease-out" style={{ backgroundColor: GLOW[env][1], transform: `translateX(${-env * 30}px)` }} />
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 h-[34%] [perspective:1800px]">
+      <div ref={rootRef} className="absolute inset-x-0 bottom-0 h-[34%] [perspective:1800px]">
         <style>{CSS}</style>
 
         {/* Selector de entorno: el fondo oscuro se desliza entre los nombres */}

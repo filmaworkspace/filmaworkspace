@@ -203,16 +203,20 @@ textarea:focus {
 @keyframes slateFade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes slateRise { from { opacity: 0; transform: translateY(8px) scale(0.985) } to { opacity: 1; transform: none } }
 
-/* Titular del acceso: el degradado se desplaza despacio, como en la portada */
+/* Titular del acceso: degradado que se desplaza despacio y toma el color del
+   entorno que enseña el carrusel (AuthShowcase fija --env-a y --env-b). */
+@property --env-a { syntax: "<color>"; inherits: true; initial-value: #2F52E0; }
+@property --env-b { syntax: "<color>"; inherits: true; initial-value: #7B61FF; }
 .auth-hue {
-  background-image: linear-gradient(100deg, #2F52E0 10%, #7B61FF 55%, #E2762D 95%);
+  background-image: linear-gradient(100deg, var(--env-a) 10%, var(--env-b) 50%, var(--env-a) 90%);
   background-size: 220% 100%;
   animation: auth-hue 8s ease-in-out infinite alternate;
+  transition: --env-a 1.2s ease, --env-b 1.2s ease;
 }
 @keyframes auth-hue {
   from { background-position: 0 0; }
   to { background-position: 100% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .auth-hue { animation: none; }
+  .auth-hue { animation: none; transition: none; }
 }
