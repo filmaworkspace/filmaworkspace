@@ -505,9 +505,8 @@ export default function Dashboard() {
         {projects.length === 0 && invitations.length === 0 ? (
           /* Sin proyectos */
           <div className="relative overflow-hidden rounded-2xl" style={{ background: coverGradient() }}>
-            <div className="flex aspect-[16/5] min-h-[220px] flex-col items-center justify-center gap-2 text-center">
-              <p className="text-2xl font-semibold tracking-tight text-white">Aún no hay proyectos</p>
-              <p className="text-sm text-white/70">Aparecerán aquí cuando te inviten a uno.</p>
+            <div className="flex aspect-[16/5] min-h-[220px] items-center justify-center text-center">
+              <p className="text-2xl font-semibold tracking-tight text-white">Aún no tienes proyectos activos</p>
             </div>
           </div>
         ) : (

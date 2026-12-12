@@ -67,13 +67,16 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
           <Image src="/logodark.svg" alt="Filma Workspace" width={120} height={24} className="h-auto w-[110px]" priority />
         </div>
 
-        <div className="flex flex-1 items-center justify-center pb-[16vh] pt-8">
+        {/* Centrado con el titular del panel derecho: misma cabecera, mismo pie y
+            la misma elevación óptica, para que formulario y titular queden a la par */}
+        <div className="flex flex-1 items-center justify-center pb-[9vh] pt-8">
           <div className="w-full max-w-[360px]">{children}</div>
         </div>
+        <div aria-hidden="true" className="hidden h-4 lg:block" />
       </main>
 
       {/* Panel visual (solo pantallas anchas) */}
-      <aside className="relative hidden lg:flex lg:w-1/2 flex-col items-center overflow-hidden px-10 pb-9 pt-16 xl:px-16">
+      <aside className="relative hidden lg:flex lg:w-1/2 flex-col items-center overflow-hidden px-10 py-7 xl:px-16">
         {/* Fondo: degradado de luz suave en los tonos de la marca */}
         <div
           aria-hidden="true"
@@ -86,8 +89,11 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
           style={{ background: "rgba(170,205,225,0.35)" }}
         />
 
+        {/* Hueco del alto del logo de la izquierda */}
+        <div aria-hidden="true" className="h-[22px]" />
+
         {/* Titular */}
-        <div className="relative z-10 flex w-full max-w-[600px] flex-1 items-center justify-center">
+        <div className="relative z-10 flex w-full max-w-[600px] flex-1 items-center justify-center pb-[9vh] pt-8">
           <h2 className="text-center text-4xl font-semibold leading-[1.1] tracking-tight text-white xl:text-5xl">
             {HEADLINE}
           </h2>
@@ -95,7 +101,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
 
         {/* Marca, abajo y separada por una línea */}
         <div className="relative z-10 w-full max-w-[600px]">
-          <p className="text-center text-xs text-white/70">
+          <p className="h-4 text-center text-xs leading-4 text-white/70">
             © {new Date().getFullYear()} Filma Workspace
           </p>
         </div>
