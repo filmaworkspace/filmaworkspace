@@ -290,10 +290,10 @@ export default function Header() {
   );
 
   // Color propio de cada módulo (punto junto al nombre de la sección)
-  const SECTIONS: Record<string, { label: string; color: string; gradient: string }> = {
-    accounting: { label: "Contabilidad",  color: "#2F52E0", gradient: "linear-gradient(135deg, #4C6EF5, #1E2A78)" },
-    team:       { label: "Equipo",        color: "#6BA319", gradient: "linear-gradient(135deg, #86C232, #3D6B10)" },
-    config:     { label: "Configuración", color: "#64748B", gradient: "linear-gradient(135deg, #94A3B8, #334155)" },
+  const SECTIONS: Record<string, { label: string; color: string }> = {
+    accounting: { label: "Contabilidad",  color: "#2F52E0" },
+    team:       { label: "Equipo",        color: "#6BA319" },
+    config:     { label: "Configuración", color: "#64748B" },
   };
 
   const Separator = () => <span className="select-none text-slate-300">/</span>;
@@ -339,8 +339,8 @@ export default function Header() {
               {canSwitch && <Grip size={12} className="text-slate-400" />}
             </button>
             {envSwitcherOpen && (
-              <div role="menu" className="animate-fadeIn absolute left-0 top-full z-50 mt-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.25)]">
-                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${envs.length}, 104px)` }}>
+              <div role="menu" className="animate-fadeIn absolute left-0 top-full z-50 mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.25)]">
+                <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${envs.length}, 108px)` }}>
                   {envs.map((env) => {
                     const Icon = env.icon;
                     const sec = SECTIONS[env.key];
@@ -348,15 +348,12 @@ export default function Header() {
                     return (
                       <Link key={env.key} href={env.href} role="menuitem" aria-current={active ? "page" : undefined}
                         onClick={() => setEnvSwitcherOpen(false)}
-                        className="relative flex h-[84px] flex-col justify-between rounded-xl p-2.5 text-white transition-[transform,filter] hover:-translate-y-px hover:brightness-110"
-                        style={{ background: sec.gradient, boxShadow: active ? `0 0 0 2px #fff, 0 0 0 3.5px ${sec.color}` : undefined }}>
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15"><Icon size={15} /></span>
-                        {active && (
-                          <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-white" style={{ color: sec.color }}>
-                            <Check size={10} strokeWidth={3.5} />
-                          </span>
-                        )}
-                        <span className="text-[12.5px] font-semibold">{sec.label}</span>
+                        className={`relative flex h-[84px] flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border transition-colors ${
+                          active ? "border-slate-200 bg-white" : "border-transparent bg-[#FAFAFA] hover:bg-[#F3F3F4]"
+                        }`}>
+                        <Icon size={22} strokeWidth={1.6} style={{ color: sec.color }} />
+                        <span className="text-[12.5px] font-semibold text-slate-900">{sec.label}</span>
+                        {active && <span className="absolute bottom-0 left-[28%] right-[28%] h-[3px] rounded-t-full" style={{ backgroundColor: sec.color }} />}
                       </Link>
                     );
                   })}
