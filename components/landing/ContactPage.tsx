@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Loader2, Mail } from "lucide-react";
+import { ArrowLeft, Check, Loader2 } from "lucide-react";
 import { LandingFooter, LandingNav } from "./Chrome";
 import "./landing.css";
 
@@ -49,13 +49,9 @@ export default function ContactPage() {
             </h1>
             <a
               href={`mailto:${EMAIL}`}
-              className="mt-10 inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 py-3 pl-3 pr-5 backdrop-blur transition hover:border-slate-300"
+              className="mt-10 inline-flex items-center rounded-2xl border border-slate-200 bg-white/80 px-5 py-3.5 text-[15px] font-semibold text-slate-900 backdrop-blur transition hover:border-slate-300"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#2F52E0]"><Mail size={18} /></span>
-              <span>
-                <span className="block text-xs text-slate-500">Escríbenos</span>
-                <span className="block text-[15px] font-semibold text-slate-900">{EMAIL}</span>
-              </span>
+              {EMAIL}
             </a>
           </div>
 
