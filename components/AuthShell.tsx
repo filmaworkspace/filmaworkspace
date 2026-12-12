@@ -76,17 +76,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
 
       {/* Panel visual (solo pantallas anchas): el estilo de la página de inicio */}
       <aside className="relative m-3 hidden flex-col items-center overflow-hidden rounded-[28px] border border-slate-200/70 bg-[#F7F8FB] px-10 py-7 lg:flex lg:w-1/2 xl:px-16">
-        {/* Rejilla y luces de fondo */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: "linear-gradient(#E9ECF2 1px, transparent 1px), linear-gradient(90deg, #E9ECF2 1px, transparent 1px)",
-            backgroundSize: "44px 44px",
-            maskImage: "radial-gradient(70% 60% at 50% 45%, #000, transparent 80%)",
-            WebkitMaskImage: "radial-gradient(70% 60% at 50% 45%, #000, transparent 80%)",
-          }}
-        />
+        {/* Luces de fondo */}
         <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-0 h-[420px] w-[520px] rounded-full blur-3xl" style={{ background: "rgba(47,82,224,0.22)" }} />
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 bottom-10 h-[380px] w-[460px] rounded-full blur-3xl" style={{ background: "rgba(226,118,45,0.16)" }} />
 
