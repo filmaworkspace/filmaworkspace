@@ -15,7 +15,7 @@ import { doc, getDoc } from "firebase/firestore";
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import { FileSignature,
   Check,
-  ChevronDown,
+  Grip,
   Banknote,
   Briefcase,
   Building2,
@@ -290,10 +290,10 @@ export default function Header() {
   );
 
   // Color propio de cada módulo (punto junto al nombre de la sección)
-  const SECTIONS: Record<string, { label: string; color: string }> = {
-    accounting: { label: "Contabilidad", color: "#2F52E0" },
-    team:       { label: "Equipo",       color: "#6BA319" },
-    config:     { label: "Configuración", color: "#64748B" },
+  const SECTIONS: Record<string, { label: string; color: string; gradient: string }> = {
+    accounting: { label: "Contabilidad",  color: "#2F52E0", gradient: "linear-gradient(135deg, #4C6EF5, #1E2A78)" },
+    team:       { label: "Equipo",        color: "#6BA319", gradient: "linear-gradient(135deg, #86C232, #3D6B10)" },
+    config:     { label: "Configuración", color: "#64748B", gradient: "linear-gradient(135deg, #94A3B8, #334155)" },
   };
 
   const Separator = () => <span className="select-none text-slate-300">/</span>;
@@ -328,28 +328,39 @@ export default function Header() {
           <div className="relative" ref={envRef}>
             <button
               onClick={() => canSwitch && setEnvSwitcherOpen(!envSwitcherOpen)}
-              className={`flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-slate-500 transition-colors ${canSwitch ? "hover:bg-slate-100 hover:text-slate-900" : "cursor-default"}`}
+              className={`flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] transition-colors ${
+                envSwitcherOpen ? "border-slate-300 bg-white text-slate-900" : "border-slate-200 bg-white text-slate-700"
+              } ${canSwitch ? "hover:border-slate-300 hover:text-slate-900" : "cursor-default"}`}
               aria-haspopup={canSwitch ? "menu" : undefined}
               aria-expanded={canSwitch ? envSwitcherOpen : undefined}
             >
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: section.color }} />
               {section.label}
-              {canSwitch && <ChevronDown size={13} className={`transition-transform ${envSwitcherOpen ? "rotate-180" : ""}`} />}
+              {canSwitch && <Grip size={12} className="text-slate-400" />}
             </button>
             {envSwitcherOpen && (
-              <div role="menu" className="animate-fadeIn absolute left-0 top-full z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                {envs.map((env) => {
-                  const Icon = env.icon;
-                  const sec = SECTIONS[env.key];
-                  const active = env.key === currentSection;
-                  return (
-                    <Link key={env.key} href={env.href} role="menuitem" onClick={() => setEnvSwitcherOpen(false)} className={`${menuItem} ${active ? "text-slate-900" : ""}`}>
-                      <Icon size={15} style={{ color: sec.color }} />
-                      <span className="flex-1">{sec.label}</span>
-                      {active && <Check size={14} className="text-slate-400" />}
-                    </Link>
-                  );
-                })}
+              <div role="menu" className="animate-fadeIn absolute left-0 top-full z-50 mt-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.25)]">
+                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${envs.length}, 104px)` }}>
+                  {envs.map((env) => {
+                    const Icon = env.icon;
+                    const sec = SECTIONS[env.key];
+                    const active = env.key === currentSection;
+                    return (
+                      <Link key={env.key} href={env.href} role="menuitem" aria-current={active ? "page" : undefined}
+                        onClick={() => setEnvSwitcherOpen(false)}
+                        className="relative flex h-[84px] flex-col justify-between rounded-xl p-2.5 text-white transition-[transform,filter] hover:-translate-y-px hover:brightness-110"
+                        style={{ background: sec.gradient, boxShadow: active ? `0 0 0 2px #fff, 0 0 0 3.5px ${sec.color}` : undefined }}>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15"><Icon size={15} /></span>
+                        {active && (
+                          <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-white" style={{ color: sec.color }}>
+                            <Check size={10} strokeWidth={3.5} />
+                          </span>
+                        )}
+                        <span className="text-[12.5px] font-semibold">{sec.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
