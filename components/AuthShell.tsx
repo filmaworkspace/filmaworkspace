@@ -5,6 +5,7 @@
 
 import Image from "next/image";
 import { inter } from "@/lib/fonts";
+import AuthShowcase from "@/components/AuthShowcase";
 
 export const BRAND = "#2F52E0";
 
@@ -90,12 +91,8 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
           </h2>
         </div>
 
-        {/* Captura de la app, inclinada y asomando por abajo */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] [perspective:1800px]">
-          <div className="absolute left-1/2 top-0 w-[86%] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_40px_80px_-30px_rgba(15,23,42,0.45)] [transform-origin:50%_0] [transform:translateX(-50%)_rotateX(16deg)]">
-            <Image src="/auth/panel.webp" alt="" width={1600} height={833} className="h-auto w-full" priority />
-          </div>
-        </div>
+        {/* Capturas de los entornos, inclinadas y asomando por abajo */}
+        <AuthShowcase />
 
         {/* Hueco del alto del pie de la izquierda */}
         <div aria-hidden="true" className="h-4" />
