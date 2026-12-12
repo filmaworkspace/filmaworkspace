@@ -27,7 +27,7 @@ export default function Landing() {
       <main id="contenido">
         <div className="wrap hero">
           <h1 className="rv">Toda la producción,<br /><span className="g">en un solo lugar.</span></h1>
-          <p className="rv sub">Del primer presupuesto al último día de rodaje.</p>
+          <p className="rv sub">Del primer plan de rodaje al último día de cierre.</p>
           <div className="rv ctas"><Link className="btn lg blue" href="/contacto">Pedir una demo</Link></div>
         </div>
 

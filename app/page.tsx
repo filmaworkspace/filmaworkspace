@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Landing from "@/components/landing/Landing";
 
 const TITLE = "Filma · Toda la producción, en un solo lugar";
-const DESCRIPTION = "Contabilidad, equipo y plan de rodaje para producciones audiovisuales. Del primer presupuesto al último día de rodaje.";
+const DESCRIPTION = "Contabilidad, equipo y plan de rodaje para producciones audiovisuales. Del primer plan de rodaje al último día de cierre.";
 
 export const metadata: Metadata = {
   title: TITLE,
