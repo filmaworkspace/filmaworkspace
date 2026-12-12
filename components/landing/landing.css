@@ -287,5 +287,5 @@
   .lp .paper.p1{right:96px;top:120px}
   .lp .paper.p2{right:12px;top:140px}
   .lp .files{left:16px;right:16px;bottom:16px;flex-wrap:wrap}
-  .lp .foot{flex-direction:column;gap:14px}
+  .lp .wrap.foot{flex-direction:column;gap:14px;margin:0 20px;padding:32px 0 40px}
 }
