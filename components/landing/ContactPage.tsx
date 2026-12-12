@@ -47,9 +47,6 @@ export default function ContactPage() {
               Hablemos de tu{" "}
               <span className="bg-gradient-to-r from-[#2F52E0] via-[#7B61FF] to-[#E2762D] bg-clip-text text-transparent">producción.</span>
             </h1>
-            <p className="mt-5 max-w-[420px] text-balance text-lg leading-relaxed text-slate-600">
-              Te enseñamos Filma con un proyecto como el tuyo y resolvemos tus dudas.
-            </p>
             <a
               href={`mailto:${EMAIL}`}
               className="mt-10 inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 py-3 pl-3 pr-5 backdrop-blur transition hover:border-slate-300"
