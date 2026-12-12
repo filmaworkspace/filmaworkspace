@@ -202,3 +202,17 @@ textarea:focus {
 /* Slate: entrada de los modales */
 @keyframes slateFade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes slateRise { from { opacity: 0; transform: translateY(8px) scale(0.985) } to { opacity: 1; transform: none } }
+
+/* Titular del acceso: el degradado se desplaza despacio, como en la portada */
+.auth-hue {
+  background-image: linear-gradient(100deg, #2F52E0 10%, #7B61FF 55%, #E2762D 95%);
+  background-size: 220% 100%;
+  animation: auth-hue 8s ease-in-out infinite alternate;
+}
+@keyframes auth-hue {
+  from { background-position: 0 0; }
+  to { background-position: 100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-hue { animation: none; }
+}

@@ -15,7 +15,7 @@ const HEADLINE = (
   <>
     Toda la producción,
     <br />
-    <span className="bg-gradient-to-r from-[#2F52E0] via-[#7B61FF] to-[#E2762D] bg-clip-text text-transparent">en un solo lugar.</span>
+    <span className="auth-hue bg-clip-text text-transparent">en un solo lugar.</span>
   </>
 );
 
@@ -32,8 +32,8 @@ export const authStyles = {
   iconButton:
     "absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50",
   primaryButton:
-    "group flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#2F52E0] text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(47,82,224,0.8)] transition " +
-    "hover:-translate-y-px hover:bg-[#2846C4] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#2F52E0]/25 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60",
+    "group flex h-10 w-full items-center justify-center gap-2 rounded-full bg-slate-800 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(15,23,42,0.6)] transition " +
+    "hover:-translate-y-px hover:bg-slate-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-400/30 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60",
   link: "font-medium text-slate-900 underline-offset-2 hover:underline",
   title: "text-[1.75rem] font-semibold tracking-tight text-slate-900",
   footer: "mt-6 text-center text-sm text-slate-500",
