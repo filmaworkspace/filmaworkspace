@@ -84,8 +84,8 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
         {/* Hueco del alto del logo de la izquierda */}
         <div aria-hidden="true" className="h-[22px]" />
 
-        {/* Titular, a la altura del formulario */}
-        <div className="relative z-10 flex w-full max-w-[600px] flex-1 items-center justify-center pb-[9vh] pt-8">
+        {/* Titular, centrado en el hueco que deja la captura */}
+        <div className="relative z-10 flex w-full max-w-[600px] flex-1 items-center justify-center pb-[30vh] pt-8">
           <h2 className="text-balance text-center text-4xl font-bold leading-[1.02] tracking-[-0.035em] text-slate-950 xl:text-[3.25rem]">
             {HEADLINE}
           </h2>
