@@ -882,7 +882,7 @@ export default function EditPOPage() {
   return (
     <div className={`min-h-screen bg-white ${inter.className}`}>
       {/* Header */}
-      <div className="mt-[53px]">
+      <div className="mt-[60px]">
         <div className="px-6 pt-8 sm:px-10">
           <div className="relative flex min-h-[44px] items-center justify-start border-b border-slate-200 pb-4">
             <div className="flex items-center gap-4">

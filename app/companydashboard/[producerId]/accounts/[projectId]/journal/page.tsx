@@ -887,7 +887,7 @@ export default function JournalPage() {
       )}
 
       {/* ══ MAIN ══════════════════════════════════════════════════════════════════ */}
-      <div className="mt-[53px] p-6">
+      <div className="mt-[60px] p-6">
         <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">Libro Diario</h1>

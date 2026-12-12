@@ -14,7 +14,8 @@ import { doc, getDoc } from "firebase/firestore";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import { FileSignature,
-  ArrowLeftRight,
+  Check,
+  ChevronDown,
   Banknote,
   Briefcase,
   Building2,
@@ -95,6 +96,15 @@ export default function Header() {
       document.removeEventListener("keydown", onKey);
     };
   }, [profileOpen, envSwitcherOpen]);
+
+  // Sombra suave solo cuando el contenido pasa por debajo
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Al cambiar de página, menús cerrados
   useEffect(() => { setProfileOpen(false); setEnvSwitcherOpen(false); }, [pathname]);
@@ -271,8 +281,8 @@ export default function Header() {
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
-      className={`relative flex h-8 items-center gap-1.5 px-2.5 text-[12.5px] transition-colors ${
-        isActive ? "font-semibold text-slate-900" : "text-slate-500 hover:text-slate-900"
+      className={`flex h-8 items-center whitespace-nowrap rounded-full px-3.5 text-[12.5px] transition-colors ${
+        isActive ? "bg-slate-900 font-medium text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       }`}
     >
       {children}
@@ -288,33 +298,61 @@ export default function Header() {
 
   const Separator = () => <span className="select-none text-slate-300">/</span>;
 
-  const Breadcrumb = () => {
+  const Divider = () => <span aria-hidden="true" className="h-[18px] w-px bg-slate-200" />;
+
+  // Módulos del proyecto a los que tiene acceso (para cambiar desde el nombre del módulo)
+  const envs = projectId ? ([
+    permissions.accounting && projectModules.accounting !== false && { key: "accounting", icon: Receipt,  href: `/project/${projectId}/accounting` },
+    permissions.team && projectModules.team !== false && { key: "team", icon: Users, href: `/project/${projectId}/team` },
+    permissions.config && { key: "config", icon: Settings, href: `/project/${projectId}/config` },
+  ].filter(Boolean) as { key: string; icon: typeof Receipt; href: string }[]) : [];
+
+  const ProjectContext = () => {
     if (isAccountsSection && accountsProjectName) {
       return (
-        <div className="flex min-w-0 items-center gap-2.5 text-[12.5px]">
-          <Separator />
-          <span className="truncate font-medium text-slate-900">{accountsProjectName}</span>
-          <Separator />
-          <span className="text-slate-500">Contabilidad</span>
+        <div className="flex min-w-0 items-center gap-3 text-[13px]">
+          <Divider />
+          <span className="truncate font-semibold text-slate-900">{accountsProjectName}</span>
+          <span className="flex items-center gap-1.5 text-slate-500"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: SECTIONS.accounting.color }} />Contabilidad</span>
         </div>
       );
     }
     if (!isInProjectSection || !projectId || !projectName) return null;
     const section = currentSection ? SECTIONS[currentSection] : null;
+    const canSwitch = envs.some((e) => e.key !== currentSection);
     return (
-      <div className="flex min-w-0 items-center gap-2.5 text-[12.5px]">
-        <Separator />
-        <Link href={`/project/${projectId}`} className="flex min-w-0 items-center gap-2 text-slate-900 hover:opacity-75">
-          <span className="max-w-[220px] truncate font-medium">{projectName}</span>
-        </Link>
+      <div className="flex min-w-0 items-center gap-3 text-[13px]">
+        <Divider />
+        <Link href={`/project/${projectId}`} className="max-w-[220px] truncate font-semibold text-slate-900 hover:opacity-75">{projectName}</Link>
         {section && (
-          <>
-            <Separator />
-            <Link href={`/project/${projectId}/${currentSection}`} className="flex items-center gap-1.5 text-slate-500 hover:text-slate-900">
+          <div className="relative" ref={envRef}>
+            <button
+              onClick={() => canSwitch && setEnvSwitcherOpen(!envSwitcherOpen)}
+              className={`flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-slate-500 transition-colors ${canSwitch ? "hover:bg-slate-100 hover:text-slate-900" : "cursor-default"}`}
+              aria-haspopup={canSwitch ? "menu" : undefined}
+              aria-expanded={canSwitch ? envSwitcherOpen : undefined}
+            >
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: section.color }} />
               {section.label}
-            </Link>
-          </>
+              {canSwitch && <ChevronDown size={13} className={`transition-transform ${envSwitcherOpen ? "rotate-180" : ""}`} />}
+            </button>
+            {envSwitcherOpen && (
+              <div role="menu" className="animate-fadeIn absolute left-0 top-full z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                {envs.map((env) => {
+                  const Icon = env.icon;
+                  const sec = SECTIONS[env.key];
+                  const active = env.key === currentSection;
+                  return (
+                    <Link key={env.key} href={env.href} role="menuitem" onClick={() => setEnvSwitcherOpen(false)} className={`${menuItem} ${active ? "text-slate-900" : ""}`}>
+                      <Icon size={15} style={{ color: sec.color }} />
+                      <span className="flex-1">{sec.label}</span>
+                      {active && <Check size={14} className="text-slate-400" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
       </div>
     );
@@ -324,19 +362,19 @@ export default function Header() {
   const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-slate-600 transition-colors hover:bg-[#F7F7F8] hover:text-slate-900";
 
   return (
-    <header className={`fixed left-0 top-0 z-50 w-full border-b border-slate-200/80 bg-white/90 backdrop-blur-md print:hidden ${inter.className}`}>
-      <div className="relative flex h-[52px] items-center justify-between px-5">
+    <header className={`fixed left-0 top-0 z-50 w-full bg-white/90 backdrop-blur-md transition-shadow print:hidden ${scrolled ? "shadow-[0_1px_0_rgba(15,23,42,0.06),0_6px_20px_-12px_rgba(15,23,42,0.18)]" : ""} ${inter.className}`}>
+      <div className="relative flex h-[60px] items-center justify-between px-6">
 
         {/* Izquierda: logo + ruta */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-3">
           <Link href="/dashboard" className="flex-shrink-0 select-none">
-            <Image src="/logodark.svg" alt="Filma Workspace" width={92} height={22} priority className="h-auto w-[92px]" />
+            <Image src="/logodark.svg" alt="Filma Workspace" width={92} height={22} priority className="h-auto w-[86px]" />
           </Link>
-          <Breadcrumb />
+          <ProjectContext />
         </div>
 
-        {/* Centro: navegación de la sección */}
-        <nav className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1">
+        {/* Centro: navegación de la sección, en una isla flotante */}
+        <nav className="absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.15)]">
           {isAccountsSection && accountsProjectId && ACCOUNTS_NAV.map((n) => {
             const href = `/companydashboard/${accountsProducerId}/accounts/${accountsProjectId}${n.path ? `/${n.path}` : ""}`;
             return <NavLink key={n.id} href={href} isActive={activeAccountsTab === n.id}>{n.label}</NavLink>;
@@ -345,11 +383,11 @@ export default function Header() {
           {!isAccountsSection && !isAdminSection && !isInProjectSection && (
             <>
               <NavLink href="/dashboard" isActive={pathname === "/dashboard"}>
-                <Folder size={14} /> Proyectos
+                Proyectos
               </NavLink>
               {isAdmin && (
                 <NavLink href="/admindashboard" isActive={false}>
-                  <Shield size={14} /> Admin
+                  Admin
                 </NavLink>
               )}
             </>
@@ -358,29 +396,29 @@ export default function Header() {
 
           {isConfigSection && projectId && (
             <>
-              <NavLink href={`/project/${projectId}/config`} isActive={configTab === "general"}><Info size={14} /> General</NavLink>
-              <NavLink href={`/project/${projectId}/config/users`} isActive={configTab === "users"}><UserCog size={14} /> Usuarios</NavLink>
-              <NavLink href={`/project/${projectId}/config/departments`} isActive={configTab === "departments"}><Briefcase size={14} /> Departamentos</NavLink>
+              <NavLink href={`/project/${projectId}/config`} isActive={configTab === "general"}>General</NavLink>
+              <NavLink href={`/project/${projectId}/config/users`} isActive={configTab === "users"}>Usuarios</NavLink>
+              <NavLink href={`/project/${projectId}/config/departments`} isActive={configTab === "departments"}>Departamentos</NavLink>
             </>
           )}
 
           {isAccountingSection && projectId && (
             <>
-              {accountingAccess.panel     && <NavLink href={`/project/${projectId}/accounting`} isActive={accountingPage === "panel"}><LayoutDashboard size={14} /> Panel</NavLink>}
-              {accountingAccess.suppliers && <NavLink href={`/project/${projectId}/accounting/suppliers`} isActive={accountingPage === "suppliers"}><Building2 size={14} /> Proveedores</NavLink>}
-              {accountingAccess.budget    && <NavLink href={`/project/${projectId}/accounting/budget`} isActive={accountingPage === "budget"}><Wallet size={14} /> Presupuesto</NavLink>}
-              {accountingAccess.users     && <NavLink href={`/project/${projectId}/accounting/users`} isActive={accountingPage === "users"}><Users size={14} /> Usuarios</NavLink>}
-              {accountingAccess.reports   && <NavLink href={`/project/${projectId}/accounting/reports`} isActive={accountingPage === "reports"}><FileSpreadsheet size={14} /> Informes</NavLink>}
+              {accountingAccess.panel     && <NavLink href={`/project/${projectId}/accounting`} isActive={accountingPage === "panel"}>Panel</NavLink>}
+              {accountingAccess.suppliers && <NavLink href={`/project/${projectId}/accounting/suppliers`} isActive={accountingPage === "suppliers"}>Proveedores</NavLink>}
+              {accountingAccess.budget    && <NavLink href={`/project/${projectId}/accounting/budget`} isActive={accountingPage === "budget"}>Presupuesto</NavLink>}
+              {accountingAccess.users     && <NavLink href={`/project/${projectId}/accounting/users`} isActive={accountingPage === "users"}>Usuarios</NavLink>}
+              {accountingAccess.reports   && <NavLink href={`/project/${projectId}/accounting/reports`} isActive={accountingPage === "reports"}>Informes</NavLink>}
             </>
           )}
 
           {isTeamSection && projectId && (
             <>
-              <NavLink href={`/project/${projectId}/team`} isActive={teamPage === "panel"}><LayoutDashboard size={14} /> Panel</NavLink>
-              <NavLink href={`/project/${projectId}/team/crew`} isActive={teamPage === "crew"}><Users size={14} /> Crew</NavLink>
-              <NavLink href={`/project/${projectId}/team/calendar`} isActive={teamPage === "calendar"}><Calendar size={14} /> Calendario</NavLink>
-              <NavLink href={`/project/${projectId}/team/payroll`} isActive={teamPage === "payroll"}><Banknote size={14} /> Nóminas</NavLink>
-              <NavLink href={`/project/${projectId}/team/timesheet`} isActive={teamPage === "timesheet"}><Clock size={14} /> Control horario</NavLink>
+              <NavLink href={`/project/${projectId}/team`} isActive={teamPage === "panel"}>Panel</NavLink>
+              <NavLink href={`/project/${projectId}/team/crew`} isActive={teamPage === "crew"}>Crew</NavLink>
+              <NavLink href={`/project/${projectId}/team/calendar`} isActive={teamPage === "calendar"}>Calendario</NavLink>
+              <NavLink href={`/project/${projectId}/team/payroll`} isActive={teamPage === "payroll"}>Nóminas</NavLink>
+              <NavLink href={`/project/${projectId}/team/timesheet`} isActive={teamPage === "timesheet"}>Control horario</NavLink>
             </>
           )}
         </nav>
@@ -400,38 +438,6 @@ export default function Header() {
               <Package size={16} />
             </Link>
           )}
-
-          {/* Cambiar de entorno dentro del proyecto */}
-          {isInProjectSection && projectId && (() => {
-            const envs = [
-              permissions.config     && { key: "config",     icon: Settings, href: `/project/${projectId}/config` },
-              permissions.accounting && projectModules.accounting !== false && { key: "accounting", icon: Receipt,  href: `/project/${projectId}/accounting` },
-              permissions.team && projectModules.team !== false && { key: "team",       icon: Users,    href: `/project/${projectId}/team` },
-            ].filter(Boolean) as { key: string; icon: any; href: string }[];
-            const otherEnvs = envs.filter((env) => env.key !== currentSection);
-            if (envs.length <= 1 || otherEnvs.length === 0) return null;
-            return (
-              <div className="relative" ref={envRef}>
-                <button onClick={() => setEnvSwitcherOpen(!envSwitcherOpen)} className={iconButton} title="Cambiar de módulo">
-                  <ArrowLeftRight size={16} />
-                </button>
-                {envSwitcherOpen && (
-                  <div className="animate-fadeIn absolute right-0 top-full z-50 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                    {otherEnvs.map((env) => {
-                      const Icon = env.icon;
-                      const section = SECTIONS[env.key];
-                      return (
-                        <Link key={env.key} href={env.href} onClick={() => setEnvSwitcherOpen(false)} className={menuItem}>
-                          <Icon size={15} style={{ color: section.color }} />
-                          {section.label}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
 
           {/* Slate (solo en el panel de proyectos) */}
           {user?.budgetingAccess && pathname === "/dashboard" && (

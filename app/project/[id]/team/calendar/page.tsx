@@ -519,7 +519,7 @@ export default function CalendarPage() {
     <div className={`min-h-screen bg-white ${inter.className}`}>
 
       {/* ── Header ───────────────────────────────────────────────────────── */}
-      <div className="mt-[53px]">
+      <div className="mt-[60px]">
         <div className="px-6 pt-8 sm:px-10">
           <PageHeader title="Calendario de producción" actions={
             <span className="flex items-center gap-2 print:hidden">

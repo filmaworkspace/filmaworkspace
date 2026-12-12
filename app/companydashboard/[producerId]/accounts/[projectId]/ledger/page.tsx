@@ -455,7 +455,7 @@ export default function LedgerPage() {
         </div>
       )}
 
-      <div className="mt-[53px] flex h-[calc(100vh-53px)] overflow-hidden">
+      <div className="mt-[60px] flex h-[calc(100vh-60px)] overflow-hidden">
         {/* ── MAIN PANEL ── */}
         <div className={`flex flex-col flex-1 overflow-hidden transition-all ${selected ? "mr-[480px]" : ""}`}>
 
@@ -672,7 +672,7 @@ export default function LedgerPage() {
 
         {/* ── DETAIL PANEL ── */}
         {selected && (
-          <div className="fixed right-0 top-[53px] bottom-0 w-[480px] bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
+          <div className="fixed right-0 top-[60px] bottom-0 w-[480px] bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
 
             {/* Panel header */}
             <div className="bg-slate-900 px-5 py-4 flex-shrink-0">

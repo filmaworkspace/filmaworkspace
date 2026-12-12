@@ -80,7 +80,7 @@ export default function MaintenanceGate({
 
       {/* Aviso de cuenta atrás — visible para todos, no bloquea nada todavía.
           Se ancla abajo (no arriba) porque el Header es `fixed top-0` y ya
-          asume una altura fija en todas las páginas (mt-[53px]); un banner
+          asume una altura fija en todas las páginas (mt-[60px]); un banner
           arriba pelearía con eso. */}
       {maintenance.enabled && !isActive && startAtMs !== null && (
         <div className="fixed bottom-0 left-0 w-full z-[70] bg-amber-500 text-white text-sm font-medium px-4 py-3 flex items-center justify-center gap-2 text-center shadow-lg">

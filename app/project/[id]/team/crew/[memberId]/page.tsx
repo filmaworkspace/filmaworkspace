@@ -605,7 +605,7 @@ export default function CrewMemberPage() {
     <div className={`min-h-screen bg-white ${inter.className}`}>
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
-      <div className="mt-[53px]">
+      <div className="mt-[60px]">
         <div className="px-6 pt-8 sm:px-10">
           <div className="flex min-h-[44px] items-center justify-between border-b border-slate-200 pb-4">
             {/* Breadcrumb */}

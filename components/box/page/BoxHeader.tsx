@@ -25,7 +25,7 @@ export function BoxHeader() {
   return (
     <>
         {/* Header */}
-        <div className="mt-[53px]">
+        <div className="mt-[60px]">
           <div className="px-6 pt-8 sm:px-10">
             <div className="flex h-[61px] items-center justify-between border-b border-slate-200 pb-4">
               <div className="flex items-center gap-4">

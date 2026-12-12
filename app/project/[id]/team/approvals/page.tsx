@@ -240,7 +240,7 @@ export default function TeamApprovalsPage() {
     <div className={`min-h-screen bg-white ${inter.className}`}>
 
       {/* ── Header (mismo patrón que accounting/approvals) ─────────────────── */}
-      <div className="mt-[53px] px-6 pt-8 sm:px-10">
+      <div className="mt-[60px] px-6 pt-8 sm:px-10">
         <PageHeader title={<>Aprobaciones {pendingCount > 0 && <span className="text-[15px] font-normal text-slate-400">{pendingCount}</span>}</>} />
         <div className="mt-6">
           <Segmented

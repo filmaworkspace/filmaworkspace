@@ -40,11 +40,11 @@ export function ExpenseDrawer() {
         {/* ═══════════════════════════════════════════════════════════════════════ */}
 
         {drawerExpense && (
-          <div className="fixed top-[53px] inset-x-0 bottom-0 z-30 bg-black/10 backdrop-blur-[1px]" onClick={closeDrawer} />
+          <div className="fixed top-[60px] inset-x-0 bottom-0 z-30 bg-black/10 backdrop-blur-[1px]" onClick={closeDrawer} />
         )}
 
         {/* Drawer — expands to double panel when preview is open */}
-        <div className={`fixed top-[53px] right-0 bg-white shadow-xl z-40 flex flex-col transition-all duration-300 ease-out ${drawerExpense ? "translate-x-0" : "translate-x-full"} ${drawerShowPreview ? "w-[900px]" : "w-[480px]"}`} style={{ height: "calc(100vh - 53px)" }}>
+        <div className={`fixed top-[60px] right-0 bg-white shadow-xl z-40 flex flex-col transition-all duration-300 ease-out ${drawerExpense ? "translate-x-0" : "translate-x-full"} ${drawerShowPreview ? "w-[900px]" : "w-[480px]"}`} style={{ height: "calc(100vh - 60px)" }}>
           {drawerExpense && (() => {
             const hasConflict = !!drawerExpense.conflictType;
             const conflictCfg = hasConflict ? CONFLICT_CONFIG[drawerExpense.conflictType!] : null;

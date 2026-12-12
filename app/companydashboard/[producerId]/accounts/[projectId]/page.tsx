@@ -578,7 +578,7 @@ export default function CompanyAccountsPage() {
   return (
     <div className={`min-h-screen bg-white ${inter.className}`}>
 
-      <div className="mt-[53px] flex">
+      <div className="mt-[60px] flex">
         {/* ── TABLE SIDE ─────────────────────────────────────────────────── */}
         <div className={`flex-1 transition-all ${selectedInvoice ? "mr-[52%]" : ""}`}>
 
@@ -685,7 +685,7 @@ export default function CompanyAccountsPage() {
 
         {/* ── SIDE PANEL ──────────────────────────────────────────────────── */}
         {selectedInvoice && (
-          <div className="fixed right-0 top-[53px] bottom-0 w-[52%] bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
+          <div className="fixed right-0 top-[60px] bottom-0 w-[52%] bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
 
             {/* Panel nav */}
             <div className="flex-shrink-0 bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">

@@ -362,7 +362,7 @@ export default function ReplaceDocumentPage() {
   return (
     <div className={`${inter.className} min-h-screen bg-white`}>
       {/* Header */}
-      <div className="mt-[53px]">
+      <div className="mt-[60px]">
         <div className="px-6 pt-8 sm:px-10">
           <div className="relative flex min-h-[44px] items-center justify-start border-b border-slate-200 pb-4">
             <Link

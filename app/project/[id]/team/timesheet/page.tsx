@@ -676,7 +676,7 @@ export default function ControlHorarioPage() {
     <div className={`min-h-screen bg-white ${inter.className}`}>
 
       {/* Header */}
-      <div className="mt-[53px] px-6 pt-8 sm:px-10">
+      <div className="mt-[60px] px-6 pt-8 sm:px-10">
         <PageHeader title="Control horario" actions={<>
 <button onClick={() => setShowConfig(true)}
                 className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors" title="Configuración">
