@@ -22,6 +22,7 @@ export default function ClientLayout({
 
   const isAuthPage =
     pathname === "/" ||
+    pathname === "/contacto" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/forgot-password" ||

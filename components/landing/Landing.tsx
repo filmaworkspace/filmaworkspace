@@ -3,19 +3,16 @@
 // Página de inicio pública. El marcado y la animación salen de la maqueta
 // aprobada; los estilos viven en landing.css, acotados bajo .lp.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
+import { LandingFooter, LandingNav } from "./Chrome";
 import "./landing.css";
-
-const SalesContactModal = dynamic(() => import("@/components/SalesContactModal"), { ssr: false });
 
 const IMG = "/landing";
 const CHIPS = ["Desglose por secuencia", "Plan con avisos", "Horas de luz", "Disponibilidad del reparto", "PDF y envío por email"];
 
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
-  const [demoOpen, setDemoOpen] = useState(false);
 
   useEffect(() => {
     const el = root.current;
@@ -23,25 +20,15 @@ export default function Landing() {
     return startMotion(el);
   }, []);
 
-  const demo = () => setDemoOpen(true);
-
   return (
     <div className="lp" ref={root}>
-      <div className="nav">
-        <div className="navin">
-          <img src="/logodark.svg" alt="Filma" />
-          <div style={{ display: "flex", gap: 4 }}>
-            <Link className="btn ghost" href="/login">Iniciar sesión</Link>
-            <Link className="btn dark" href="/register">Crear cuenta</Link>
-          </div>
-        </div>
-      </div>
+      <LandingNav />
 
       <main id="contenido">
         <div className="wrap hero">
           <h1 className="rv">Toda la producción,<br /><span className="g">en un solo lugar.</span></h1>
           <p className="rv sub">Del primer presupuesto al último día de rodaje.</p>
-          <div className="rv ctas"><button type="button" className="btn lg blue" onClick={demo}>Pedir una demo</button></div>
+          <div className="rv ctas"><Link className="btn lg blue" href="/contacto">Pedir una demo</Link></div>
         </div>
 
         <div className="stage" aria-hidden="true">
@@ -154,17 +141,11 @@ export default function Landing() {
             Tu próxima película empieza{" "}
             <span className="gg" style={{ backgroundImage: "linear-gradient(100deg,#2F52E0,#7B61FF,#E2762D,#2F52E0)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>aquí.</span>
           </h2>
-          <div className="rv ctas" style={{ marginTop: 36 }}><button type="button" className="btn lg blue" onClick={demo}>Pedir una demo</button></div>
+          <div className="rv ctas" style={{ marginTop: 36 }}><Link className="btn lg blue" href="/contacto">Pedir una demo</Link></div>
         </div>
       </main>
 
-      <footer className="wrap foot">
-        <img src="/logodark.svg" alt="Filma" />
-        <span>© {new Date().getFullYear()} Filma</span>
-        <span className="links"><Link href="/login">Iniciar sesión</Link><a href="mailto:ventas@filmaworkspace.com">Contacto</a></span>
-      </footer>
-
-      {demoOpen && <SalesContactModal open={demoOpen} onClose={() => setDemoOpen(false)} />}
+      <LandingFooter />
     </div>
   );
 }
