@@ -5,17 +5,16 @@
 
 import Image from "next/image";
 import { inter } from "@/lib/fonts";
-import { coverGradient } from "@/lib/projectCover";
 
 export const BRAND = "#2F52E0";
 
 
-// Titular del panel derecho.
+// Titular del panel derecho (el mismo de la página de inicio).
 const HEADLINE = (
   <>
     Toda la producción,
     <br />
-    en un solo lugar.
+    <span className="bg-gradient-to-r from-[#2F52E0] via-[#7B61FF] to-[#E2762D] bg-clip-text text-transparent">en un solo lugar.</span>
   </>
 );
 
@@ -32,8 +31,8 @@ export const authStyles = {
   iconButton:
     "absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50",
   primaryButton:
-    "group flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-[#F1F1F3] text-sm font-medium text-slate-900 transition " +
-    "hover:bg-[#E8E8EB] focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/10 disabled:cursor-not-allowed disabled:opacity-60",
+    "group flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#2F52E0] text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(47,82,224,0.8)] transition " +
+    "hover:-translate-y-px hover:bg-[#2846C4] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#2F52E0]/25 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60",
   link: "font-medium text-slate-900 underline-offset-2 hover:underline",
   title: "text-[1.75rem] font-semibold tracking-tight text-slate-900",
   footer: "mt-6 text-center text-sm text-slate-500",
@@ -75,36 +74,41 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
         <div aria-hidden="true" className="hidden h-4 lg:block" />
       </main>
 
-      {/* Panel visual (solo pantallas anchas) */}
-      <aside className="relative hidden lg:flex lg:w-1/2 flex-col items-center overflow-hidden px-10 py-7 xl:px-16">
-        {/* Fondo: degradado de luz suave en los tonos de la marca */}
+      {/* Panel visual (solo pantallas anchas): el estilo de la página de inicio */}
+      <aside className="relative m-3 hidden flex-col items-center overflow-hidden rounded-[28px] border border-slate-200/70 bg-[#F7F8FB] px-10 py-7 lg:flex lg:w-1/2 xl:px-16">
+        {/* Rejilla y luces de fondo */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          style={{ background: coverGradient() }}
+          style={{
+            backgroundImage: "linear-gradient(#E9ECF2 1px, transparent 1px), linear-gradient(90deg, #E9ECF2 1px, transparent 1px)",
+            backgroundSize: "44px 44px",
+            maskImage: "radial-gradient(70% 60% at 50% 45%, #000, transparent 80%)",
+            WebkitMaskImage: "radial-gradient(70% 60% at 50% 45%, #000, transparent 80%)",
+          }}
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 top-1/3 h-[420px] w-[620px] rotate-[-18deg] rounded-full blur-3xl"
-          style={{ background: "rgba(170,205,225,0.35)" }}
-        />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-0 h-[420px] w-[520px] rounded-full blur-3xl" style={{ background: "rgba(47,82,224,0.22)" }} />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 bottom-10 h-[380px] w-[460px] rounded-full blur-3xl" style={{ background: "rgba(226,118,45,0.16)" }} />
 
         {/* Hueco del alto del logo de la izquierda */}
         <div aria-hidden="true" className="h-[22px]" />
 
-        {/* Titular */}
+        {/* Titular, a la altura del formulario */}
         <div className="relative z-10 flex w-full max-w-[600px] flex-1 items-center justify-center pb-[9vh] pt-8">
-          <h2 className="text-center text-4xl font-semibold leading-[1.1] tracking-tight text-white xl:text-5xl">
+          <h2 className="text-balance text-center text-4xl font-bold leading-[1.02] tracking-[-0.035em] text-slate-950 xl:text-[3.25rem]">
             {HEADLINE}
           </h2>
         </div>
 
-        {/* Marca, abajo y separada por una línea */}
-        <div className="relative z-10 w-full max-w-[600px]">
-          <p className="h-4 text-center text-xs leading-4 text-white/70">
-            © {new Date().getFullYear()} Filma Workspace
-          </p>
+        {/* Captura de la app, inclinada y asomando por abajo */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] [perspective:1800px]">
+          <div className="absolute left-1/2 top-0 w-[86%] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_40px_80px_-30px_rgba(15,23,42,0.45)] [transform-origin:50%_0] [transform:translateX(-50%)_rotateX(16deg)]">
+            <Image src="/auth/panel.webp" alt="" width={1600} height={833} className="h-auto w-full" priority />
+          </div>
         </div>
+
+        {/* Hueco del alto del pie de la izquierda */}
+        <div aria-hidden="true" className="h-4" />
       </aside>
     </div>
   );
