@@ -230,15 +230,14 @@
 
 
 /* Slate: plan y presupuesto en grande, el resto debajo */
-.lp .sbig{display:grid;gap:16px;margin-top:56px}
-.lp .dcell.big{height:580px}
-.lp .dcell.big .im{width:1180px;top:96px}
-.lp .dcell.big.bud .im{width:900px}
-.lp .dcell.big .paper{width:300px}
-.lp .dcell.big .paper.p1{right:300px;top:120px}
-.lp .dcell.big .paper.p2{right:60px;top:150px}
-.lp .dcell.big .files{bottom:28px}
-.lp .dcell.big .file{font-size:13.5px;padding:8px 14px 8px 8px}
+.lp .sbig{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:56px}
+.lp .dcell.big{height:480px}
+.lp .dcell.big .im{width:960px;top:84px}
+.lp .dcell.big.bud .im{width:780px}
+.lp .dcell.big .paper{width:230px}
+.lp .dcell.big .paper.p1{right:170px;top:110px}
+.lp .dcell.big .paper.p2{right:28px;top:135px}
+.lp .dcell.big .files{bottom:24px}
 .lp .strio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
 .lp .dcell.small{height:320px}
 .lp .dcell.small .cap{padding:24px 24px 0}
@@ -325,10 +324,12 @@
 
 @media (max-width:1180px){
   .lp .strio{grid-template-columns:1fr 1fr}
+  .lp .dcell.big .files{left:14px;right:14px;gap:6px;flex-wrap:wrap}
+  .lp .dcell.big .file{font-size:11.5px;padding:5px 10px 5px 5px}
   .lp .strio .dcell:first-child{grid-column:span 2}
 }
 @media (max-width:860px){
-  .lp .sbig{margin-top:36px}
+  .lp .sbig{margin-top:36px;grid-template-columns:1fr}
   .lp .dcell.big{height:420px}
   .lp .dcell.big .im{width:760px;top:84px}
   .lp .dcell.big.bud .im{width:600px}
