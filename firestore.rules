@@ -268,6 +268,12 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
+      // Biblioteca personal de presupuesto (Slate): globales, cargas sociales
+      // y unidades que el usuario reutiliza entre borradores. Solo suya.
+      match /budgetLibrary/{docId} {
+        allow read, write: if isSignedIn() && request.auth.uid == userId;
+      }
+
       match /messages/{messageId} {
         allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
         allow create: if isAdmin();

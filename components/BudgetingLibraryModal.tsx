@@ -13,11 +13,13 @@ import BudgetingGlobalsPanel from "@/components/BudgetingGlobalsPanel";
 import BudgetingSettingsList from "@/components/BudgetingSettingsList";
 import BudgetingUnitsPanel from "@/components/BudgetingUnitsPanel";
 import BudgetingVersionsPanel from "@/components/BudgetingVersionsPanel";
+import BudgetCurrenciesPanel from "@/components/slate/BudgetCurrenciesPanel";
+import BudgetPersonalLibraryPanel from "@/components/slate/BudgetPersonalLibraryPanel";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 
 const ACCENT = "#E2762D";
 
-export type BudgetingLibraryTab = "categories" | "phases" | "fringes" | "globals" | "units" | "versions";
+export type BudgetingLibraryTab = "categories" | "phases" | "fringes" | "globals" | "units" | "currencies" | "versions" | "mine";
 
 const TABS: { id: BudgetingLibraryTab; label: string }[] = [
   { id: "categories", label: "Categorías" },
@@ -25,7 +27,9 @@ const TABS: { id: BudgetingLibraryTab; label: string }[] = [
   { id: "fringes", label: "Cargas sociales" },
   { id: "globals", label: "Globales" },
   { id: "units", label: "Unidades" },
+  { id: "currencies", label: "Monedas" },
   { id: "versions", label: "Versiones" },
+  { id: "mine", label: "Mi biblioteca" },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -60,6 +64,8 @@ export default function BudgetingLibraryModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
@@ -98,7 +104,9 @@ export default function BudgetingLibraryModal({
             {tab === "fringes" && <BudgetingFringesPanel draftId={draftId} />}
             {tab === "globals" && <BudgetingGlobalsPanel draftId={draftId} />}
             {tab === "units" && <BudgetingUnitsPanel draftId={draftId} />}
+            {tab === "currencies" && <BudgetCurrenciesPanel draftId={draftId} />}
             {tab === "versions" && <BudgetingVersionsPanel draftId={draftId} />}
+            {tab === "mine" && <BudgetPersonalLibraryPanel draftId={draftId} />}
           </div>
         </div>
       </div>

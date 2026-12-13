@@ -17,7 +17,7 @@ import SlateRail, { type SlateSection } from "@/components/slate/SlateSidebar";
 import PeopleModal from "@/components/slate/PeopleModal";
 import { usePresence } from "@/lib/slate/presence";
 
-const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "versions"];
+const LIBRARY_TABS: BudgetingLibraryTab[] = ["categories", "phases", "fringes", "globals", "units", "currencies", "versions", "mine"];
 const SECTIONS: SlateSection[] = ["ficha", "guion", "desglose", "personajes", "localizaciones", "necesidades", "equipo", "plan", "disponibilidad", "orden"];
 
 // ─────────────────────────────────────────────────────────────────────────────
