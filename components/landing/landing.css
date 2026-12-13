@@ -237,7 +237,9 @@
 .lp .dcell.big .paper{width:230px}
 .lp .dcell.big .paper.p1{right:170px;top:110px}
 .lp .dcell.big .paper.p2{right:28px;top:135px}
-.lp .dcell.big .files{bottom:24px}
+.lp .dcell.big .files{bottom:24px;gap:6px}
+.lp .dcell.big .file{font-size:11.5px;gap:7px;padding:5px 10px 5px 5px;border-radius:11px}
+.lp .dcell.big .file i{font-size:9px;padding:4px 5px;border-radius:6px}
 .lp .strio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
 .lp .dcell.small{height:320px}
 .lp .dcell.small .cap{padding:24px 24px 0}
