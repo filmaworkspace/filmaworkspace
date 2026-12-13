@@ -35,17 +35,17 @@ export default function Landing() {
           <div className="glow" />
           <div className="persp">
             <div className="tilt">
-              <div className="shot front"><img src={`${IMG}/c-acc.webp`} alt="" /></div>
+              <div className="shot front"><HeroPanel /></div>
             </div>
-            <div className="float f1 bob" data-appr="">
-              <div className="t"><span>Aprobación</span><span>PO-0004</span></div>
-              <div className="n">Rental Norte · 4.850,00 €</div>
-              <div className="row"><span className="no">Rechazar</span><span className="ok">Aprobar</span></div>
+            <div className="float f1 bob" data-note="">
+              <div className="t"><span data-nt="">Slate</span><span data-nc="">Día 13</span></div>
+              <div className="n" data-nn="">Orden de rodaje enviada</div>
+              <div className="s" data-ns="">42 personas · Llamada 07:30</div>
             </div>
             <div className="float f3 bob2">
-              <span style={{ fontWeight: 600 }}>04 Equipo técnico</span>
+              <span style={{ fontWeight: 600 }}>Horas recibidas hoy</span>
               <span className="bar"><i data-bar="" /></span>
-              <span style={{ color: "#64748B", width: 38, textAlign: "right" }} data-barn="">0 %</span>
+              <span style={{ color: "#64748B", width: 44, textAlign: "right" }} data-barn="">0/42</span>
             </div>
           </div>
         </div>
@@ -165,6 +165,63 @@ export default function Landing() {
 }
 
 // DOOD ilustrativo: quién trabaja cada día de rodaje.
+const COVERS = [
+  "radial-gradient(70% 90% at 85% 10%,rgba(255,180,110,.95),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(226,118,45,.75),transparent 70%),linear-gradient(160deg,#4A5FA0,#2A3F78 50%,#1A2850)",
+  "radial-gradient(70% 90% at 85% 10%,rgba(190,170,255,.95),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(123,97,255,.75),transparent 70%),linear-gradient(160deg,#4B55B8,#2F3590 50%,#1C1F5C)",
+  "radial-gradient(70% 90% at 85% 10%,rgba(140,230,215,.95),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(40,170,190,.7),transparent 70%),linear-gradient(160deg,#2E7A86,#1D5866 50%,#123A46)",
+  "radial-gradient(70% 90% at 85% 10%,rgba(255,170,200,.9),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(150,110,230,.75),transparent 70%),linear-gradient(160deg,#5A4A9A,#3B3278 50%,#241F52)",
+  "radial-gradient(70% 90% at 85% 10%,rgba(210,240,150,.9),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(107,163,25,.75),transparent 70%),linear-gradient(160deg,#3E6A4A,#2A4E38 50%,#183226)",
+  "radial-gradient(70% 90% at 85% 10%,rgba(150,210,255,.95),transparent 65%),radial-gradient(60% 80% at 5% 100%,rgba(47,82,224,.75),transparent 70%),linear-gradient(160deg,#2F6AA0,#1F4A7E 50%,#132E54)",
+];
+const PROJECTS: { name: string; prod: string; phase: string; live?: boolean; env: ("a" | "t")[]; badge?: number }[] = [
+  { name: "El último faro", prod: "Lumen Films", phase: "Rodaje", live: true, env: ["a", "t"], badge: 3 },
+  { name: "La última luz", prod: "Norte Audiovisual", phase: "Preproducción", env: ["a", "t"] },
+  { name: "Mareas", prod: "Bruma Cine", phase: "Postproducción", env: ["a"] },
+  { name: "Los años del ruido", prod: "Lumen Films", phase: "Rodaje", live: true, env: ["a", "t"] },
+  { name: "Casa vacía", prod: "Sal Producciones", phase: "Desarrollo", env: ["a"] },
+  { name: "Norte", prod: "Norte Audiovisual", phase: "Preproducción", env: ["a", "t"] },
+];
+const ENV_LABEL = { a: "Contabilidad", t: "Equipo" };
+
+/** Panel de proyectos de la portada: maqueta en HTML, animada desde startMotion. */
+function HeroPanel() {
+  return (
+    <div className="pnl" data-pnl="">
+      <div className="ptop">
+        <img src="/logodark.svg" alt="" />
+        <div className="pright">
+          <span className="pbell"><i data-bell="">3</i></span>
+          <span className="pav" style={{ background: "#2F52E0" }}>AP</span>
+        </div>
+      </div>
+      <div className="pbody">
+        <div className="pmain">
+          <div className="phead"><b>Proyectos</b><span>6</span><em>Todas las fases</em></div>
+          <div className="pgrid">
+            {PROJECTS.map((p, i) => (
+              <div className="pcard" key={p.name} style={{ ["--i" as string]: i }}>
+                <div className="pcov" style={{ background: COVERS[i] }}>
+                  <span className="pph">{p.live && <i className="plive" />}{p.phase}</span>
+                  {p.badge && <span className="pbadge" data-badge="">{p.badge}</span>}
+                </div>
+                <div className="pinfo">
+                  <b>{p.name}</b>
+                  <span>{p.prod}</span>
+                  <div className="penv">{p.env.map((e) => <em key={e} className={`e-${e}`}>{ENV_LABEL[e]}</em>)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="pside">
+          <div className="pshead"><i className="plive" />Ahora</div>
+          <div className="pfeed" data-feed="" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const DOOD_CAST = ["Hugo Ferrán", "Irene Valdés", "Carla Ostiz", "Joan Brisa", "Ramón Escudé", "Vera Amil"];
 const DOOD_ROWS = [
   "SW W W H W W WF . . .",
@@ -197,7 +254,7 @@ function Dood() {
 function startMotion(root: HTMLElement): () => void {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const intervals: ReturnType<typeof setInterval>[] = [];
-  const observers: IntersectionObserver[] = [];
+  const observers: { disconnect(): void }[] = [];
   let raf = 0;
   let alive = true;
   const later = (fn: () => void, ms: number) => {
@@ -238,6 +295,17 @@ function startMotion(root: HTMLElement): () => void {
     io.observe(el);
   });
 
+  // El panel del hero se dibuja a 1040 px y se escala al ancho disponible
+  const pnl = q("[data-pnl]");
+  if (pnl) {
+    const fit = () => pnl.style.setProperty("--s", String(pnl.parentElement!.clientWidth / 1040));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(pnl.parentElement!);
+    observers.push(ro);
+    requestAnimationFrame(() => pnl.classList.add("on"));
+  }
+
   // El presupuesto de Slate se anima al entrar (clase .in en .bud ya la pone .rv)
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return cleanup;
 
@@ -251,7 +319,8 @@ function startMotion(root: HTMLElement): () => void {
     const y = scrollY;
     const k = Math.min(1, y / 520);
     if (tilt) tilt.style.transform = `rotateX(${14 * (1 - k)}deg) scale(${0.94 + 0.06 * k}) translate(${mx * -6}px,${my * -6}px)`;
-    floats.forEach((f, i) => { const d = i ? 22 : 30; f.style.transform = `translate(${mx * d}px,${my * d - y * (i ? 0.12 : 0.2)}px)`; });
+    if (innerWidth > 860) floats.forEach((f, i) => { const d = i ? 22 : 30; f.style.transform = `translate(${mx * d}px,${my * d - y * (i ? 0.12 : 0.2)}px)`; });
+    else floats.forEach((f) => { f.style.transform = ""; });
     ims.forEach((im) => {
       const r = im.parentElement!.getBoundingClientRect();
       if (r.bottom < -200 || r.top > innerHeight + 200) return;
@@ -269,41 +338,90 @@ function startMotion(root: HTMLElement): () => void {
   addEventListener("scroll", onScroll, { passive: true });
   raf = requestAnimationFrame(frame);
 
-  // Tarjeta de aprobación en bucle y barra de presupuesto
-  const ap = q("[data-appr]");
+  // Aviso flotante que va pasando por los tres entornos
+  const note = q("[data-note]");
+  if (note) {
+    const NOTES = [
+      ["Slate", "Día 13", "Orden de rodaje enviada", "42 personas · Llamada 07:30", "#E2762D"],
+      ["Equipo", "Hoy", "Horas enviadas · Sara Ibáñez", "11 h · Dieta · Km", "#6BA319"],
+      ["Contabilidad", "PO-0012", "Aprobada · Rental Norte", "4.850,00 € · Equipo técnico", "#2F52E0"],
+    ];
+    const parts = ["[data-nt]", "[data-nc]", "[data-nn]", "[data-ns]"].map((x) => note.querySelector<HTMLElement>(x)!);
+    let ni = 0;
+    const paint = () => { const d = NOTES[ni]; parts.forEach((el, j) => { el.textContent = d[j]; }); note.style.setProperty("--nc", d[4]); };
+    paint();
+    intervals.push(setInterval(() => {
+      note.classList.add("swap");
+      later(() => { ni = (ni + 1) % NOTES.length; paint(); note.classList.remove("swap"); }, 320);
+    }, 3200));
+  }
+
+  // Barra de horas recibidas
   const bi = q("[data-bar]");
   const bn = q("[data-barn]");
-  if (ap && bi && bn) {
-    const pos = ["PO-0004", "PO-0005", "FAC-0003"];
-    const who = ["Rental Norte · 4.850,00 €", "Cocina Móvil · 1.920,50 €", "Luces del Norte · 2.300,00 €"];
-    const pct = [62, 71, 78];
-    let n = 0;
+  if (bi && bn) {
     let cur = 0;
-    const ok = ap.querySelector<HTMLElement>(".ok")!;
     const setBar = (v: number) => {
-      bi.style.width = `${v}%`;
+      bi.style.width = `${(v / 42) * 100}%`;
       const s = cur;
       const t0 = performance.now();
       const st = (t: number) => {
         if (!alive) return;
         const qq = Math.min(1, (t - t0) / 1400);
-        bn.textContent = `${Math.round(s + (v - s) * (1 - Math.pow(1 - qq, 3)))} %`;
+        bn.textContent = `${Math.round(s + (v - s) * (1 - Math.pow(1 - qq, 3)))}/42`;
         if (qq < 1) requestAnimationFrame(st); else cur = v;
       };
       requestAnimationFrame(st);
     };
-    later(() => setBar(62), 900);
+    const seq = [29, 33, 36, 38, 41, 42];
+    let bi2 = 0;
+    later(() => setBar(seq[0]), 900);
+    intervals.push(setInterval(() => { bi2 = (bi2 + 1) % seq.length; setBar(seq[bi2]); }, 2600));
+  }
+
+  // Actividad en directo del panel
+  const feed = q("[data-feed]");
+  if (feed) {
+    const ITEMS: [string, string, string][] = [
+      ["s", "Orden de rodaje enviada", "Slate · Día 13 · 42 personas"],
+      ["a", "PO-0012 aprobada", "Rental Norte · 4.850,00 €"],
+      ["t", "Sara Ibáñez envió sus horas", "11 h · El último faro"],
+      ["s", "Irene Valdés confirmó fechas", "Slate · Disponibilidad"],
+      ["a", "Factura FAC-0021 pagada", "Cocina Móvil · 1.920,50 €"],
+      ["t", "3 altas nuevas en el equipo", "Los años del ruido"],
+      ["s", "Plan de rodaje actualizado", "Slate · Versión 4"],
+      ["a", "Presupuesto al 71 %", "Mareas · Cierre"],
+      ["t", "Nóminas de la semana listas", "El último faro"],
+    ];
+    const ago = ["ahora", "1 min", "3 min", "6 min", "9 min"];
+    let fi = 0;
+    const add = (anim: boolean) => {
+      const [e, t, sub] = ITEMS[fi % ITEMS.length];
+      fi++;
+      const row = document.createElement("div");
+      row.className = `pfi e-${e}${anim ? " new" : ""}`;
+      row.innerHTML = `<i></i><div><b></b><span></span></div><em></em>`;
+      row.querySelector("b")!.textContent = t;
+      row.querySelector("span")!.textContent = sub;
+      feed.prepend(row);
+      Array.from(feed.children).forEach((c, j) => {
+        (c.querySelector("em") as HTMLElement).textContent = ago[j] ?? "";
+        if (j >= 5) c.remove();
+      });
+    };
+    for (let j = 0; j < 5; j++) add(false);
+    intervals.push(setInterval(() => add(true), 2400));
+  }
+
+  // Avisos pendientes que suben de vez en cuando
+  const bell = q("[data-bell]");
+  const badge = q("[data-badge]");
+  if (bell && badge) {
+    let nb = 3;
     intervals.push(setInterval(() => {
-      ap.classList.add("press");
-      later(() => { ap.classList.remove("press"); ap.classList.add("apd"); ok.textContent = "Aprobada ✓"; setBar(pct[(n + 1) % 3]); }, 250);
-      later(() => {
-        n = (n + 1) % 3;
-        const a = ap.querySelector<HTMLElement>(".n")!;
-        const b = ap.querySelector<HTMLElement>(".t span:last-child")!;
-        a.style.opacity = b.style.opacity = "0";
-        later(() => { a.textContent = who[n]; b.textContent = pos[n]; a.style.opacity = b.style.opacity = "1"; ap.classList.remove("apd"); ok.textContent = "Aprobar"; }, 300);
-      }, 1900);
-    }, 3600));
+      nb = nb >= 6 ? 3 : nb + 1;
+      [bell, badge].forEach((el) => { el.textContent = String(nb); el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });
+    }, 4800));
   }
 
   // Flujo de aprobación
