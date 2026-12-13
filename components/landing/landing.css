@@ -48,7 +48,7 @@
 .lp .trust{padding:40px 0 20px;text-align:center;color:#94A3B8;font-size:13px}
 .lp section{padding:120px 0}
 .lp .kick{font-size:13px;font-weight:600;color:#2F52E0}
-.lp h2{font-size:56px;letter-spacing:-.04em;line-height:1.02;font-weight:700;margin-top:14px;max-width:760px}
+.lp h2{font-size:56px;letter-spacing:-.04em;line-height:1.02;font-weight:700;margin-top:14px;max-width:none}
 .lp .lead{font-size:18px;color:#475569;margin-top:18px;max-width:520px;line-height:1.55}
 .lp .bento{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:300px;gap:16px;margin-top:56px}
 .lp .cell{position:relative;border-radius:24px;overflow:hidden;background:#F6F7F9;border:1px solid #EEF0F3}
