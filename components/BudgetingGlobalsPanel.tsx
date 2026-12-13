@@ -11,6 +11,7 @@ import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore"
 import { AlertCircle, Folder, Pencil, Plus, Sigma, Trash2, X } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
+import { recomputeFormulaLines } from "@/lib/slate/currency";
 import { useUser } from "@/contexts/UserContext";
 import {
   BTN_LIGHT, BudgetingDraft, BudgetingFolder, BudgetingGlobal, BudgetingScenario, ICON_BTN_LIGHT,
@@ -167,6 +168,7 @@ export default function BudgetingGlobalsPanel({ draftId }: { draftId: string }) 
       const next = modalItem ? globals.map((g) => (g.id === modalItem.id ? entry : g)) : [...globals, entry];
       await persist({ globals: next });
       setModalItem(undefined);
+      await recomputeFormulaLines(draftId, next);
     } finally {
       setSaving(false);
     }
@@ -176,7 +178,9 @@ export default function BudgetingGlobalsPanel({ draftId }: { draftId: string }) 
     if (!deleteTarget) return;
     setSaving(true);
     try {
-      await persist({ globals: globals.filter((g) => g.id !== deleteTarget.id) });
+      const next = globals.filter((g) => g.id !== deleteTarget.id);
+      await persist({ globals: next });
+      await recomputeFormulaLines(draftId, next);
       setDeleteTarget(null);
     } finally {
       setSaving(false);

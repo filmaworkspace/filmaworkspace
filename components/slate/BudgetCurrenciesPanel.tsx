@@ -50,14 +50,14 @@ export default function BudgetCurrenciesPanel({ draftId }: { draftId: string }) 
     const next = list.map((x) => (x.code === code ? { ...x, rate: n } : x));
     await save(next);
     setStatus(`Recalculando líneas en ${code}…`);
-    const count = await recomputeCurrencyLines(draftId, { ...draft, currencies: next }, code, n);
+    const count = await recomputeCurrencyLines(draftId, draft, code, n);
     setStatus(count ? `${count} ${count === 1 ? "línea actualizada" : "líneas actualizadas"} con el nuevo cambio de ${code}` : null);
   };
   const remove = async (code: string) => {
     const next = list.filter((x) => x.code !== code);
     await save(next);
     setStatus(`Pasando las líneas en ${code} a ${base}…`);
-    const count = await recomputeCurrencyLines(draftId, { ...draft, currencies: next }, code, null);
+    const count = await recomputeCurrencyLines(draftId, draft, code, null);
     setStatus(count ? `${count} ${count === 1 ? "línea pasa" : "líneas pasan"} a ${base} con la misma tarifa` : null);
   };
 
