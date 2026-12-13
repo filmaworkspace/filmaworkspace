@@ -100,7 +100,7 @@
 .lp .team .kick{color:#6BA319}
 .lp .tgrid{display:grid;grid-template-columns:380px 1fr;gap:56px;margin-top:64px;align-items:start}
 .lp .tphone{position:sticky;top:120px;width:340px;margin:0 auto;border-radius:52px;padding:12px;background:#0B0F1A;box-shadow:0 0 0 1px #1f2937,0 50px 90px -30px rgba(15,23,42,.55)}
-.lp .tphone .notch{position:absolute;left:50%;top:22px;width:96px;height:26px;border-radius:20px;background:#0B0F1A;transform:translateX(-50%);z-index:3}
+.lp .tphone .notch{position:absolute;left:50%;top:22px;width:96px;height:26px;border-radius:20px;background:#0B0F1A;transform:translateX(-50%);z-index:10}
 .lp .scr{position:relative;height:660px;border-radius:41px;overflow:hidden;background:#F4F5F8}
 .lp .ftop{padding:58px 22px 22px;background:linear-gradient(150deg,#4E7E0F,#6BA319 65%,#86B83A);color:#fff}
 .lp .ftop .pj{font-size:12px;opacity:.8}
