@@ -19,7 +19,7 @@ import {
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import {
   AlertCircle, BookmarkPlus, Check, ChevronRight, Copy,
-  Download, FileText, GitCompare, History, MoreHorizontal, Plus, Search, Trash2, X,
+  Download, FileText, GitCompare, Link2, History, MoreHorizontal, Plus, Search, Trash2, X,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -35,6 +35,7 @@ import { downloadBudgetExcel, downloadBudgetPdf } from "@/lib/budgetingReports";
 import BudgetingColumnsMenu from "@/components/BudgetingColumnsMenu";
 import BudgetingFringeLineRow from "@/components/BudgetingFringeLineRow";
 import BudgetingRowContextMenu, { BudgetingRowContextMenuState } from "@/components/BudgetingRowContextMenu";
+import BudgetShareModal from "@/components/slate/BudgetShareModal";
 import BudgetingPhantomRow from "@/components/BudgetingPhantomRow";
 import BudgetingDragHandle from "@/components/BudgetingDragHandle";
 import BudgetingFloatingMenu from "@/components/BudgetingFloatingMenu";
@@ -319,6 +320,7 @@ export default function BudgetingTopPage() {
   // "Enviar a proyecto" se queda fuera, como botón propio, por ser la acción
   // principal de cierre de un presupuesto.
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onClick = (e: MouseEvent) => { if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setMoreMenuOpen(false); };
@@ -1064,6 +1066,9 @@ export default function BudgetingTopPage() {
               className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
           </div>
 
+          <button onClick={() => setShowShareModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
+            <Link2 size={14} /> Enlace
+          </button>
           <button onClick={() => setShowReportsModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
             <FileText size={14} /> Reportes
           </button>
@@ -1326,6 +1331,7 @@ export default function BudgetingTopPage() {
         )}
       </SlateModal>
 
+      <BudgetShareModal draftId={draftId} open={showShareModal} onClose={() => setShowShareModal(false)} />
       <BudgetingReportsModal
         open={showReportsModal}
         onClose={() => setShowReportsModal(false)}

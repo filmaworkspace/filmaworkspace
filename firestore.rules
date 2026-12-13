@@ -298,6 +298,11 @@ service cloud.firestore {
 
     // ── Enlaces para auditores ──
     // El auditor no entra aquí: su acceso pasa por el servidor (api/audit).
+    // Enlaces de solo lectura de presupuestos de Slate: solo por el servidor.
+    match /budgetShares/{shareId} {
+      allow read, write: if false;
+    }
+
     match /auditLinks/{linkId} {
       allow read: if isSignedIn() && accSeesAll(resource.data.projectId);
       allow create: if isSignedIn() && accSeesAll(request.resource.data.projectId) &&
