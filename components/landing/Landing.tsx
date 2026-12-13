@@ -9,7 +9,7 @@ import { LandingFooter, LandingNav } from "./Chrome";
 import "./landing.css";
 
 const IMG = "/landing";
-const CHIPS = ["Desglose por secuencia", "Plan con avisos", "Horas de luz", "Disponibilidad del reparto", "PDF y envío por email"];
+const CHIPS = ["Plan con avisos", "Horas de luz", "Disponibilidad del reparto", "DOOD", "Órdenes de rodaje por email", "Exportar a PDF y Excel"];
 
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
@@ -119,18 +119,32 @@ export default function Landing() {
                 {[0, 1, 2].flatMap((r) => CHIPS.map((c) => <span key={`${r}-${c}`} className="chip">{c}</span>))}
               </div>
             </div>
-            <div className="rv sstage">
-              <div className="shot"><img src={`${IMG}/c-orden.webp`} alt="Orden de rodaje" loading="lazy" /></div>
-              <div className="phone"><img src={`${IMG}/m-orden.webp`} alt="Orden de rodaje en el móvil" loading="lazy" /></div>
-            </div>
-            <div className="duo">
-              <div className="rv dcell"><div className="cap"><h3>Plan de rodaje</h3></div><div className="im"><img src={`${IMG}/c-plan2.webp`} alt="Plan de rodaje por días" loading="lazy" /></div></div>
-              <div className="rv dcell bud">
+            <div className="sbig">
+              <div className="rv dcell big">
+                <div className="cap"><h3>Plan de rodaje</h3></div>
+                <div className="im"><img src={`${IMG}/c-plan2.webp`} alt="Plan de rodaje por días" loading="lazy" /></div>
+              </div>
+              <div className="rv dcell big bud">
                 <div className="cap"><h3>Presupuesto</h3></div>
                 <div className="im"><img src={`${IMG}/c-sbud.webp`} alt="Presupuesto por capítulos" loading="lazy" /></div>
                 <div className="paper p1"><img src={`${IMG}/pdf-top.webp`} alt="" loading="lazy" /></div>
                 <div className="paper p2"><img src={`${IMG}/pdf-det.webp`} alt="" loading="lazy" /></div>
                 <div className="files"><span className="file"><i>PDF</i>Presupuesto.pdf</span><span className="file"><i>XLS</i>Presupuesto.xlsx</span><span className="file"><i>FWB</i>El último faro.fwb</span></div>
+              </div>
+            </div>
+            <div className="strio">
+              <div className="rv dcell small">
+                <div className="cap"><h3>Desglose</h3></div>
+                <div className="im"><img src={`${IMG}/c-desglose.webp`} alt="Desglose por secuencia" loading="lazy" /></div>
+              </div>
+              <div className="rv dcell small">
+                <div className="cap"><h3>DOOD</h3></div>
+                <Dood />
+              </div>
+              <div className="rv dcell small orden">
+                <div className="cap"><h3>Órdenes de rodaje</h3></div>
+                <div className="im"><img src={`${IMG}/c-orden.webp`} alt="Orden de rodaje" loading="lazy" /></div>
+                <div className="mini-phone"><img src={`${IMG}/m-orden.webp`} alt="Orden de rodaje en el móvil" loading="lazy" /></div>
               </div>
             </div>
           </div>
@@ -146,6 +160,33 @@ export default function Landing() {
       </main>
 
       <LandingFooter />
+    </div>
+  );
+}
+
+// DOOD ilustrativo: quién trabaja cada día de rodaje.
+const DOOD_CAST = ["Hugo Ferrán", "Irene Valdés", "Carla Ostiz", "Joan Brisa", "Ramón Escudé", "Vera Amil"];
+const DOOD_ROWS = [
+  "SW W W H W W WF . . .",
+  "SW W . W W H W W WF .",
+  ". SW W W . . W WF . .",
+  ". . SW W W WF . . . .",
+  ". . . . SW W H W WF .",
+  ". . . . . . SW W W WF",
+].map((r) => r.split(" "));
+
+function Dood() {
+  return (
+    <div className="dood" aria-hidden="true">
+      <div className="dr dh"><span className="dn" />{Array.from({ length: 10 }, (_, d) => <span key={d} className="dc">{d + 1}</span>)}</div>
+      {DOOD_CAST.map((name, r) => (
+        <div key={name} className="dr">
+          <span className="dn">{name}</span>
+          {DOOD_ROWS[r].map((c, d) => (
+            <span key={d} className={`dc ${c === "." ? "" : `k-${c.toLowerCase()}`}`} style={{ ["--i" as string]: r * 10 + d }}>{c === "." ? "" : c}</span>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -215,7 +256,7 @@ function startMotion(root: HTMLElement): () => void {
       const r = im.parentElement!.getBoundingClientRect();
       if (r.bottom < -200 || r.top > innerHeight + 200) return;
       const p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
-      im.style.translate = `0 ${p * 30}px`;
+      im.style.translate = `0 ${p * (innerWidth > 860 ? 30 : 12)}px`;
     });
     if (phone && sshot && innerWidth > 860) {
       const r = phone.parentElement!.getBoundingClientRect();
