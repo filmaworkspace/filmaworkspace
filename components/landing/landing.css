@@ -128,7 +128,7 @@
 .lp .xtra i{font-style:normal;flex:none;width:50px;height:50px;border-radius:14px;background:#E2762D;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
 .lp .xtra.on i{animation:lp-pop .6s .2s}
 @keyframes lp-pop{50%{transform:scale(1.15) rotate(-4deg)}}
-.lp .xtra b{display:block;font-size:13.5px;color:#9A3F0D}
+.lp .xtra b{display:block;font-size:14.5px;color:#9A3F0D}
 .lp .xtra span{display:block;font-size:12px;color:#B45A24;margin-top:2px;line-height:1.35}
 .lp .obs{margin-top:10px;background:#fff;border-radius:14px;padding:12px 14px;font-size:12.5px;min-height:64px}
 .lp .obs span{display:block;color:#94A3B8;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}

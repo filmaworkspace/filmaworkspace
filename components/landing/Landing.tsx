@@ -90,7 +90,7 @@ export default function Landing() {
                         <div className="tot" data-k="tot">0 h <span>trabajadas</span></div>
                       </div>
                       <div className="tchips"><div className="tchip" data-k="c">Comida</div><div className="tchip" data-k="d">Dieta</div><div className="tchip" data-k="km">Km</div></div>
-                      <div className="xtra" data-k="x"><i>+1 h</i><div><b>Hora extra de cámara</b><span>Tu jornada pactada es de 10 h. La añadimos a tu nómina.</span></div></div>
+                      <div className="xtra" data-k="x"><i>+1 h</i><div><b>Hora extra de cámara</b></div></div>
                       <div className="send" data-k="send">Enviar mis horas</div>
                     </div>
                     <div className="tap" data-k="tap" />
