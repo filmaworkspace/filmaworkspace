@@ -16,7 +16,7 @@ import {
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import {
   AlertCircle, AlignLeft, Asterisk, ArrowUpRight, Box, Check, ChevronRight, Copy,
-  DollarSign, Equal, Eye, EyeOff, Hash, List, Lock, MessageSquare, MoreVertical, Percent, Ruler, Search, Settings2, Sigma, SlidersHorizontal, Tag, Trash2, X,
+  DollarSign, Equal, Eye, EyeOff, Hash, Keyboard, List, Lock, MessageSquare, MoreVertical, Percent, Ruler, Search, Settings2, Sigma, SlidersHorizontal, Tag, Trash2, X,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -25,7 +25,7 @@ import {
   BTN_LIGHT_ACTIVE, BudgetingAccount, BudgetingDetailColumnsConfig, BudgetingDetailLine, BudgetingDraft, BudgetingFolder, BudgetingFringe, BudgetingFringeVisibility,
   BudgetingLineRoute, BudgetingSubchapter, CELL_INPUT, DEFAULT_DETAIL_COLUMNS_CONFIG, DEFAULT_FRINGE_VISIBILITY, DEFAULT_RECEIVED_LABEL, DEFAULT_TEXT_LINE_COLOR, DETAIL_STAT_COLUMN_PX, DetailStatColumnWidth, FringeGroupTarget,
   BudgetingUnit, DEFAULT_UNITS, clearBudgetingClipboard, computeFringeExtras, computeLineTotal, evaluateFieldExpr,
-  fmtCurrency, fmtDecimal, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, isPlainNumber, lineFringeBreakdown, nextOrderValue, orderAfter, pluralizeUnit, resolveGlobals, setBudgetingClipboard, sortByOrder, subchapterTotal,
+  fmtCurrency, fmtDecimal, focusBudgetingRowField, focusBudgetingSiblingField, fxFor, getBudgetingClipboard, ROW_DENSITY_LABELS, type RowDensity, groupFringeSumsByFolder, isPlainNumber, lineFringeBreakdown, orderAfter, pluralizeUnit, resolveGlobals, setBudgetingClipboard, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
 import BudgetingFormulaInput from "@/components/BudgetingFormulaInput";
 import BudgetingUnitInput from "@/components/BudgetingUnitInput";
@@ -33,6 +33,7 @@ import BudgetingRowContextMenu, { BudgetingRowContextMenuState } from "@/compone
 import BudgetingDragHandle from "@/components/BudgetingDragHandle";
 import BudgetingFloatingMenu from "@/components/BudgetingFloatingMenu";
 import BudgetingLevelNav from "@/components/BudgetingLevelNav";
+import BudgetBulkBar, { BUDGET_SHORTCUTS, type BulkField } from "@/components/slate/BudgetBulkBar";
 import { useRowDrag, resolveDragAfterId } from "@/hooks/useRowDrag";
 import { useSlashCommands } from "@/hooks/useSlashCommands";
 
@@ -160,6 +161,7 @@ interface LineClipboardData {
   multiplier: number; multiplierExpr: string | null; rate: number; rateExpr: string | null; total: number;
   notes: string; tags: string[]; fringeIds: string[]; routedTo: BudgetingLineRoute | null;
   isTextLine: boolean; isSubtotal: boolean; textBold: boolean; textColor: string | null;
+  highlight?: string | null; isSeparator?: boolean; currency?: string | null; fx?: number;
 }
 
 // ─── Fila de una carga social ("fringe") con alcance de subcapítulo: aparece
@@ -373,12 +375,13 @@ function OptionalFieldRow({ icon: Icon, label, visible, onToggle }: { icon: Reac
 
 function DetailSidebar({
   columnsConfig, onChangeColumns, showFringes, onToggleShowFringes, line, fringes, allSubchapters, currentSubchapterId, draftId,
-  onClose, onToggleFringe, onSetRoute,
+  onClose, onToggleFringe, onSetRoute, baseCurrency, currencyCodes, onSetCurrency,
 }: {
   columnsConfig: BudgetingDetailColumnsConfig; onChangeColumns: (patch: Partial<BudgetingDetailColumnsConfig>) => void;
   showFringes: boolean; onToggleShowFringes: (v: boolean) => void;
   line: BudgetingDetailLine | null; fringes: BudgetingFringe[]; allSubchapters: RouteTarget[]; currentSubchapterId: string; draftId: string;
   onClose: () => void; onToggleFringe: (fringeId: string) => void; onSetRoute: (target: RouteTarget | null) => void;
+  baseCurrency: string; currencyCodes: string[]; onSetCurrency: (code: string | null) => void;
 }) {
   const [routeSearch, setRouteSearch] = useState("");
   useEffect(() => { setRouteSearch(""); }, [line?.id]);
@@ -445,6 +448,21 @@ function DetailSidebar({
             </div>
           </div>
 
+          <div className="px-5 py-4 border-b border-slate-100 space-y-3">
+            <p className="text-xs font-medium text-slate-700">Filas</p>
+            <div className="flex items-center gap-1 p-0.5 border border-slate-200 rounded-lg bg-slate-50 w-fit">
+              {(Object.keys(ROW_DENSITY_LABELS) as RowDensity[]).map((d) => (
+                <button key={d} onClick={() => onChangeColumns({ density: d })}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${(columnsConfig.density || "normal") === d ? BTN_LIGHT_ACTIVE : "text-slate-500 hover:text-slate-700"}`}>
+                  {ROW_DENSITY_LABELS[d]}
+                </button>
+              ))}
+            </div>
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <OptionalFieldRow icon={List} label="Filas alternas sombreadas" visible={!!columnsConfig.zebra} onToggle={() => onChangeColumns({ zebra: !columnsConfig.zebra })} />
+            </div>
+          </div>
+
           {/* Línea seleccionada */}
           <div className="px-5 py-4">
             <p className="text-xs font-medium text-slate-700 mb-2">Línea seleccionada</p>
@@ -484,6 +502,23 @@ function DetailSidebar({
                       );
                     })}
                   </div>
+                )}
+
+                {currencyCodes.length > 0 && (
+                  <>
+                    <p className="text-xs font-medium text-slate-700 mb-2">Moneda de la tarifa</p>
+                    <div className="mb-4 flex flex-wrap gap-1">
+                      {[baseCurrency, ...currencyCodes].map((c) => {
+                        const on = (line.currency || baseCurrency) === c;
+                        return (
+                          <button key={c} onClick={() => onSetCurrency(c === baseCurrency ? null : c)}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${on ? "border-[#E2762D] bg-[#E2762D]/[0.06] text-slate-900" : "border-slate-200 text-slate-500 hover:border-slate-300"}`}>
+                            {c}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
 
                 <p className="text-xs font-medium text-slate-700 mb-2">Sumar en</p>
@@ -544,11 +579,56 @@ function displayFieldValue(raw: string, key: "units" | "multiplier" | "rate", fo
   return evaluated.error ? raw : fmtDecimal(evaluated.value);
 }
 
+/** Lo que cada fila sabe hacer desde el teclado (ver rowKeyDown). */
+interface RowKeys {
+  /** Intro en la última fila: crear una debajo. */
+  onEnterAtEnd: () => void;
+  /** ⌘/Ctrl+Intro: insertar una línea justo debajo. */
+  onInsertBelow: () => void;
+  /** ⌘/Ctrl+D: duplicar. */
+  onDuplicate: () => void;
+  /** Esc: salir de la celda y dejar la fila seleccionada. */
+  onSelectRow: () => void;
+}
+
+/**
+ * Teclado de una celda, igual que una hoja de cálculo: Intro baja (y en la
+ * última fila crea una nueva), ⇧Intro sube, ⌘Intro inserta debajo, ⌘D
+ * duplica, las flechas ← → saltan de celda cuando el cursor está en el borde
+ * del texto, y Esc sale de la celda dejando la fila seleccionada.
+ */
+function rowKeyDown(e: React.KeyboardEvent<HTMLInputElement>, keys: RowKeys) {
+  const el = e.currentTarget;
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === "Enter" && mod) { e.preventDefault(); el.blur(); keys.onInsertBelow(); return; }
+  if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); el.blur(); keys.onDuplicate(); return; }
+  if (e.key === "Enter") {
+    // Mover el foco a otra fila ya dispara el guardado (blur -> commit).
+    e.preventDefault();
+    if (e.shiftKey) { focusBudgetingRowField(el, "up"); return; }
+    if (!focusBudgetingRowField(el, "down")) { el.blur(); keys.onEnterAtEnd(); }
+    return;
+  }
+  if (e.key === "ArrowDown") { e.preventDefault(); focusBudgetingRowField(el, "down"); return; }
+  if (e.key === "ArrowUp") { e.preventDefault(); focusBudgetingRowField(el, "up"); return; }
+  const len = el.value.length;
+  if (e.key === "ArrowLeft" && !e.shiftKey && el.selectionStart === 0 && el.selectionEnd === 0) {
+    if (focusBudgetingSiblingField(el, -1)) e.preventDefault();
+    return;
+  }
+  if (e.key === "ArrowRight" && !e.shiftKey && el.selectionStart === len && el.selectionEnd === len) {
+    if (focusBudgetingSiblingField(el, 1)) e.preventDefault();
+    return;
+  }
+  if (e.key === "Escape") { el.blur(); keys.onSelectRow(); }
+}
+
 // ─── Fila de campos, estilo Excel: sin caja, sin placeholder, guarda sola al
 // perder el foco (sin botón de confirmar). Componente de módulo estable: no
 // se redefine entre renders, así los inputs no pierden el foco al escribir. ──
 function LineFieldsGrid({
   fields, displayValues, onChange, onFocusField, onBlurAny, onEscape, globals, units, totalPreview, muted, template, showComment, showTags, autoFocus, indicators, actions, onHandleMouseDown, onCreateTextAfter, onCreateSubtotalAfter,
+  keys, bold, currencyTag,
 }: {
   fields: LineFields; displayValues: { units: string; multiplier: string; rate: string; unit: string };
   onChange: (patch: Partial<LineFields>) => void; onFocusField: (key: "units" | "multiplier" | "rate" | "unit") => void; onBlurAny: () => void;
@@ -557,6 +637,7 @@ function LineFieldsGrid({
   indicators?: React.ReactNode; actions?: React.ReactNode;
   onHandleMouseDown: (e: React.MouseEvent) => void;
   onCreateTextAfter: () => void; onCreateSubtotalAfter: () => void;
+  keys: RowKeys; bold?: boolean; currencyTag?: string | null;
 }) {
   const descWrapRef = useRef<HTMLDivElement>(null);
   const { isCommand, matches } = useSlashCommands(fields.description);
@@ -566,21 +647,8 @@ function LineFieldsGrid({
     else if (cmd === "subtotal") onCreateSubtotalAfter();
   };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      // Mover el foco a la fila de abajo ya dispara el guardado solo (blur
-      // -> onBlurAny -> onCommit); si no hay fila siguiente, se guarda igual
-      // quitando el foco a mano, como antes.
-      e.preventDefault();
-      if (!focusBudgetingRowField(e.currentTarget, "down")) e.currentTarget.blur();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      focusBudgetingRowField(e.currentTarget, "down");
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      focusBudgetingRowField(e.currentTarget, "up");
-    } else if (e.key === "Escape") {
-      onEscape();
-    }
+    if (e.key === "Escape") onEscape();
+    rowKeyDown(e, keys);
   };
   const handleDescriptionKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if ((e.key === "Enter" || e.key === "Tab") && isCommand && matches.length > 0) { e.preventDefault(); runSlashCommand(matches[0].cmd); return; }
@@ -598,7 +666,7 @@ function LineFieldsGrid({
     onBlurAny();
   };
   return (
-    <div className="grid gap-0 divide-x divide-slate-200 px-4" style={{ gridTemplateColumns: template }}>
+    <div className={`grid gap-0 divide-x divide-slate-200 px-4 ${bold ? "[&_input]:!font-bold" : ""}`} style={{ gridTemplateColumns: template }}>
       <BudgetingDragHandle onMouseDown={onHandleMouseDown} />
       <input autoFocus={autoFocus} value={fields.code} onChange={(e) => onChange({ code: e.target.value })} onBlur={onBlurAny} onKeyDown={handleKeyDown}
         className={`${CELL_INPUT} tabular-nums text-xs !border-l-0`} />
@@ -628,8 +696,11 @@ function LineFieldsGrid({
         units={units} className={`${CELL_INPUT} text-[11px] pl-2`} />
       <BudgetingFormulaInput value={displayValues.multiplier} onChange={(v) => onChange({ multiplier: v })} onFocus={() => onFocusField("multiplier")} onBlur={onBlurAny} onKeyDown={handleKeyDown}
         globals={globals} title="Número o fórmula con Globales" className={`${CELL_INPUT} text-[11px] text-right pl-2`} />
-      <BudgetingFormulaInput value={displayValues.rate} onChange={(v) => onChange({ rate: v })} onFocus={() => onFocusField("rate")} onBlur={onBlurAny} onKeyDown={handleKeyDown}
-        globals={globals} title="Número o fórmula con Globales" className={`${CELL_INPUT} text-xs text-right pl-2`} />
+      <div className="relative h-full">
+        <BudgetingFormulaInput value={displayValues.rate} onChange={(v) => onChange({ rate: v })} onFocus={() => onFocusField("rate")} onBlur={onBlurAny} onKeyDown={handleKeyDown}
+          globals={globals} title={currencyTag ? `Tarifa en ${currencyTag}` : "Número o fórmula con Globales"} className={`${CELL_INPUT} text-xs text-right pl-2 ${currencyTag ? "!pl-9" : ""}`} />
+        {currencyTag && <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 rounded bg-slate-100 px-1 text-[9px] font-semibold text-slate-500">{currencyTag}</span>}
+      </div>
       <span className={`flex items-center justify-end text-xs font-semibold pl-2 pr-2 ${muted ? "text-slate-400 italic" : "text-slate-900"}`}>{fmtDecimal(totalPreview)}</span>
       {showComment && (
         <input value={fields.comment} onChange={(e) => onChange({ comment: e.target.value })} onBlur={onBlurAny} onKeyDown={handleKeyDown}
@@ -648,7 +719,7 @@ function LineFieldsGrid({
 }
 
 function LineRow({
-  line, fringes, globals, globalValues, units, columnsConfig, template, autoFocus, error, sidebarOpen, selected,
+  line, fringes, globals, globalValues, units, columnsConfig, template, autoFocus, error, sidebarOpen, selected, fx, keys, zebra,
   onCommit, onDuplicate, onDelete, onOpenSidebar, onContextMenu, onRowMouseDown, onHandleMouseDown, onCreateTextAfter, onCreateSubtotalAfter,
 }: {
   line: BudgetingDetailLine; fringes: BudgetingFringe[];
@@ -658,8 +729,15 @@ function LineRow({
   onContextMenu: (e: React.MouseEvent) => void; onRowMouseDown: (e: React.MouseEvent) => void;
   onHandleMouseDown: (e: React.MouseEvent) => void;
   onCreateTextAfter: () => void; onCreateSubtotalAfter: () => void;
+  fx: number; keys: RowKeys; zebra?: boolean;
 }) {
   const [fields, setFields] = useState<LineFields>(() => toFields(line));
+  // Si la línea cambia desde fuera (aplicar en bloque, otro usuario...) y no
+  // se está editando, la fila enseña lo nuevo.
+  const editingRef = useRef(false);
+  const lineKey = `${line.code}|${line.description}|${line.unitsExpr ?? line.units}|${line.unit}|${line.multiplierExpr ?? line.multiplier}|${line.rateExpr ?? line.rate}|${line.notes}|${(line.tags || []).join(",")}`;
+  useEffect(() => { if (!editingRef.current) setFields(toFields(line)); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lineKey]);
   // Mientras se edita un campo con fórmula/Global, se ve y se toca el texto
   // tal cual se escribió; en cuanto se sale de ahí, se enseña el número
   // resuelto (no el ID del Global ni la fórmula en crudo) — igual que una
@@ -680,18 +758,25 @@ function LineRow({
   const preview = computeLineTotal(
     evaluateFieldExpr(fields.units, globalValues).value,
     evaluateFieldExpr(fields.multiplier, globalValues).value,
-    evaluateFieldExpr(fields.rate, globalValues).value
+    evaluateFieldExpr(fields.rate, globalValues).value,
+    fx,
   );
 
   return (
     <div
       data-budget-row
       data-drag-row-id={line.id}
-      className={`group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`}
+      className={`group ${selected ? "!bg-[#E2762D]/[0.12] shadow-[inset_2px_0_0_#E2762D]" : zebra && !line.highlight ? "bg-slate-50/70" : ""}`}
+      style={line.highlight && !selected ? { background: line.highlight } : undefined}
       onContextMenu={onContextMenu}
       onMouseDown={onRowMouseDown}
+      onFocus={() => { editingRef.current = true; }}
+      onBlur={() => { editingRef.current = false; }}
     >
       <LineFieldsGrid
+        keys={keys}
+        bold={!!line.textBold}
+        currencyTag={line.currency || null}
         fields={fields}
         displayValues={displayValues}
         onChange={(patch) => setFields((f) => ({ ...f, ...patch }))}
@@ -748,9 +833,9 @@ function LineRow({
 // acciones en su columna habitual, para que la fila siga alineada con las
 // demás pese al ancho de columnas dinámico. ────────────────────────────────
 function TextLineRow({
-  line, template, columnsConfig, subtotalValue, autoFocus, selected, onCommitTextLine, onDelete, onContextMenu, onRowMouseDown, onHandleMouseDown,
+  line, template, columnsConfig, subtotalValue, autoFocus, selected, keys, onCommitTextLine, onDelete, onContextMenu, onRowMouseDown, onHandleMouseDown,
 }: {
-  line: BudgetingDetailLine; template: string; columnsConfig: BudgetingDetailColumnsConfig; subtotalValue?: number; autoFocus?: boolean; selected?: boolean;
+  line: BudgetingDetailLine; template: string; columnsConfig: BudgetingDetailColumnsConfig; subtotalValue?: number; autoFocus?: boolean; selected?: boolean; keys: RowKeys;
   onCommitTextLine: (patch: { description?: string; textBold?: boolean; textColor?: string }) => void;
   onDelete: () => void; onContextMenu: (e: React.MouseEvent) => void; onRowMouseDown: (e: React.MouseEvent) => void;
   onHandleMouseDown: (e: React.MouseEvent) => void;
@@ -762,10 +847,8 @@ function TextLineRow({
     if (description.trim() !== line.description) onCommitTextLine({ description: description.trim() });
   };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") { e.preventDefault(); if (!focusBudgetingRowField(e.currentTarget, "down")) e.currentTarget.blur(); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); focusBudgetingRowField(e.currentTarget, "down"); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); focusBudgetingRowField(e.currentTarget, "up"); }
-    else if (e.key === "Escape") setDescription(line.description);
+    if (e.key === "Escape") setDescription(line.description);
+    rowKeyDown(e, keys);
   };
   let actionsCol = 9;
   if (columnsConfig.showComment) actionsCol++;
@@ -775,8 +858,8 @@ function TextLineRow({
     <div
       data-budget-row
       data-drag-row-id={line.id}
-      className={`grid gap-0 divide-x divide-slate-200 px-4 group ${selected ? "bg-[#E2762D]/[0.08]" : ""}`}
-      style={{ gridTemplateColumns: template }}
+      className={`grid gap-0 divide-x divide-slate-200 px-4 group ${selected ? "!bg-[#E2762D]/[0.12] shadow-[inset_2px_0_0_#E2762D]" : ""}`}
+      style={{ gridTemplateColumns: template, ...(line.highlight && !selected ? { background: line.highlight } : {}) }}
       onContextMenu={onContextMenu}
       onMouseDown={onRowMouseDown}
     >
@@ -811,6 +894,28 @@ function TextLineRow({
   );
 }
 
+/** Separador: una raya entre bloques de líneas. Se selecciona, arrastra y borra como cualquier fila. */
+function SeparatorRow({ line, selected, onContextMenu, onRowMouseDown, onHandleMouseDown, onDelete }: {
+  line: BudgetingDetailLine; selected?: boolean;
+  onContextMenu: (e: React.MouseEvent) => void; onRowMouseDown: (e: React.MouseEvent) => void; onHandleMouseDown: (e: React.MouseEvent) => void; onDelete: () => void;
+}) {
+  return (
+    <div
+      data-budget-row
+      data-drag-row-id={line.id}
+      className={`group flex h-4 items-center gap-2 px-4 ${selected ? "!bg-[#E2762D]/[0.12]" : ""}`}
+      onContextMenu={onContextMenu}
+      onMouseDown={onRowMouseDown}
+    >
+      <div className="w-5 flex-shrink-0"><BudgetingDragHandle onMouseDown={onHandleMouseDown} /></div>
+      <div className="h-[2px] flex-1 rounded-full" style={{ background: line.textColor && line.textColor !== DEFAULT_TEXT_LINE_COLOR ? line.textColor : "#CBD5E1" }} />
+      <button onClick={onDelete} className="p-0.5 text-slate-300 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100" title="Borrar separador">
+        <Trash2 size={10} />
+      </button>
+    </div>
+  );
+}
+
 export default function BudgetingSubchapterPage() {
   const { draftId, accountId, subchapterId } = useParams() as { draftId: string; accountId: string; subchapterId: string };
   const router = useRouter();
@@ -840,6 +945,11 @@ export default function BudgetingSubchapterPage() {
   const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [showReceivedSources, setShowReceivedSources] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  // Extremo móvil de la selección por teclado (↑ ↓, ⇧↑ ⇧↓).
+  const cursorIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "budgetingDrafts", draftId), (snap) => {
@@ -1017,12 +1127,14 @@ export default function BudgetingSubchapterPage() {
     });
   };
 
-  const buildPayload = (fields: LineFields) => {
+  const buildPayload = (fields: LineFields, currencyCode: string | null = null) => {
     const unitsEval = evaluateFieldExpr(fields.units, globalResolution.values);
     const multEval = evaluateFieldExpr(fields.multiplier, globalResolution.values);
     const rateEval = evaluateFieldExpr(fields.rate, globalResolution.values);
     const error = unitsEval.error || multEval.error || rateEval.error;
-    const total = computeLineTotal(unitsEval.value, multEval.value, rateEval.value);
+    const cur = currencyCode && currencyCode !== currency ? currencyCode : null;
+    const fx = cur ? fxFor(cur, draft) : 1;
+    const total = computeLineTotal(unitsEval.value, multEval.value, rateEval.value, fx);
     return {
       error,
       total,
@@ -1035,6 +1147,8 @@ export default function BudgetingSubchapterPage() {
         total,
         notes: fields.comment.trim(),
         tags: fields.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        currency: cur,
+        fx,
       },
     };
   };
@@ -1042,7 +1156,7 @@ export default function BudgetingSubchapterPage() {
   const handleCommitLine = async (line: BudgetingDetailLine, fields: LineFields) => {
     const code = fields.code.trim();
     if (isLineCodeTaken(code, line.id)) { setRowError(line.id, "Ese ID ya se usa en otra línea de este subcapítulo"); return; }
-    const { error, total, payload } = buildPayload(fields);
+    const { error, total, payload } = buildPayload(fields, line.currency || null);
     if (error) { setRowError(line.id, error); return; }
     clearRowError(line.id);
     const ref = lineRef(line.id);
@@ -1061,7 +1175,7 @@ export default function BudgetingSubchapterPage() {
   // ── Línea de texto / subtotal (mismo doc de Detalle, marcado con
   // isTextLine/isSubtotal, para poder intercalarlas entre líneas reales). Se
   // insertan justo debajo de la fila donde se abrió el menú contextual. ──
-  const handleInsertLine = async (afterId: string | null, kind: "item" | "text" | "subtotal") => {
+  const handleInsertLine = async (afterId: string | null, kind: "item" | "text" | "subtotal" | "separator") => {
     const sorted = sortByOrder(lines);
     const order = orderAfter(sorted, afterId);
     const base: Record<string, unknown> = {
@@ -1070,9 +1184,10 @@ export default function BudgetingSubchapterPage() {
     };
     if (kind === "text") Object.assign(base, { isTextLine: true, textBold: false, textColor: DEFAULT_TEXT_LINE_COLOR });
     if (kind === "subtotal") Object.assign(base, { description: "Subtotal", isSubtotal: true, textBold: true, textColor: DEFAULT_TEXT_LINE_COLOR });
+    if (kind === "separator") Object.assign(base, { isTextLine: true, isSeparator: true, textColor: DEFAULT_TEXT_LINE_COLOR });
     const ref = await addDoc(collection(db, `budgetingDrafts/${draftId}/accounts/${accountId}/subchapters/${subchapterId}/detailLines`), base);
     await touchDraft();
-    setJustAddedId(ref.id);
+    if (kind !== "separator") setJustAddedId(ref.id);
   };
   /** Primera línea de un Detalle vacío: se crea de verdad en cuanto se escribe algo, no antes (ver PhantomLineRow). */
   const handleCreateLineFromPhantom = async (code: string, description: string) => {
@@ -1110,33 +1225,6 @@ export default function BudgetingSubchapterPage() {
     await touchDraft();
   });
 
-  const handleDuplicateLine = async (line: BudgetingDetailLine) => {
-    setSaving(true);
-    try {
-      let code = line.code ? `${line.code}-copia` : "";
-      if (code) { let n = 2; while (isLineCodeTaken(code)) { code = `${line.code}-copia${n}`; n++; } }
-      const newRef = doc(collection(db, `budgetingDrafts/${draftId}/accounts/${accountId}/subchapters/${subchapterId}/detailLines`));
-      const payload = {
-        code, description: line.description, units: line.units, unitsExpr: line.unitsExpr ?? null, unit: line.unit || "",
-        multiplier: line.multiplier, multiplierExpr: line.multiplierExpr ?? null, rate: line.rate, rateExpr: line.rateExpr ?? null, total: line.total,
-        notes: line.notes || "", tags: line.tags || [], fringeIds: line.fringeIds || [],
-        routedTo: line.routedTo || null, order: nextOrderValue(), createdAt: Timestamp.now(),
-      };
-      if (line.routedTo) {
-        const batch = writeBatch(db);
-        batch.set(newRef, payload);
-        const key = `${line.routedTo.chapterId}/${line.routedTo.subchapterId}`;
-        await applyReceivedTotalDeltas(batch, new Map([[key, line.total || 0]]));
-        await batch.commit();
-      } else {
-        await addDoc(collection(db, `budgetingDrafts/${draftId}/accounts/${accountId}/subchapters/${subchapterId}/detailLines`), payload);
-      }
-      await touchDraft();
-    } finally {
-      setSaving(false);
-    }
-  };
-
   // ── Copiar/cortar/pegar una o varias líneas enteras (código, cantidades,
   // notas, etiquetas, fringes, redirección...) desde el menú de clic derecho
   // o con Cmd/Ctrl+C/X/V sobre la selección múltiple. Portapapeles en
@@ -1148,6 +1236,7 @@ export default function BudgetingSubchapterPage() {
     multiplier: line.multiplier, multiplierExpr: line.multiplierExpr ?? null, rate: line.rate, rateExpr: line.rateExpr ?? null, total: line.total,
     notes: line.notes || "", tags: line.tags || [], fringeIds: line.fringeIds || [], routedTo: line.routedTo || null,
     isTextLine: line.isTextLine || false, isSubtotal: line.isSubtotal || false, textBold: line.textBold || false, textColor: line.textColor || null,
+    highlight: line.highlight || null, isSeparator: line.isSeparator || false, currency: line.currency || null, fx: line.fx || 1,
   });
 
   const handleCopyLines = (linesToCopy: BudgetingDetailLine[]) => {
@@ -1185,6 +1274,19 @@ export default function BudgetingSubchapterPage() {
   const handlePasteLines = async (afterId: string | null) => {
     const clip = getBudgetingClipboard<LineClipboardData[]>("line");
     if (!clip || clip.data.length === 0) return;
+    await pasteData(clip.data, afterId);
+    if (clip.mode === "cut") clearBudgetingClipboard();
+  };
+
+  /** Duplica líneas justo debajo de la última de ellas (no al final de la lista). */
+  const duplicateLines = async (src: BudgetingDetailLine[]) => {
+    if (src.length === 0) return;
+    const sortedSrc = sortByOrder(src);
+    await pasteData(sortedSrc.map(lineToClipboardData), sortedSrc[sortedSrc.length - 1].id);
+  };
+
+  const pasteData = async (data: LineClipboardData[], afterId: string | null) => {
+    if (data.length === 0) return;
     setSaving(true);
     try {
       // Cursor local con solo lo que orderAfter necesita: se va actualizando
@@ -1196,7 +1298,7 @@ export default function BudgetingSubchapterPage() {
       const routedIncrements = new Map<string, number>();
       let anchorId = afterId;
       let firstNewId: string | null = null;
-      for (const src of clip.data) {
+      for (const src of data) {
         // El código solo se toca si ya está en uso (por una línea existente
         // o por otra recién pegada en esta misma pasada).
         let code = (src.code || "").trim();
@@ -1214,6 +1316,7 @@ export default function BudgetingSubchapterPage() {
           multiplier: src.multiplier, multiplierExpr: src.multiplierExpr, rate: src.rate, rateExpr: src.rateExpr, total: src.total,
           notes: src.notes, tags: src.tags, fringeIds: src.fringeIds, routedTo: src.routedTo,
           isTextLine: src.isTextLine, isSubtotal: src.isSubtotal, textBold: src.textBold, textColor: src.textColor,
+          highlight: src.highlight ?? null, isSeparator: src.isSeparator ?? false, currency: src.currency ?? null, fx: src.fx ?? 1,
           order, createdAt: Timestamp.now(),
         };
         await setDoc(newRef, payload);
@@ -1233,7 +1336,6 @@ export default function BudgetingSubchapterPage() {
       await touchDraft();
       if (firstNewId) setJustAddedId(firstNewId);
       setSelectedLineIds(new Set());
-      if (clip.mode === "cut") clearBudgetingClipboard();
     } finally {
       setSaving(false);
     }
@@ -1275,8 +1377,75 @@ export default function BudgetingSubchapterPage() {
       // última" funciona empezando con un clic normal en la primera, sin
       // tener que mantener pulsado Shift también en ese primer clic.
       setSelectionAnchorId(line.id);
+      cursorIdRef.current = line.id;
       if (selectedLineIds.size > 0) setSelectedLineIds(new Set());
+      // Si se arrastra hasta otra fila con el botón pulsado, pasa a ser una
+      // selección de filas (como en una hoja de cálculo), no de texto.
+      dragSelRef.current = { startId: line.id, visible, active: false, last: "" };
     }
+  };
+
+  // Foco en la línea recién creada: la fila puede montarse antes de saber
+  // que es la nueva (Firestore avisa del alta antes de que addDoc termine),
+  // así que no basta con autoFocus.
+  useEffect(() => {
+    if (!justAddedId) return;
+    const row = document.querySelector<HTMLElement>(`[data-drag-row-id="${justAddedId}"]`);
+    const input = row?.querySelector<HTMLInputElement>("input");
+    if (!input) return;
+    if (document.activeElement !== input) { input.focus(); input.select(); }
+    setJustAddedId(null);
+  }, [justAddedId, lines]);
+
+  // ── Seleccionar arrastrando ────────────────────────────────────────────
+  const dragSelRef = useRef<{ startId: string; visible: BudgetingDetailLine[]; active: boolean; last: string } | null>(null);
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const d = dragSelRef.current;
+      if (!d || !(e.buttons & 1)) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const rowEl = el ? (el.closest("[data-drag-row-id]") as HTMLElement | null) : null;
+      const overId = rowEl?.getAttribute("data-drag-row-id");
+      if (!overId) return;
+      if (!d.active) {
+        if (overId === d.startId) return;
+        d.active = true;
+        (document.activeElement as HTMLElement | null)?.blur();
+        document.body.style.userSelect = "none";
+      }
+      window.getSelection()?.removeAllRanges();
+      const a = d.visible.findIndex((l) => l.id === d.startId);
+      const b = d.visible.findIndex((l) => l.id === overId);
+      if (a < 0 || b < 0) return;
+      const key = `${a}:${b}`;
+      if (key === d.last) return;
+      d.last = key;
+      const [from, to] = a < b ? [a, b] : [b, a];
+      cursorIdRef.current = overId;
+      setSelectedLineIds(new Set(d.visible.slice(from, to + 1).map((l) => l.id)));
+    };
+    const onUp = () => {
+      if (dragSelRef.current?.active) document.body.style.userSelect = "";
+      dragSelRef.current = null;
+    };
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+    return () => { document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); };
+  }, []);
+
+  const selectRow = (id: string) => { setSelectedLineIds(new Set([id])); setSelectionAnchorId(id); cursorIdRef.current = id; };
+  const keysFor = (line: BudgetingDetailLine): RowKeys => ({
+    onEnterAtEnd: () => handleInsertLine(line.id, "item"),
+    onInsertBelow: () => handleInsertLine(line.id, "item"),
+    onDuplicate: () => duplicateLines([line]),
+    onSelectRow: () => selectRow(line.id),
+  });
+  /** Pone el foco en la descripción (o el texto) de una fila. */
+  const editRow = (id: string) => {
+    const row = document.querySelector<HTMLElement>(`[data-drag-row-id="${id}"]`);
+    const inputs = row ? Array.from(row.querySelectorAll<HTMLInputElement>("input")) : [];
+    const target = inputs[Math.min(1, inputs.length - 1)];
+    if (target) { setSelectedLineIds(new Set()); target.focus(); target.select(); }
   };
 
   // ── Cmd/Ctrl+C/X/V sobre la selección múltiple, igual que en Finder/Sheets.
@@ -1286,14 +1455,52 @@ export default function BudgetingSubchapterPage() {
   useEffect(() => {
     const isEditable = (el: Element | null) => !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && selectedLineIds.size > 0 && !isEditable(document.activeElement)) {
+      if (isEditable(document.activeElement) || document.querySelector("[role=dialog]")) return;
+      if (e.key === "Escape" && selectedLineIds.size > 0) {
         setSelectedLineIds(new Set());
         setSelectionAnchorId(null);
         return;
       }
-      if (!(e.metaKey || e.ctrlKey) || isEditable(document.activeElement)) return;
+      const visibleNow = sortByOrder(lines.filter(matchesSearch));
+      if (selectedLineIds.size > 0 && !e.metaKey && !e.ctrlKey) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const cur = cursorIdRef.current && selectedLineIds.has(cursorIdRef.current) ? cursorIdRef.current : visibleNow.filter((l) => selectedLineIds.has(l.id)).slice(-1)[0]?.id;
+          const idx = visibleNow.findIndex((l) => l.id === cur);
+          const next = visibleNow[Math.max(0, Math.min(visibleNow.length - 1, idx + (e.key === "ArrowDown" ? 1 : -1)))];
+          if (!next) return;
+          cursorIdRef.current = next.id;
+          if (e.shiftKey) {
+            const anchorIdx = visibleNow.findIndex((l) => l.id === (selectionAnchorId || cur));
+            const nIdx = visibleNow.findIndex((l) => l.id === next.id);
+            const [from, to] = anchorIdx < nIdx ? [anchorIdx, nIdx] : [nIdx, anchorIdx];
+            setSelectedLineIds(new Set(visibleNow.slice(from, to + 1).map((l) => l.id)));
+          } else {
+            selectRow(next.id);
+          }
+          document.querySelector(`[data-drag-row-id="${next.id}"]`)?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "Enter") { e.preventDefault(); if (cursorIdRef.current) editRow(cursorIdRef.current); return; }
+        if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault();
+          setDeleteTarget(visibleNow.filter((l) => selectedLineIds.has(l.id)));
+          return;
+        }
+      }
+      if (!(e.metaKey || e.ctrlKey)) return;
       const key = e.key.toLowerCase();
       const sortedNow = sortByOrder(lines);
+      if (key === "a") {
+        e.preventDefault();
+        setSelectedLineIds(new Set(visibleNow.map((l) => l.id)));
+        return;
+      }
+      if (key === "d" && selectedLineIds.size > 0) {
+        e.preventDefault();
+        duplicateLines(sortedNow.filter((l) => selectedLineIds.has(l.id)));
+        return;
+      }
       if (key === "c" && selectedLineIds.size > 0) {
         e.preventDefault();
         handleCopyLines(sortedNow.filter((l) => selectedLineIds.has(l.id)));
@@ -1312,7 +1519,82 @@ export default function BudgetingSubchapterPage() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLineIds, lines]);
+  }, [selectedLineIds, lines, search, selectionAnchorId]);
+
+  // ── Aplicar en bloque ──────────────────────────────────────────────────
+  /** Cambia varias líneas de una vez. `mutate` devuelve los campos nuevos (se recalcula el total) y/o otros datos de la línea; null la deja igual. */
+  const bulkUpdate = async (
+    targets: BudgetingDetailLine[],
+    mutate: (l: BudgetingDetailLine) => { fields?: Partial<LineFields>; currency?: string | null; extra?: Record<string, unknown> } | null,
+    done: string,
+  ) => {
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    setBulkMsg(null);
+    try {
+      const batch = writeBatch(db);
+      const deltas = new Map<string, number>();
+      let changed = 0;
+      let failed = 0;
+      for (const l of targets) {
+        const m = mutate(l);
+        if (!m) continue;
+        const data: Record<string, unknown> = { ...(m.extra || {}) };
+        if (!l.isTextLine && (m.fields || m.currency !== undefined)) {
+          const cur = m.currency !== undefined ? m.currency : (l.currency || null);
+          const { error, total, payload } = buildPayload({ ...toFields(l), ...(m.fields || {}) }, cur);
+          if (error) { failed++; continue; }
+          Object.assign(data, payload);
+          if (l.routedTo && total !== l.total) {
+            const key = `${l.routedTo.chapterId}/${l.routedTo.subchapterId}`;
+            deltas.set(key, (deltas.get(key) || 0) + total - (l.total || 0));
+          }
+        }
+        if (Object.keys(data).length === 0) continue;
+        batch.update(lineRef(l.id), data);
+        changed++;
+      }
+      await applyReceivedTotalDeltas(batch, deltas);
+      await batch.commit();
+      await touchDraft();
+      setBulkMsg(failed ? `${done} en ${changed}; ${failed} con error en la fórmula` : `${done} en ${changed} ${changed === 1 ? "línea" : "líneas"}`);
+      setTimeout(() => setBulkMsg(null), 2600);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const selectedLines = () => sortByOrder(lines).filter((l) => selectedLineIds.has(l.id));
+  const bulkSetField = (field: BulkField, value: string) =>
+    bulkUpdate(selectedLines(), (l) => (l.isTextLine ? null : { fields: { [field]: value } as Partial<LineFields> }), "Cambiado");
+  const bulkAdjustRate = (pct: number) => {
+    const factor = Math.round((1 + pct / 100) * 1e6) / 1e6;
+    return bulkUpdate(selectedLines(), (l) => {
+      if (l.isTextLine) return null;
+      const raw = l.rateExpr ?? String(l.rate);
+      return { fields: { rate: isPlainNumber(raw) ? String(Math.round(Number(raw) * factor * 100) / 100) : `(${raw}) * ${factor}` } };
+    }, pct > 0 ? `Tarifa +${pct} %` : `Tarifa ${pct} %`);
+  };
+  const bulkFringe = (fringeId: string, add: boolean) =>
+    bulkUpdate(selectedLines(), (l) => {
+      if (l.isTextLine) return null;
+      const cur = l.fringeIds || [];
+      if (add === cur.includes(fringeId)) return null;
+      return { extra: { fringeIds: add ? [...cur, fringeId] : cur.filter((x) => x !== fringeId) } };
+    }, add ? "Carga añadida" : "Carga quitada");
+  const bulkTag = (tag: string, add: boolean) =>
+    bulkUpdate(selectedLines(), (l) => {
+      if (l.isTextLine) return null;
+      const cur = l.tags || [];
+      const has = cur.some((t) => t.toLowerCase() === tag.toLowerCase());
+      if (add === has) return null;
+      return { extra: { tags: add ? [...cur, tag] : cur.filter((t) => t.toLowerCase() !== tag.toLowerCase()) } };
+    }, add ? "Etiqueta añadida" : "Etiqueta quitada");
+  const bulkCurrency = (code: string | null) =>
+    bulkUpdate(selectedLines(), (l) => (l.isTextLine ? null : { currency: code }), code ? `Moneda ${code}` : `Moneda ${currency}`);
+  const bulkHighlight = (targets: BudgetingDetailLine[], c: string | null) =>
+    bulkUpdate(targets, () => ({ extra: { highlight: c } }), c ? "Resaltado" : "Sin resaltado");
+  const bulkBold = (targets: BudgetingDetailLine[], b: boolean) =>
+    bulkUpdate(targets, () => ({ extra: { textBold: b } }), b ? "Negrita" : "Sin negrita");
 
   const handleDeleteLine = async () => {
     if (!deleteTarget || deleteTarget.length === 0) return;
@@ -1418,6 +1700,27 @@ export default function BudgetingSubchapterPage() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar"
               className="w-full pl-7 pr-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-300" />
           </div>
+          <div className="relative">
+            <button onClick={() => setShowShortcuts((v) => !v)} className={`p-1.5 rounded-lg transition-colors ${showShortcuts ? "text-slate-900 bg-slate-100" : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"}`} title="Atajos de teclado">
+              <Keyboard size={14} />
+            </button>
+            {showShortcuts && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setShowShortcuts(false)} />
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                  <p className="mb-2 text-xs font-semibold text-slate-900">Atajos</p>
+                  <div className="space-y-1.5">
+                    {BUDGET_SHORTCUTS.map(([k, d]) => (
+                      <div key={k} className="flex items-start gap-3 text-[11.5px]">
+                        <span className="w-24 flex-shrink-0 font-medium text-slate-900">{k}</span>
+                        <span className="text-slate-500">{d}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
           <button onClick={() => openSidebar(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-[#E2762D] hover:bg-[#E2762D]/[0.1] transition-colors" title="Ajustes del detalle">
             <Settings2 size={14} />
           </button>
@@ -1448,7 +1751,7 @@ export default function BudgetingSubchapterPage() {
               </button>
             </span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className={`divide-y divide-slate-100 ${columnsConfig.density === "compact" ? "[&_input]:!py-1.5" : columnsConfig.density === "comfortable" ? "[&_input]:!py-3.5" : ""}`}>
             {(() => {
               const sorted = sortByOrder(lines.filter(matchesSearch));
               const canPaste = !!getBudgetingClipboard<LineClipboardData[]>("line");
@@ -1460,13 +1763,19 @@ export default function BudgetingSubchapterPage() {
                 const targetLines = selectedLineIds.has(line.id) && selectedLineIds.size > 1
                   ? sorted.filter((l) => selectedLineIds.has(l.id))
                   : [line];
+                const isText = targetLines.length === 1 && (line.isTextLine || line.isSubtotal);
                 setLineMenu({
                   x: e.clientX, y: e.clientY, rowId: line.id,
-                  style: (targetLines.length === 1 && (line.isTextLine || line.isSubtotal)) ? {
-                    bold: !!line.textBold, color: line.textColor || DEFAULT_TEXT_LINE_COLOR,
-                    onChangeBold: (v) => handleCommitTextLine(line, { textBold: v }),
-                    onChangeColor: (c) => handleCommitTextLine(line, { textColor: c }),
-                  } : undefined,
+                  count: targetLines.length,
+                  style: line.isSeparator ? undefined : {
+                    bold: !!line.textBold,
+                    color: isText ? (line.textColor || DEFAULT_TEXT_LINE_COLOR) : undefined,
+                    onChangeBold: (v) => bulkBold(targetLines, v),
+                    onChangeColor: isText ? (c) => handleCommitTextLine(line, { textColor: c }) : undefined,
+                  },
+                  highlight: { value: line.highlight || null, onChange: (c) => bulkHighlight(targetLines, c) },
+                  onDuplicate: () => duplicateLines(targetLines),
+                  onBulk: targetLines.some((l) => !l.isTextLine) ? () => { setSelectedLineIds(new Set(targetLines.map((l) => l.id))); } : undefined,
                   onDelete: () => setDeleteTarget(targetLines),
                   onCopy: () => handleCopyLines(targetLines),
                   onCut: () => handleCutLines(targetLines),
@@ -1496,9 +1805,20 @@ export default function BudgetingSubchapterPage() {
                 ) : null;
               }
               return sorted.map((line, i) =>
-                line.isTextLine || line.isSubtotal ? (
+                line.isSeparator ? (
+                  <SeparatorRow
+                    key={line.id}
+                    line={line}
+                    selected={selectedLineIds.has(line.id)}
+                    onContextMenu={(e) => openLineMenu(line, e)}
+                    onRowMouseDown={(e) => handleRowMouseDown(line, sorted, e)}
+                    onHandleMouseDown={lineDrag.onHandleMouseDown(line.id)}
+                    onDelete={() => setDeleteTarget(deleteTargetsFor(line))}
+                  />
+                ) : line.isTextLine || line.isSubtotal ? (
                   <TextLineRow
                     key={line.id}
+                    keys={keysFor(line)}
                     line={line}
                     template={template}
                     columnsConfig={columnsConfig}
@@ -1514,6 +1834,9 @@ export default function BudgetingSubchapterPage() {
                 ) : (
                   <LineRow
                     key={line.id}
+                    keys={keysFor(line)}
+                    fx={line.currency ? fxFor(line.currency, draft) : 1}
+                    zebra={!!columnsConfig.zebra && i % 2 === 1}
                     line={line}
                     fringes={fringes}
                     globals={globalOptions}
@@ -1526,7 +1849,7 @@ export default function BudgetingSubchapterPage() {
                     selected={selectedLineIds.has(line.id)}
                     sidebarOpen={sidebarOpen && sidebarLineId === line.id}
                     onCommit={(fields) => handleCommitLine(line, fields)}
-                    onDuplicate={() => handleDuplicateLine(line)}
+                    onDuplicate={() => duplicateLines([line])}
                     onDelete={() => setDeleteTarget(deleteTargetsFor(line))}
                     onCreateTextAfter={() => handleInsertLine(line.id, "text")}
                     onCreateSubtotalAfter={() => handleInsertLine(line.id, "subtotal")}
@@ -1617,6 +1940,9 @@ export default function BudgetingSubchapterPage() {
           onClose={() => setSidebarOpen(false)}
           onToggleFringe={(id) => sidebarLine && handleToggleFringe(sidebarLine, id)}
           onSetRoute={(target) => sidebarLine && handleSetRoute(sidebarLine, target)}
+          baseCurrency={currency}
+          currencyCodes={(draft?.currencies || []).map((c) => c.code)}
+          onSetCurrency={(code) => sidebarLine && bulkUpdate([sidebarLine], () => ({ currency: code }), "Moneda")}
         />
       )}
 
@@ -1627,6 +1953,28 @@ export default function BudgetingSubchapterPage() {
           onInsertLine={() => handleInsertLine(lineMenu.rowId, "item")}
           onInsertText={() => handleInsertLine(lineMenu.rowId, "text")}
           onInsertSubtotal={() => handleInsertLine(lineMenu.rowId, "subtotal")}
+          onInsertSeparator={() => handleInsertLine(lineMenu.rowId, "separator")}
+        />
+      )}
+
+      {selectedLineIds.size > 0 && (
+        <BudgetBulkBar
+          count={selectedLineIds.size}
+          fringes={fringes}
+          currencies={(draft?.currencies || []).map((c) => c.code)}
+          baseCurrency={currency}
+          busy={bulkBusy}
+          message={bulkMsg}
+          onSetField={bulkSetField}
+          onAdjustRate={bulkAdjustRate}
+          onFringe={bulkFringe}
+          onTag={bulkTag}
+          onCurrency={bulkCurrency}
+          onHighlight={(c) => bulkHighlight(selectedLines(), c)}
+          onBold={(b) => bulkBold(selectedLines(), b)}
+          onDuplicate={() => duplicateLines(selectedLines())}
+          onDelete={() => setDeleteTarget(selectedLines())}
+          onClear={() => { setSelectedLineIds(new Set()); setSelectionAnchorId(null); }}
         />
       )}
 

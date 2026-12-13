@@ -286,7 +286,14 @@ export interface BudgetingDetailColumnsConfig {
   showComment: boolean;
   showTags: boolean;
   statColumnWidth: DetailStatColumnWidth;
+  /** Alto de fila: compacta, normal o amplia. */
+  density?: RowDensity;
+  /** Filas alternas sombreadas. */
+  zebra?: boolean;
 }
+
+export type RowDensity = "compact" | "normal" | "comfortable";
+export const ROW_DENSITY_LABELS: Record<RowDensity, string> = { compact: "Compacta", normal: "Normal", comfortable: "Amplia" };
 
 export const DEFAULT_DETAIL_COLUMNS_CONFIG: BudgetingDetailColumnsConfig = {
   showComment: true,
@@ -352,6 +359,25 @@ export interface BudgetingDraft {
   slate?: Partial<SlateInfo>;
   /** Recargos sobre el total de costes (imprevistos, gastos generales, beneficio industrial...), en el orden en que se aplican. */
   markups?: BudgetMarkup[];
+  /** Otras monedas que se usan en líneas del presupuesto, con su cambio a la moneda del presupuesto. */
+  currencies?: BudgetingCurrency[];
+}
+
+/** Moneda extra del presupuesto: 1 `code` = `rate` unidades de la moneda del presupuesto. */
+export interface BudgetingCurrency { code: string; rate: number }
+
+export const COMMON_CURRENCIES = ["EUR", "USD", "GBP", "CHF", "MXN", "ARS", "COP", "CLP", "PEN", "BRL", "CAD", "MAD", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF", "RON", "JPY"];
+
+/** Cambio de una moneda a la del presupuesto (1 si es la del presupuesto o no está definida). */
+export function fxFor(code: string | null | undefined, draft: Pick<BudgetingDraft, "currency" | "currencies"> | null | undefined): number {
+  if (!code || !draft || code === draft.currency) return 1;
+  const c = (draft.currencies || []).find((x) => x.code === code);
+  return c && Number.isFinite(c.rate) && c.rate > 0 ? c.rate : 1;
+}
+
+/** Cambio guardado en la línea (1 si va en la moneda del presupuesto). */
+export function lineFx(line: Pick<BudgetingDetailLine, "currency" | "fx">): number {
+  return line.currency && line.fx && Number.isFinite(line.fx) ? line.fx : 1;
 }
 
 /** Recargo porcentual sobre el total de costes. Todos se calculan sobre la misma base (no en cascada), como en un presupuesto ICAA. */
@@ -418,6 +444,9 @@ export interface BudgetingTemplate {
  * un puñado de opciones fijas en vez de un selector de color libre, para no
  * complicar la UI. El primero es el color de texto por defecto del nivel.
  */
+/** Colores de resaltado de fila (fondo suave), para cualquier línea. */
+export const ROW_HIGHLIGHTS = ["#FEF3C7", "#FFEDD5", "#FCE7F3", "#EDE9FE", "#DBEAFE", "#DCFCE7", "#F1F5F9"];
+
 export const TEXT_LINE_COLORS = ["#1D201F", "#E2762D", "#DC2626", "#059669", "#D97706", "#7C3AED"];
 export const DEFAULT_TEXT_LINE_COLOR = TEXT_LINE_COLORS[0];
 
@@ -518,6 +547,14 @@ export interface BudgetingDetailLine {
   isSubtotal?: boolean;
   textBold?: boolean;
   textColor?: string;
+  /** Color de fondo de la fila (resaltado), en cualquier tipo de línea. */
+  highlight?: string | null;
+  /** Línea separadora: solo una raya para dividir bloques (es una línea de texto sin texto). */
+  isSeparator?: boolean;
+  /** Moneda de la Tarifa si no es la del presupuesto (ver BudgetingCurrency). */
+  currency?: string | null;
+  /** Cambio aplicado al calcular `total`: 1 unidad de `currency` = `fx` unidades de la moneda del presupuesto. */
+  fx?: number;
 }
 
 /**
@@ -626,11 +663,12 @@ export function computeReorder<T extends { id: string; order?: number }>(
   return [{ id: a.id, order: orderB }, { id: b.id, order: orderA }];
 }
 
-export function computeLineTotal(units: number, multiplier: number, rate: number): number {
+export function computeLineTotal(units: number, multiplier: number, rate: number, fx = 1): number {
   const u = Number.isFinite(units) ? units : 0;
   const m = Number.isFinite(multiplier) ? multiplier : 0;
   const r = Number.isFinite(rate) ? rate : 0;
-  return Math.round(u * m * r * 100) / 100;
+  const f = Number.isFinite(fx) && fx > 0 ? fx : 1;
+  return Math.round(u * m * r * f * 100) / 100;
 }
 
 export function resolveCategories(draft: BudgetingDraft | null): BudgetingCategoryDef[] {
@@ -818,7 +856,7 @@ export function computeLineTotalForScenario(line: BudgetingDetailLine, globalVal
   const u = line.unitsExpr ? evaluateFieldExpr(line.unitsExpr, globalValues).value : line.units;
   const m = line.multiplierExpr ? evaluateFieldExpr(line.multiplierExpr, globalValues).value : line.multiplier;
   const r = line.rateExpr ? evaluateFieldExpr(line.rateExpr, globalValues).value : line.rate;
-  return computeLineTotal(u, m, r);
+  return computeLineTotal(u, m, r, lineFx(line));
 }
 
 export function effectiveLineUnits(line: BudgetingDetailLine, globalValues: Record<string, number>): number {
@@ -828,7 +866,7 @@ export function effectiveLineUnits(line: BudgetingDetailLine, globalValues: Reco
 // ─── Fringes / Seguridad Social ─────────────────────────────────────────────
 
 /** Importe que genera un fringe sobre una línea concreta (ver BudgetingFringe para la lógica del tope). */
-export function computeFringeAmountForLine(fringe: BudgetingFringe, line: { total: number; units: number; rate?: number; unit?: string | null }): number {
+export function computeFringeAmountForLine(fringe: BudgetingFringe, line: { total: number; units: number; rate?: number; unit?: string | null; currency?: string | null; fx?: number }): number {
   if (fringe.type === "percent") {
     return Math.round((line.total || 0) * ((fringe.percent || 0) / 100) * 100) / 100;
   }
@@ -843,7 +881,8 @@ export function computeFringeAmountForLine(fringe: BudgetingFringe, line: { tota
     return Math.round(amount * periods * 100) / 100;
   }
   // Tarifa de la línea (por una Unidad de la línea) llevada a "por un periodo del fringe", para compararla contra el tope en los mismos términos.
-  const ratePerFringePeriod = linePeriod ? (line.rate || 0) * (FRINGE_PERIOD_DAYS[fringePeriod] / FRINGE_PERIOD_DAYS[linePeriod]) : (line.rate || 0);
+  const baseRate = (line.rate || 0) * lineFx(line);
+  const ratePerFringePeriod = linePeriod ? baseRate * (FRINGE_PERIOD_DAYS[fringePeriod] / FRINGE_PERIOD_DAYS[linePeriod]) : baseRate;
   if (ratePerFringePeriod < fringe.capAmount) return 0;
   return Math.round(amount * periods * 100) / 100;
 }
@@ -1095,6 +1134,18 @@ export function clearBudgetingClipboard() {
 // quitar el foco igualmente para que el valor se guarde). ─────────────────
 export type BudgetingNavDirection = "up" | "down";
 
+/** Mueve el foco a la celda anterior/siguiente de la misma fila (flechas ← → en los bordes del texto). */
+export function focusBudgetingSiblingField(current: HTMLElement, dir: -1 | 1): boolean {
+  const row = current.closest<HTMLElement>("[data-budget-row]");
+  if (!row) return false;
+  const fields = Array.from(row.querySelectorAll<HTMLElement>("input, textarea"));
+  const t = fields[fields.indexOf(current) + dir];
+  if (!t) return false;
+  t.focus();
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) t.select();
+  return true;
+}
+
 export function focusBudgetingRowField(current: HTMLElement, direction: BudgetingNavDirection): boolean {
   const row = current.closest<HTMLElement>("[data-budget-row]");
   if (!row || !row.parentElement) return false;
@@ -1102,14 +1153,17 @@ export function focusBudgetingRowField(current: HTMLElement, direction: Budgetin
     (el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute("data-budget-row")
   );
   const idx = rows.indexOf(row);
-  const targetRow = direction === "down" ? rows[idx + 1] : rows[idx - 1];
-  if (!targetRow) return false;
   const fieldsInRow = Array.from(row.querySelectorAll<HTMLElement>("input, textarea"));
   const colIdx = fieldsInRow.indexOf(current);
   if (colIdx < 0) return false;
-  const targetFields = Array.from(targetRow.querySelectorAll<HTMLElement>("input, textarea"));
+  // Salta las filas sin campos (separadores) hasta la siguiente editable.
+  let targetFields: HTMLElement[] = [];
+  for (let i = idx + (direction === "down" ? 1 : -1); i >= 0 && i < rows.length; i += direction === "down" ? 1 : -1) {
+    targetFields = Array.from(rows[i].querySelectorAll<HTMLElement>("input, textarea"));
+    if (targetFields.length) break;
+  }
+  if (!targetFields.length) return false;
   const targetEl = targetFields[colIdx] ?? targetFields[targetFields.length - 1];
-  if (!targetEl) return false;
   targetEl.focus();
   if (targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement) targetEl.select();
   return true;

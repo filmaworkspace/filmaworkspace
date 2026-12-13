@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
-import { Bold, Clipboard, Copy, Plus, Scissors, Sigma, Trash2, Type } from "lucide-react";
+import { Bold, Clipboard, Copy, CopyPlus, Minus, Plus, Scissors, Sigma, SlidersHorizontal, Trash2, Type } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
-import { TEXT_LINE_COLORS } from "@/lib/budgeting";
+import { ROW_HIGHLIGHTS, TEXT_LINE_COLORS } from "@/lib/budgeting";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Menú de clic derecho sobre una fila, igual en Top Sheet, Capítulo y
@@ -22,8 +22,15 @@ export interface BudgetingRowContextMenuState {
   y: number;
   /** null = clic en un hueco vacío de la tabla: insertar al principio de la lista. */
   rowId: string | null;
-  /** Si la fila pulsada es de texto o subtotal, se puede tocar negrita/color desde aquí mismo. */
-  style?: { bold: boolean; color: string; onChangeBold: (v: boolean) => void; onChangeColor: (c: string) => void };
+  /** Negrita (cualquier fila) y color de texto (solo filas de texto o subtotal). */
+  style?: { bold: boolean; color?: string; onChangeBold: (v: boolean) => void; onChangeColor?: (c: string) => void };
+  /** Color de fondo de la fila (o de toda la selección). */
+  highlight?: { value: string | null; onChange: (c: string | null) => void };
+  onDuplicate?: () => void;
+  /** Cuántas filas afecta el menú (si hay selección múltiple). */
+  count?: number;
+  /** Abre la barra de "aplicar en bloque" con estas filas. */
+  onBulk?: () => void;
   onDelete?: () => void;
   /** Copiar/cortar solo tienen sentido sobre una fila real (rowId !== null). */
   onCopy?: () => void;
@@ -33,13 +40,14 @@ export interface BudgetingRowContextMenuState {
 }
 
 export default function BudgetingRowContextMenu({
-  state, onClose, onInsertLine, onInsertText, onInsertSubtotal,
+  state, onClose, onInsertLine, onInsertText, onInsertSubtotal, onInsertSeparator,
 }: {
   state: BudgetingRowContextMenuState;
   onClose: () => void;
   onInsertLine: () => void;
   onInsertText: () => void;
   onInsertSubtotal: () => void;
+  onInsertSeparator?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: state.x, y: state.y });
@@ -75,31 +83,74 @@ export default function BudgetingRowContextMenu({
       <button className={itemClass} onClick={() => { onInsertSubtotal(); onClose(); }}>
         <Sigma size={13} className="text-slate-400" /> Insertar subtotal
       </button>
+      {onInsertSeparator && (
+        <button className={itemClass} onClick={() => { onInsertSeparator(); onClose(); }}>
+          <Minus size={13} className="text-slate-400" /> Insertar separador
+        </button>
+      )}
 
-      {(state.onCopy || state.onCut || state.onPaste) && (
+      {(state.onCopy || state.onCut || state.onPaste || state.onDuplicate) && (
         <>
           <div className="border-t border-slate-100 my-1.5" />
+          {state.onDuplicate && (
+            <button className={itemClass} onClick={() => { state.onDuplicate!(); onClose(); }}>
+              <CopyPlus size={13} className="text-slate-400" /> Duplicar{state.count && state.count > 1 ? ` ${state.count} líneas` : ""}
+              <Kbd>⌘D</Kbd>
+            </button>
+          )}
           {state.onCopy && (
             <button className={itemClass} onClick={() => { state.onCopy!(); onClose(); }}>
-              <Copy size={13} className="text-slate-400" /> Copiar
+              <Copy size={13} className="text-slate-400" /> Copiar<Kbd>⌘C</Kbd>
             </button>
           )}
           {state.onCut && (
             <button className={itemClass} onClick={() => { state.onCut!(); onClose(); }}>
-              <Scissors size={13} className="text-slate-400" /> Cortar
+              <Scissors size={13} className="text-slate-400" /> Cortar<Kbd>⌘X</Kbd>
             </button>
           )}
           {state.onPaste && (
             <button className={itemClass} onClick={() => { state.onPaste!(); onClose(); }}>
-              <Clipboard size={13} className="text-slate-400" /> Pegar
+              <Clipboard size={13} className="text-slate-400" /> Pegar<Kbd>⌘V</Kbd>
             </button>
           )}
         </>
       )}
 
-      {state.style && (
+      {state.onBulk && (
         <>
           <div className="border-t border-slate-100 my-1.5" />
+          <button className={itemClass} onClick={() => { state.onBulk!(); onClose(); }}>
+            <SlidersHorizontal size={13} className="text-slate-400" /> Aplicar a {state.count && state.count > 1 ? `${state.count} líneas` : "la línea"}…
+          </button>
+        </>
+      )}
+
+      {(state.style || state.highlight) && <div className="border-t border-slate-100 my-1.5" />}
+      {state.highlight && (
+        <div className="flex items-center justify-between px-3 py-1.5">
+          <span className="text-xs text-slate-700">Resaltar</span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => state.highlight!.onChange(null)}
+              title="Sin color"
+              className={`relative w-3.5 h-3.5 rounded-full border bg-white ${!state.highlight.value ? "border-slate-900" : "border-slate-300"}`}
+            >
+              <span className="absolute left-1/2 top-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-slate-400" />
+            </button>
+            {ROW_HIGHLIGHTS.map((c) => (
+              <button
+                key={c}
+                onClick={() => state.highlight!.onChange(c)}
+                className={`w-3.5 h-3.5 rounded-full border transition-transform ${c === state.highlight!.value ? "border-slate-900 scale-110" : "border-slate-300"}`}
+                style={{ background: c }}
+                title="Resaltar fila"
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {state.style && (
+        <>
           <div className="flex items-center justify-between px-3 py-1">
             <span className="text-xs text-slate-700">Negrita</span>
             <button aria-label="Negrita"
@@ -109,20 +160,20 @@ export default function BudgetingRowContextMenu({
               <Bold size={12} />
             </button>
           </div>
-          <div className="flex items-center justify-between px-3 py-1.5">
-            <span className="text-xs text-slate-700">Color</span>
+          {state.style.color && state.style.onChangeColor && <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-xs text-slate-700">Color del texto</span>
             <div className="flex items-center gap-1">
               {TEXT_LINE_COLORS.map((c) => (
                 <button
                   key={c}
-                  onClick={() => state.style!.onChangeColor(c)}
+                  onClick={() => state.style!.onChangeColor!(c)}
                   className={`w-3.5 h-3.5 rounded-full border transition-transform ${c === state.style!.color ? "border-slate-900 scale-110" : "border-slate-200"}`}
                   style={{ background: c }}
                   title={c}
                 />
               ))}
             </div>
-          </div>
+          </div>}
         </>
       )}
 
@@ -130,10 +181,14 @@ export default function BudgetingRowContextMenu({
         <>
           <div className="border-t border-slate-100 my-1.5" />
           <button className={`${itemClass} text-red-500 hover:bg-red-50`} onClick={() => { state.onDelete!(); onClose(); }}>
-            <Trash2 size={13} /> Eliminar
+            <Trash2 size={13} /> Eliminar{state.count && state.count > 1 ? ` ${state.count} líneas` : ""}<Kbd>⌫</Kbd>
           </button>
         </>
       )}
     </div>
   );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return <span className="ml-auto text-[10px] text-slate-400 tabular-nums">{children}</span>;
 }
