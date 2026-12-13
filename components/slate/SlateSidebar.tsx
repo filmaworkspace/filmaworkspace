@@ -11,7 +11,7 @@ import Link from "next/link";
 import {
   UserPlus,
   Boxes,
-  ArrowLeft, Calculator, CalendarDays, CalendarRange, ClipboardList, ChevronsLeft, ChevronsRight, Clapperboard, FileDown, FileText,
+  ArrowLeft, Calculator, CalendarDays, ChevronsLeft, ChevronsRight, Clapperboard, FileDown, FileText,
   LayoutDashboard, LayoutGrid, LibraryBig, ListOrdered, MapPin, UsersRound, type LucideIcon,
 } from "lucide-react";
 import type { BudgetingDraft } from "@/lib/budgeting";
@@ -37,11 +37,14 @@ const GROUPS: { label: string | null; items: Item[] }[] = [
   { label: "Producción", items: [
     { id: "equipo", label: "Equipo", icon: UsersRound },
     { id: "plan", label: "Plan de rodaje", icon: CalendarDays },
-    { id: "disponibilidad", label: "Disponibilidad", icon: CalendarRange },
-    { id: "orden", label: "Órdenes de rodaje", icon: ClipboardList },
     { id: "presupuesto", label: "Presupuesto", icon: Calculator },
   ] },
 ];
+
+// Disponibilidad y órdenes de rodaje viven dentro del plan (botones en su
+// cabecera), así que en el raíl se ilumina «Plan de rodaje».
+const IN_PLAN: SlateSection[] = ["plan", "disponibilidad", "orden"];
+const railOn = (id: SlateSection, active: SlateSection | "board") => id === active || (id === "plan" && IN_PLAN.includes(active as SlateSection));
 
 export const sectionHref = (draftId: string, id: SlateSection) => (id === "presupuesto" ? `/slate/${draftId}` : `/slate/${draftId}/${id}`);
 
@@ -81,8 +84,8 @@ export default function SlateRail({ draftId, draft, active, collapsed, onToggle,
                 {g.label && collapsed && <div className="mx-3 mb-2 border-t border-white/10" />}
                 {g.items.map((it) => (
                   <div key={it.id}>
-                    <RailLink href={sectionHref(draftId, it.id)} icon={it.icon} label={it.label} on={it.id === active} collapsed={collapsed} soon={it.soon}
-                      here={online.filter((o) => o.section === it.id)} />
+                    <RailLink href={sectionHref(draftId, it.id)} icon={it.icon} label={it.label} on={railOn(it.id, active)} collapsed={collapsed} soon={it.soon}
+                      here={online.filter((o) => (it.id === "plan" ? IN_PLAN.includes(o.section as SlateSection) : o.section === it.id))} />
                     {it.id === "presupuesto" && active === "presupuesto" && !collapsed && (
                       <div className="mb-1 ml-[15px] border-l border-white/10 pl-1.5">
                         <button onClick={onLibrary} className={`${ITEM} h-7 px-2 ${IDLE}`}><LibraryBig size={13} className="text-white/35" /> Librería</button>

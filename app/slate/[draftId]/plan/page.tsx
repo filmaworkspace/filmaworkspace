@@ -12,7 +12,7 @@ import { useParams } from "next/navigation";
 import { AlertTriangle, CalendarDays, GripVertical, Plus, SlidersHorizontal, Sun, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { IconButton } from "@/components/ds";
-import { AddButton, EmptyHint, SectionPage } from "@/components/slate/ui";
+import { AddButton, EmptyHint, PlanTabs, SectionPage } from "@/components/slate/ui";
 import { ScheduleExportButton } from "@/components/slate/ScheduleExport";
 import { ScenarioBar } from "@/components/slate/ScenarioBar";
 import SceneModal from "@/components/slate/SceneModal";
@@ -92,7 +92,7 @@ export default function PlanPage() {
   const stripProps = { locations, castNo, dragId, warnScenes, onOpen: setOpenId, onDragStart: setDragId, onDragEnd: () => { setDragId(null); setOver(null); } };
 
   return (
-    <SectionPage title="Plan de rodaje" actions={days.length > 0 || scenes.length > 0 ? <><button onClick={() => setSettingsOpen(true)} title="Ajustes del plan" aria-label="Ajustes del plan"
+    <SectionPage title="Plan de rodaje" tabs={<PlanTabs draftId={draftId} active="plan" />} actions={days.length > 0 || scenes.length > 0 ? <><button onClick={() => setSettingsOpen(true)} title="Ajustes del plan" aria-label="Ajustes del plan"
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900"><SlidersHorizontal size={14} /></button>{days.length > 0 && <ScheduleExportButton draftId={draftId} input={{ days, scenes, characters, locations }} />}<AddButton onClick={addDay}>Día</AddButton></> : undefined}>
       {!loading && days.length === 0 && scenes.length === 0 ? (
         <EmptyHint icon={CalendarDays} title="Crea secuencias en el desglose y repártelas en días de rodaje" action={<AddButton onClick={addDay}>Primer día</AddButton>} />

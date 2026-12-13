@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { EmptyHint, SectionPage } from "@/components/slate/ui";
+import { EmptyHint, PlanTabs, SectionPage } from "@/components/slate/ui";
 import { numberCast } from "@/lib/slate/schedule";
 import { planWarnings, scenesOfDay } from "@/lib/slate/planCheck";
 import { updateSlateItem, usePlanSettings, useSlateItems, type DayItem, type SceneItem } from "@/lib/slate/production";
@@ -130,7 +130,7 @@ export default function DisponibilidadPage() {
   const cols = `minmax(200px,240px) repeat(${dates.length}, minmax(20px,1fr))`;
 
   return (
-    <SectionPage title="Disponibilidad" actions={!empty && (
+    <SectionPage title="Plan de rodaje" tabs={<PlanTabs draftId={draftId} active="disponibilidad" />} actions={!empty && (
       <div className="flex items-center gap-1">
         <button onClick={() => setStart(addDays(from, -7))} aria-label="Semana anterior" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900"><ChevronLeft size={15} /></button>
         <button onClick={() => setStart(null)} className="h-8 rounded-lg border border-slate-200 px-3 text-[12px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Inicio del rodaje</button>

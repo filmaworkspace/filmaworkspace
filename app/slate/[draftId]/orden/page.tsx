@@ -13,7 +13,7 @@ import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { AlertTriangle, Check, ClipboardList, ExternalLink, FileDown, MapPin, Send, Sun } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { toast } from "@/lib/toast";
-import { EmptyHint, SectionPage, TABLE, TD, TH } from "@/components/slate/ui";
+import { EmptyHint, PlanTabs, SectionPage, TABLE, TD, TH } from "@/components/slate/ui";
 import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
 import { buildCallSheet, longDate, sheetRecipients, type CallSheet, type SheetRecipient } from "@/lib/slate/callSheet";
 import { sendCallSheet } from "@/lib/slate/members";
@@ -64,7 +64,7 @@ export default function OrdenPage() {
 
   if (!loading && ordered.length === 0) {
     return (
-      <SectionPage title="Órdenes de rodaje">
+      <SectionPage title="Plan de rodaje" tabs={<PlanTabs draftId={draftId} active="orden" />}>
         <EmptyHint icon={ClipboardList} title="Crea días en el plan de rodaje y aquí tendrás su orden lista para enviar"
           action={<Link href={`/slate/${draftId}/plan`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50">Ir al plan de rodaje</Link>} />
       </SectionPage>
@@ -72,7 +72,7 @@ export default function OrdenPage() {
   }
 
   return (
-    <SectionPage title="Órdenes de rodaje" actions={sheet && (
+    <SectionPage title="Plan de rodaje" tabs={<PlanTabs draftId={draftId} active="orden" />} actions={sheet && (
       <>
         <button onClick={downloadPdf} disabled={pdfBusy} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           <FileDown size={13} /> {pdfBusy ? "Generando…" : "PDF"}

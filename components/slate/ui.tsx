@@ -4,6 +4,7 @@
 // sección, campos en línea (sin borde hasta que se tocan) y aviso de vacío.
 
 import { forwardRef, useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, type LucideIcon } from "lucide-react";
 import { SLATE_ACCENT } from "@/lib/slate";
 import { SlateSelect } from "./SlateSelect";
@@ -14,15 +15,36 @@ export const INLINE =
 /** Ancho único para todas las secciones de un proyecto de Slate. */
 export const SLATE_PAGE = "w-full px-8 2xl:px-12";
 
-export function SectionPage({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+export function SectionPage({ title, tabs, actions, children }: { title: string; tabs?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className={`${SLATE_PAGE} pb-20 pt-8`}>
       <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{title}</h1>
+        {tabs}
         <div className="ml-auto flex items-center gap-2">{actions}</div>
       </div>
       {children}
     </div>
+  );
+}
+
+/** Vistas del plan de rodaje: el plan, la disponibilidad y las órdenes de rodaje. */
+const PLAN_VIEWS = [
+  { id: "plan", label: "Plan" },
+  { id: "disponibilidad", label: "Disponibilidad" },
+  { id: "orden", label: "Órdenes de rodaje" },
+] as const;
+
+export function PlanTabs({ draftId, active }: { draftId: string; active: (typeof PLAN_VIEWS)[number]["id"] }) {
+  return (
+    <nav aria-label="Vistas del plan" className="ml-1 flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+      {PLAN_VIEWS.map((v) => (
+        <Link key={v.id} href={`/slate/${draftId}/${v.id}`} aria-current={v.id === active ? "page" : undefined}
+          className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${v.id === active ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+          {v.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
