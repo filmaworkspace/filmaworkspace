@@ -64,7 +64,7 @@ export default function Landing() {
               <div className="flow4" data-apv="">
                 <div className="s">Crea<b>Departamento</b></div>
                 <div className="s">Aprueba<b>Jefe de departamento</b></div>
-                <div className="s">Aprueban<b>Controller y Dir. de producción</b></div>
+                <div className="s">Aprueban<b>Controller y director de producción</b></div>
                 <div className="s x">+50.000 €<b>Productor ejecutivo</b></div>
               </div>
             </div>
