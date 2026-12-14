@@ -31,6 +31,7 @@ import {
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import ProjectCover from "@/components/ProjectCover";
+import AdminChangesNotice from "@/components/project/AdminChangesNotice";
 import { MODULE_COLORS, ui } from "@/lib/ui";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -356,6 +357,8 @@ export default function ProjectOverviewPage() {
             )}
           </div>
         </div>
+
+        {userPermissions.config && <AdminChangesNotice projectId={id} compact />}
 
         {project.description && (
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600">{project.description}</p>

@@ -49,7 +49,11 @@ async function dumpDoc(ref: FirebaseFirestore.DocumentReference, counter: { n: n
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const { projectId, action } = body as { projectId?: string; action?: string };
-  const admin = await requireAdmin(req, SENSITIVE.has(action || "") ? { recentAuthMinutes: 5 } : {});
+  const admin = await requireAdmin(req, {
+    ...(SENSITIVE.has(action || "") ? { recentAuthMinutes: 5 } : {}),
+    // Mandar un proyecto a la papelera es borrar: solo Superadmin.
+    ...(action === "trash" ? { capability: "delete" as const } : {}),
+  });
   if (!admin.ok) return admin.response;
   if (!projectId || typeof projectId !== "string") return NextResponse.json({ error: "projectId requerido" }, { status: 400 });
 

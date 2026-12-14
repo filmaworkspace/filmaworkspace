@@ -11,13 +11,16 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { collection, getCountFromServer, query, where } from "firebase/firestore";
 import {
   Activity, AlertOctagon, ArrowLeft, FileSignature, BarChart3, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Clock, Database, Flag,
-  HeadphonesIcon, Home, Keyboard, LayoutDashboard, Mail, Megaphone, Newspaper, Receipt, ScrollText, Search, ShieldAlert, Users, Wrench, X, Compass } from "lucide-react";
+  HeadphonesIcon, Home, Keyboard, LayoutDashboard, Mail, Megaphone, Newspaper, Receipt, ScrollText, Search, ShieldAlert, Users, Wrench, X, Compass,
+  FilePlus2, FileSpreadsheet, History, Layers, Zap } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { inter } from "@/lib/fonts";
 import { useUser } from "@/contexts/UserContext";
 import { PageTopProvider } from "@/components/ds";
 import { useAdminData } from "./AdminData";
 import { adminFetch } from "./ui";
+import { useAdminLevel } from "./ops/useAdminLevel";
+import { ADMIN_LEVEL_LABEL } from "@/lib/admin/levels";
 
 interface NavItem { href: string; label: string; icon: React.ElementType; key?: string; badge?: number; badgeTone?: "bad" | "warn" }
 interface NavGroup { label: string; items: NavItem[] }
@@ -36,7 +39,7 @@ function isActive(href: string, pathname: string, tab: string | null) {
     const want = new URLSearchParams(qs).get("tab");
     return pathname === path && (tab || "status") === want;
   }
-  if (path === "/admindashboard/projects") return pathname.startsWith(path) || pathname.startsWith("/admindashboard/project/");
+  if (path === "/admindashboard/projects") return (pathname.startsWith(path) && !pathname.startsWith("/admindashboard/projects/new")) || pathname.startsWith("/admindashboard/project/");
   if (path === "/admindashboard/accounts") return pathname.startsWith(path) && !pathname.startsWith("/admindashboard/accounts/billing");
   return pathname.startsWith(path);
 }
@@ -55,6 +58,7 @@ export default function AdminShell({ children, isAdmin, onSearch }: { children: 
   const [recent, setRecent] = useState<{ href: string; label: string; kind: string }[]>([]);
   const [help, setHelp] = useState(false);
   const tab = params.get("tab");
+  const { level } = useAdminLevel();
 
   useEffect(() => { setCollapsed(read(LS_COLLAPSED, false)); setRecent(read(LS_RECENT, [])); }, []);
   const toggle = () => setCollapsed((c) => { write(LS_COLLAPSED, !c); return !c; });
@@ -102,6 +106,13 @@ export default function AdminShell({ children, isAdmin, onSearch }: { children: 
       { href: "/admindashboard/accounts", label: "Cuentas", icon: Building2, key: "c", badge: producers.length },
       { href: "/admindashboard/accounts/billing", label: "Facturación", icon: Receipt, key: "f" },
       { href: "/admindashboard/demos", label: "Demos", icon: Compass, key: "o" },
+    ] },
+    { label: "Construir", items: [
+      { href: "/admindashboard/projects/new", label: "Alta de proyecto", icon: FilePlus2, key: "n" },
+      { href: "/admindashboard/templates", label: "Plantillas", icon: Layers, key: "t" },
+      { href: "/admindashboard/import", label: "Importar", icon: FileSpreadsheet, key: "x" },
+      { href: "/admindashboard/bulk", label: "Acciones masivas", icon: Zap, key: "b" },
+      { href: "/admindashboard/changes", label: "Cambios", icon: History, key: "z" },
     ] },
     { label: "Comunicación", items: [
       { href: "/admindashboard/support", label: "Soporte", icon: HeadphonesIcon, key: "s", badge: unassignedTickets || openTickets, badgeTone: unassignedTickets ? "bad" : undefined },
@@ -269,6 +280,11 @@ export default function AdminShell({ children, isAdmin, onSearch }: { children: 
             <Clock24 />
           </div>
         </div>
+        {level === "support" && (
+          <div className="border-b border-amber-200 bg-[#FFFBEB] px-6 py-1.5 text-xs text-amber-900 print:hidden">
+            Nivel {ADMIN_LEVEL_LABEL.support}: puedes verlo todo, pero no cambiar datos.
+          </div>
+        )}
         <PageTopProvider value="pt-8">{children}</PageTopProvider>
       </div>
 

@@ -52,7 +52,7 @@ interface Check { id: string; label: string; ok: boolean | null; detail: string;
 function SystemInner() {
   const params = useSearchParams();
   const { user: me, maintenance } = useUser();
-  const { users, userById } = useAdminData();
+  const { users, userById, projects, producers } = useAdminData();
   const [toast, showToast] = useToast();
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "status");
   useEffect(() => { const t = params.get("tab") as Tab; if (t) setTab(t); }, [params]);
@@ -283,6 +283,24 @@ function SystemInner() {
                       <Select value={flagUser[f.id] || ""} onChange={(e) => { const v = e.target.value; if (v) saveFlags({ ...flags, [f.id]: { ...f, enabledUserIds: [...f.enabledUserIds, v] } }); setFlagUser({ ...flagUser, [f.id]: "" }); }}>
                         <option value="" disabled>Activar para…</option>
                         {users.filter((u) => !f.enabledUserIds.includes(u.id)).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}
+                      </Select>
+                    </div>
+                    {(f.enabledProjectIds || []).map((id) => (
+                      <button key={`p-${id}`} onClick={() => saveFlags({ ...flags, [f.id]: { ...f, enabledProjectIds: (f.enabledProjectIds || []).filter((x) => x !== id) } })} className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-800 hover:border-red-200 hover:text-red-700">Proyecto: {projects.find((p) => p.id === id)?.name || id} ×</button>
+                    ))}
+                    {(f.enabledProducerIds || []).map((id) => (
+                      <button key={`c-${id}`} onClick={() => saveFlags({ ...flags, [f.id]: { ...f, enabledProducerIds: (f.enabledProducerIds || []).filter((x) => x !== id) } })} className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-800 hover:border-red-200 hover:text-red-700">Cuenta: {producers.find((p) => p.id === id)?.name || id} ×</button>
+                    ))}
+                    <div className="w-56">
+                      <Select value="" onChange={(e) => { const v = e.target.value; if (v) saveFlags({ ...flags, [f.id]: { ...f, enabledProjectIds: [...(f.enabledProjectIds || []), v] } }, "feature_flag_project", `${f.label} → ${projects.find((p) => p.id === v)?.name || v}`); }}>
+                        <option value="" disabled>Activar en proyecto…</option>
+                        {projects.filter((p) => !p.trashedAt && !(f.enabledProjectIds || []).includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </Select>
+                    </div>
+                    <div className="w-56">
+                      <Select value="" onChange={(e) => { const v = e.target.value; if (v) saveFlags({ ...flags, [f.id]: { ...f, enabledProducerIds: [...(f.enabledProducerIds || []), v] } }, "feature_flag_producer", `${f.label} → ${producers.find((p) => p.id === v)?.name || v}`); }}>
+                        <option value="" disabled>Activar en cuenta…</option>
+                        {producers.filter((p) => !(f.enabledProducerIds || []).includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </Select>
                     </div>
                   </div>

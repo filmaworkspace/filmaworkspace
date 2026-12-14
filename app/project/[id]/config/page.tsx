@@ -4,6 +4,7 @@ import { errorText } from "@/lib/toast";
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
+import AdminChangesNotice from "@/components/project/AdminChangesNotice";
 import ProjectCover from "@/components/ProjectCover";
 import {
   Badge, Button, DataList, Field, IconButton, Input, Menu, MenuItem, MenuSeparator, Modal,
@@ -325,6 +326,8 @@ export default function ConfigGeneral() {
           </Menu>
         }
       />
+
+      <AdminChangesNotice projectId={id as string} days={60} />
 
       <Section title="Proyecto" action={<Button size="sm" onClick={openEditProject}>Editar</Button>}>
         <DataList

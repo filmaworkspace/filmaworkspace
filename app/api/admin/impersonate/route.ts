@@ -13,7 +13,7 @@ import { auditFromServer } from "@/lib/server/audit";
 // ─────────────────────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const admin = await requireAdmin(req, { recentAuthMinutes: 5 });
+  const admin = await requireAdmin(req, { recentAuthMinutes: 5, minLevel: "support" });
   if (!admin.ok) return admin.response;
 
   const { uid } = await req.json().catch(() => ({}));

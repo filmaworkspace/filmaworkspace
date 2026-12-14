@@ -15,6 +15,8 @@ interface UserData {
   email: string | null;
   name: string;
   role: "admin" | "user" | "support_agent";
+  /** Nivel de admin (support | operations | superadmin). Sin él, un admin es superadmin. */
+  adminLevel?: string | null;
   companyId: string | null;
   /** Acceso al entorno Budgeting (fuera de cualquier proyecto) — concedido desde AdminDashboard. */
   budgetingAccess: boolean;
@@ -96,6 +98,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         email: firebaseUser.email,
         name: firebaseUser.displayName || userData?.name || firebaseUser.email?.split("@")[0] || "Usuario",
         role: userData?.role || "user",
+        adminLevel: userData?.adminLevel || null,
         companyId: userData?.companyId || null,
         budgetingAccess: userData?.budgetingAccess || false,
         slateGuest: userData?.slateGuest === true,
