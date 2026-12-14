@@ -4,6 +4,7 @@
 // aprobada; los estilos viven en landing.css, acotados bajo .lp.
 
 import { useEffect, useRef } from "react";
+import type React from "react";
 import Link from "next/link";
 import { LandingFooter, LandingNav } from "./Chrome";
 import "./landing.css";
@@ -54,18 +55,20 @@ export default function Landing() {
           <div className="rv kick">Contabilidad</div>
           <h2 className="rv">Cada euro, en su sitio y a tiempo.</h2>
           <div className="bento">
-            <div className="rv cell c1"><div className="cap"><h3>Un panel para todo el proyecto</h3></div><div className="im"><img src={`${IMG}/c-acc.webp`} alt="Panel de contabilidad del proyecto" loading="lazy" /></div></div>
-            <div className="rv cell c2"><div className="cap"><h3>Presupuesto vivo</h3></div><div className="im"><img src={`${IMG}/c-budget.webp`} alt="Presupuesto con comprometido y realizado" loading="lazy" /></div></div>
-            <div className="rv cell c3"><div className="cap"><h3>Facturas</h3></div><div className="im"><img src={`${IMG}/c-inv.webp`} alt="Lista de facturas" loading="lazy" /></div></div>
+            <div className="rv cell c1"><div className="cap"><h3>Un panel para todo el proyecto</h3></div><div className="im" style={{ "--nw": 2240 } as React.CSSProperties}><img src={`${IMG}/c-acc.webp`} alt="Panel de contabilidad del proyecto" loading="lazy" /></div></div>
+            <div className="rv cell c2"><div className="cap"><h3>Presupuesto vivo</h3></div><div className="im" style={{ "--nw": 2000 } as React.CSSProperties}><img src={`${IMG}/c-budget.webp`} alt="Presupuesto con comprometido y realizado" loading="lazy" /></div></div>
+            <div className="rv cell c3"><div className="cap"><h3>Facturas</h3></div><div className="im" style={{ "--nw": 2000 } as React.CSSProperties}><img src={`${IMG}/c-inv.webp`} alt="Lista de facturas" loading="lazy" /></div></div>
             <div className="rv cell c4">
               <div className="cap"><h3>Aprobaciones por niveles</h3></div>
-              <div className="flow" data-flow="">
-                <div className="s">Solicita<b>Departamento</b></div><span className="ar">→</span>
-                <div className="s">Aprueba<b>Producción</b></div><span className="ar">→</span>
-                <div className="s">Paga<b>Contabilidad</b></div>
+              <div className="amt" data-k="apa">12.800 €</div>
+              <div className="flow4" data-apv="">
+                <div className="s">Crea<b>Departamento</b></div>
+                <div className="s">Aprueba<b>Jefe de departamento</b></div>
+                <div className="s">Aprueban<b>Controller y Dir. de producción</b></div>
+                <div className="s x">+50.000 €<b>Productor ejecutivo</b></div>
               </div>
             </div>
-            <div className="rv cell c5"><div className="cap"><h3>Órdenes de compra</h3></div><div className="im"><img src={`${IMG}/c-pos.webp`} alt="Lista de órdenes de compra" loading="lazy" /></div></div>
+            <div className="rv cell c5"><div className="cap"><h3>Órdenes de compra</h3></div><div className="im" style={{ "--nw": 1640 } as React.CSSProperties}><img src={`${IMG}/c-pos.webp`} alt="Lista de órdenes de compra" loading="lazy" /></div></div>
           </div>
         </section>
 
@@ -102,8 +105,8 @@ export default function Landing() {
                 </div>
               </div>
               <div className="tcol">
-                <div className="rv tcard"><div className="cap"><h3>Control horario</h3></div><div className="ping" data-k="ping"><b>S</b>Sara Molina ha respondido</div><div className="im"><img src={`${IMG}/c-ts.webp`} alt="Control horario del equipo" loading="lazy" /></div></div>
-                <div className="rv tcard"><div className="cap"><h3>Nóminas</h3></div><div className="link" data-k="link">Hora extra y dieta añadidas</div><div className="im"><img src={`${IMG}/c-paydias.webp`} alt="Nóminas por días" loading="lazy" /></div></div>
+                <div className="rv tcard"><div className="cap"><h3>Control horario</h3></div><div className="ping" data-k="ping"><b>S</b>Sara Molina ha respondido</div><div className="im" style={{ "--nw": 1960 } as React.CSSProperties}><img src={`${IMG}/c-ts.webp`} alt="Control horario del equipo" loading="lazy" /></div></div>
+                <div className="rv tcard"><div className="cap"><h3>Nóminas</h3></div><div className="link" data-k="link">Hora extra y dieta añadidas</div><div className="im" style={{ "--nw": 1960 } as React.CSSProperties}><img src={`${IMG}/c-paydias.webp`} alt="Nóminas por días" loading="lazy" /></div></div>
               </div>
             </div>
           </div>
@@ -122,11 +125,11 @@ export default function Landing() {
             <div className="sbig">
               <div className="rv dcell big">
                 <div className="cap"><h3>Plan de rodaje</h3></div>
-                <div className="im"><img src={`${IMG}/c-plan2.webp`} alt="Plan de rodaje por días" loading="lazy" /></div>
+                <div className="im" style={{ "--nw": 1800 } as React.CSSProperties}><img src={`${IMG}/c-plan2.webp`} alt="Plan de rodaje por días" loading="lazy" /></div>
               </div>
               <div className="rv dcell big bud">
                 <div className="cap"><h3>Presupuesto</h3></div>
-                <div className="im"><img src={`${IMG}/c-sbud.webp`} alt="Presupuesto por capítulos" loading="lazy" /></div>
+                <div className="im" style={{ "--nw": 1640 } as React.CSSProperties}><img src={`${IMG}/c-sbud.webp`} alt="Presupuesto por capítulos" loading="lazy" /></div>
                 <div className="paper p1"><img src={`${IMG}/pdf-top.webp`} alt="" loading="lazy" /></div>
                 <div className="paper p2"><img src={`${IMG}/pdf-det.webp`} alt="" loading="lazy" /></div>
                 <div className="files"><span className="file"><i>PDF</i>Presupuesto.pdf</span><span className="file"><i>XLS</i>Presupuesto.xlsx</span><span className="file"><i>FWB</i>El último faro.fwb</span></div>
@@ -135,7 +138,7 @@ export default function Landing() {
             <div className="strio">
               <div className="rv dcell small">
                 <div className="cap"><h3>Desglose</h3></div>
-                <div className="im"><img src={`${IMG}/c-desglose.webp`} alt="Desglose por secuencia" loading="lazy" /></div>
+                <div className="im" style={{ "--nw": 1400 } as React.CSSProperties}><img src={`${IMG}/c-desglose.webp`} alt="Desglose por secuencia" loading="lazy" /></div>
               </div>
               <div className="rv dcell small">
                 <div className="cap"><h3>DOOD</h3></div>
@@ -143,7 +146,7 @@ export default function Landing() {
               </div>
               <div className="rv dcell small orden">
                 <div className="cap"><h3>Órdenes de rodaje</h3></div>
-                <div className="im"><img src={`${IMG}/c-orden.webp`} alt="Orden de rodaje" loading="lazy" /></div>
+                <div className="im" style={{ "--nw": 2000 } as React.CSSProperties}><img src={`${IMG}/c-orden.webp`} alt="Orden de rodaje" loading="lazy" /></div>
                 <div className="mini-phone"><img src={`${IMG}/m-orden.webp`} alt="Orden de rodaje en el móvil" loading="lazy" /></div>
               </div>
             </div>
@@ -424,12 +427,27 @@ function startMotion(root: HTMLElement): () => void {
     }, 4800));
   }
 
-  // Flujo de aprobación
-  const st = qa("[data-flow] .s");
-  if (st.length) {
-    let fi = 0;
-    st[0].classList.add("on");
-    intervals.push(setInterval(() => { st[fi].classList.remove("on"); fi = (fi + 1) % st.length; st[fi].classList.add("on"); }, 1500));
+  // Aprobaciones por niveles: una orden pequeña (sin productor ejecutivo) y
+  // otra de más de 50.000 € (con productor ejecutivo), en bucle.
+  const apv = q("[data-apv]");
+  const apa = q('[data-k="apa"]');
+  if (apv && apa) {
+    const st = [...apv.querySelectorAll<HTMLElement>(".s")];
+    const runs = [{ a: "12.800 €", big: false }, { a: "62.400 €", big: true }];
+    let run = 0, i = -1;
+    intervals.push(setInterval(() => {
+      const r = runs[run];
+      const last = r.big ? 3 : 2;
+      i++;
+      if (i > last + 1) { run = (run + 1) % runs.length; i = -1; }
+      const cur = runs[run];
+      if (i === -1) { apa.textContent = cur.a; apa.classList.toggle("big", cur.big); }
+      st.forEach((el, k) => {
+        el.classList.toggle("on", k === i);
+        el.classList.toggle("pass", i >= 0 && k < i);
+        el.classList.toggle("off", k === 3 && !cur.big);
+      });
+    }, 1100));
   }
 
   // Formulario de horas en el móvil
