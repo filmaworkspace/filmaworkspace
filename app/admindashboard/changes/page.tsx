@@ -49,7 +49,7 @@ export default function AdminChanges() {
   const [reverting, setReverting] = useState(false);
   const [restoring, setRestoring] = useState<TrashItem | null>(null);
   const [purge, setPurge] = useState<string[] | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("q") || "");
   const [showRestored, setShowRestored] = useState(false);
 
   const load = useCallback(async () => {

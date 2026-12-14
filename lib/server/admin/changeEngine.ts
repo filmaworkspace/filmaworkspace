@@ -50,7 +50,7 @@ export class ChangeError extends Error {
   constructor(message: string, public status = 400, public code?: string, public extra?: Record<string, unknown>) { super(message); }
 }
 
-const MAX_CHANGES = 3000;
+const MAX_CHANGES = 8000;
 const BATCH_OPS = 400;
 // Un documento de Firestore admite ~1 MiB: lo que no cabe en la auditoría se
 // marca como no reversible en vez de fallar.
