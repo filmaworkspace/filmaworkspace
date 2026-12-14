@@ -1,5 +1,5 @@
 "use client";
-import { PageHeader, Segmented } from "@/components/ds";
+import { Button, Modal, PageHeader, Segmented } from "@/components/ds";
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -501,17 +501,15 @@ export default function TeamApprovalsPage() {
       </div>
 
       {/* ── Reject modal ────────────────────────────────────────────────────── */}
-      {showRejectModal && selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/20 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <h3 className="text-base font-semibold text-slate-900">Rechazar alta</h3>
-              <button aria-label="Cerrar" onClick={() => { setShowRejectModal(false); setRejectReason(""); }}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="px-6 py-5 space-y-4">
+      <Modal open={showRejectModal && !!selected} onClose={() => { setShowRejectModal(false); setRejectReason(""); }}
+        title="Rechazar alta" width="max-w-sm"
+        footer={<><Button variant="ghost" onClick={() => { setShowRejectModal(false); setRejectReason(""); }}>Cancelar</Button>
+          <Button variant="danger" onClick={handleReject} disabled={processing}>
+            {processing ? <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-700 rounded-full animate-spin" /> : <X size={14} />}
+            Rechazar
+          </Button></>}>
+        {selected && (
+            <div className="space-y-4">
               <p className="text-[13px] text-slate-600">
                 ¿Rechazar el alta de <strong>{selected.name}</strong>? Podrás indicar el motivo.
               </p>
@@ -521,23 +519,9 @@ export default function TeamApprovalsPage() {
                   rows={3} placeholder="Faltan documentos, datos incorrectos…"
                   className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-[13px] focus:outline-none focus:ring-4 focus:ring-red-200 resize-none" />
               </div>
-              <div className="flex gap-2 pt-1">
-                <button onClick={() => { setShowRejectModal(false); setRejectReason(""); }}
-                  className="flex-1 py-1.5 rounded-md text-[13px] font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors">
-                  Cancelar
-                </button>
-                <button onClick={handleReject} disabled={processing}
-                  className="flex-1 py-1.5 rounded-md text-[13px] font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
-                  {processing
-                    ? <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-700 rounded-full animate-spin" />
-                    : <X size={14} />}
-                  Rechazar
-                </button>
-              </div>
             </div>
-          </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

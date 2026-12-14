@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { confirmDialog, toast } from "@/lib/toast";
 import Link from "next/link";
 import { inter } from "@/lib/fonts";
-import { AnchoredPanel } from "@/components/ds";
+import { AnchoredPanel, Button, Modal } from "@/components/ds";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { auth, db, storage } from "@/lib/firebase";
@@ -992,25 +992,14 @@ export default function CrewMemberPage() {
       </div>
 
       {/* ── Send form modal ─────────────────────────────────────────────────── */}
-      {showFormModal && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4" onClick={() => setShowFormModal(false)}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full" onClick={(e) => e.stopPropagation()}>
-
-            {/* Header */}
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  {member.formSentAt ? "Reenviar formulario" : "Enviar formulario de alta"}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Formulario para que el miembro complete sus datos</p>
-              </div>
-              <button aria-label="Cerrar" onClick={() => setShowFormModal(false)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Resumen */}
-            <div className="px-6 pt-5 pb-4 space-y-4">
+      <Modal open={showFormModal} onClose={() => setShowFormModal(false)}
+        title={member.formSentAt ? "Reenviar formulario" : "Enviar formulario de alta"}
+        subtitle="Formulario para que el miembro complete sus datos"
+        footer={<><Button variant="ghost" onClick={() => setShowFormModal(false)}>Cancelar</Button>
+          <Button variant="primary" onClick={handleSendForm} disabled={sendingForm || !member.email}>
+            {sendingForm ? <><RefreshCw size={14} className="animate-spin" />Enviando…</> : <><Send size={14} />{member.formSentAt ? "Reenviar" : "Enviar"}</>}
+          </Button></>}>
+            <div className="space-y-4">
               <div className="bg-slate-50 rounded-md p-4 space-y-2">
                 <div className="flex items-center justify-between text-[13px]">
                   <span className="text-slate-500">Destinatario</span>
@@ -1050,24 +1039,7 @@ export default function CrewMemberPage() {
                 </div>
               </div>
             </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex gap-3 rounded-b-lg">
-              <button onClick={() => setShowFormModal(false)}
-                className="flex-1 px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium">
-                Cancelar
-              </button>
-              <button onClick={handleSendForm} disabled={sendingForm || !member.email}
-                className="flex-1 px-4 py-1.5 rounded-md text-[13px] font-medium border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] disabled:opacity-50 flex items-center justify-center gap-2 transition-opacity">
-                {sendingForm
-                  ? <><RefreshCw size={14} className="animate-spin" />Enviando…</>
-                  : <><Send size={14} />{member.formSentAt ? "Reenviar" : "Enviar"}</>
-                }
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

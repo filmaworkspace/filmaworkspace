@@ -129,7 +129,7 @@ export const IconButton = forwardRef<HTMLButtonElement, React.ButtonHTMLAttribut
         aria-label={label}
         title={label}
         className={cx(
-          "inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-[#F4F4F5] hover:text-slate-900 disabled:opacity-50",
+          "inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-slate-900 disabled:opacity-50",
           className,
         )}
         {...rest}
@@ -451,19 +451,32 @@ function useFloating(
 }
 
 export function Modal({
-  open, onClose, title, children, footer, width = "max-w-md",
-}: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode; width?: string }) {
+  open, onClose, title, subtitle, heading, children, footer, width = "max-w-md", flush = false,
+}: {
+  open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode; width?: string;
+  /** Línea pequeña bajo el título. */
+  subtitle?: React.ReactNode;
+  /** Sustituye al título visible (p. ej. un botón de volver); `title` sigue siendo el nombre accesible. */
+  heading?: React.ReactNode;
+  /** Sin márgenes en el cuerpo: para listas que van de borde a borde. */
+  flush?: boolean;
+}) {
   const panel = useRef<HTMLDivElement>(null);
   useDismiss(open, onClose, panel);
   if (!open) return null;
   return (
     <div className={cx("fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/20 p-4", inter.className)}>
       <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={cx("flex max-h-[85vh] w-full flex-col rounded-xl border border-slate-200 bg-white shadow-xl", width)}>
-        <div className="flex h-12 flex-shrink-0 items-center justify-between border-b border-slate-100 pl-5 pr-3">
-          <h3 className="text-[14px] font-semibold text-slate-900">{title}</h3>
+        <div className={cx("flex flex-shrink-0 items-center justify-between gap-3 border-b border-slate-100 pl-5 pr-3", subtitle ? "py-2.5" : "h-12")}>
+          {heading ?? (
+            <div className="min-w-0">
+              <h3 className="truncate text-[14px] font-semibold text-slate-900">{title}</h3>
+              {subtitle && <p className="truncate text-[12px] text-slate-500">{subtitle}</p>}
+            </div>
+          )}
           <IconButton label="Cerrar" onClick={onClose}><X size={15} /></IconButton>
         </div>
-        <div className="overflow-y-auto px-5 py-5">{children}</div>
+        <div className={cx("min-h-0 flex-1 overflow-y-auto", !flush && "px-5 py-5")}>{children}</div>
         {footer && <div className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
       </div>
     </div>

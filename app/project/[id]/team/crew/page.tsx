@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { inter } from "@/lib/fonts";
-import { Button, EmptyState, IconButton, Menu, MenuItem, MenuSeparator, Page, PageHeader, Segmented, Select } from "@/components/ds";
+import { Button, EmptyState, IconButton, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader, Segmented, Select } from "@/components/ds";
 import SearchBar, { type SearchField } from "@/components/SearchBar";
 import { matchWords, norm } from "@/lib/search";
 import { nextDocNumber } from "@/lib/docCounter";
@@ -193,6 +193,7 @@ function CustomSelect({
       </button>
       {open && pos && typeof document !== "undefined" && createPortal(
         <div
+          data-floating-layer=""
           className="fixed z-[200] bg-white border border-slate-200 rounded-md shadow-xl overflow-hidden max-h-52 overflow-y-auto"
           style={{ top: pos.top, left: pos.left, width: pos.width }}
         >
@@ -263,6 +264,7 @@ function DepartmentSelect({
       <ChevronDown size={14} className={`absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none transition-transform ${open ? "rotate-180" : ""}`} />
       {open && filtered.length > 0 && pos && typeof document !== "undefined" && createPortal(
         <div
+          data-floating-layer=""
           className="fixed z-[200] bg-white border border-slate-200 rounded-md shadow-xl overflow-hidden max-h-52 overflow-y-auto"
           style={{ top: pos.top, left: pos.left, width: pos.width }}
         >
@@ -994,24 +996,11 @@ export default function CrewPage() {
       </div>
 
       {/* ── Modal ────────────────────────────────────────────────────────────── */}
-      {showModal && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4" onClick={() => setShowModal(false)}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  {editingMember ? `Editar · ${editingMember.crewNumber}` : "Nuevo miembro"}
-                </h2>
-              </div>
-              <button aria-label="Cerrar" onClick={() => setShowModal(false)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+      <Modal open={showModal} onClose={() => setShowModal(false)} width="max-w-xl"
+        title={editingMember ? `Editar · ${editingMember.crewNumber}` : "Nuevo miembro"}
+        footer={<><Button variant="ghost" onClick={() => setShowModal(false)}>Cancelar</Button>
+          <Button variant="primary" onClick={handleSave} disabled={saving || !canSave}>{saving ? "Guardando…" : editingMember ? "Guardar cambios" : "Guardar"}</Button></>}>
+            <div className="space-y-5">
 
               {/* Sección */}
               <div>
@@ -1209,49 +1198,19 @@ export default function CrewPage() {
                 Los datos fiscales completos (DNI, NSS, IRPF, cuenta bancaria) se gestionan en la ficha individual de cada miembro.
               </p>
             </div>
-
-            {/* Footer — dos acciones */}
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg flex-shrink-0">
-              <div className="flex items-center gap-3">
-                <button onClick={() => setShowModal(false)}
-                  className="px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium transition-colors">
-                  Cancelar
-                </button>
-                <div className="flex-1" />
-                <button onClick={handleSave} disabled={saving || !canSave}
-                  className="flex items-center gap-2 px-4 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-40 transition-opacity">
-                  {saving ? "Guardando…" : editingMember ? "Guardar cambios" : "Guardar"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Send Form Modal ──────────────────────────────────────────────────── */}
-      {formTarget && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4" onClick={closeSendForm}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col" onClick={(e) => e.stopPropagation()}>
-
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(15,23,42,0.1)" }}>
-                  <Link2 size={16} style={{ color: "#0F172A" }} />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">Enviar ficha de alta</h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {formTarget.firstName} {formTarget.lastName1} · {formTarget.role}
-                  </p>
-                </div>
-              </div>
-              <button aria-label="Cerrar" onClick={closeSendForm} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-5">
+      <Modal open={!!formTarget} onClose={closeSendForm} title="Enviar ficha de alta"
+        subtitle={formTarget ? `${formTarget.firstName} ${formTarget.lastName1} · ${formTarget.role}` : undefined}
+        footer={!generatedResult ? (
+          <><Button variant="ghost" onClick={closeSendForm}>Cancelar</Button>
+          <Button variant="primary" onClick={handleGenerateForm} disabled={generatingForm}>
+            {generatingForm ? <><Send size={14} className="animate-pulse" /> Generando…</> : <><Link2 size={14} /> Generar enlace y código</>}
+          </Button></>
+        ) : <Button onClick={closeSendForm}>Cerrar</Button>}>
+        {formTarget && (
+            <div className="space-y-5">
               {!generatedResult ? (
                 <>
                   {/* Pre-filled preview */}
@@ -1347,64 +1306,17 @@ export default function CrewPage() {
                 </div>
               )}
             </div>
-
-            {/* Footer */}
-            {!generatedResult && (
-              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg flex gap-3">
-                <button onClick={closeSendForm} className="px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium transition-colors">
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleGenerateForm}
-                  disabled={generatingForm}
-                  className="flex-1 flex items-center justify-center gap-2 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-40 transition-opacity"
-                >
-                  {generatingForm
-                    ? <><Send size={14} className="animate-pulse" /> Generando…</>
-                    : <><Link2 size={14} /> Generar enlace y código</>}
-                </button>
-              </div>
-            )}
-            {generatedResult && (
-              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg">
-                <button onClick={closeSendForm} className="w-full py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium transition-colors">
-                  Cerrar
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* ── Crew List Modal ──────────────────────────────────────────────────── */}
-      {showCrewListModal && (
-        <div
-          className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4"
-          onClick={() => setShowCrewListModal(false)}
-        >
-          <div
-            className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col"
-            style={{ maxHeight: "80vh" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(15,23,42,0.1)" }}>
-                  <FileDown size={16} style={{ color: "#0F172A" }} />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">Exportar Crew List</h2>
-                  <p className="text-xs text-slate-400 mt-0.5">Orden según configuración de equipo</p>
-                </div>
-              </div>
-              <button aria-label="Cerrar" onClick={() => setShowCrewListModal(false)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Department list */}
-            <div className="p-4 overflow-y-auto flex-1 space-y-1.5">
+      <Modal open={showCrewListModal} onClose={() => setShowCrewListModal(false)} title="Exportar Crew List"
+        subtitle="Orden según configuración de equipo"
+        footer={<><Button variant="ghost" onClick={() => setShowCrewListModal(false)}>Cancelar</Button>
+          <Button variant="primary" onClick={handleExportPdf} disabled={exportingPdf || deptOrder.length === 0}>
+            <FileDown size={14} /> {exportingPdf ? "Generando PDF…" : "Exportar PDF"}
+          </Button></>}>
+            <div className="space-y-1.5">
               {deptOrder.length === 0 ? (
                 <p className="text-[13px] text-slate-400 text-center py-8">No hay miembros activos</p>
               ) : (
@@ -1435,53 +1347,17 @@ export default function CrewPage() {
                 })
               )}
             </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg flex-shrink-0">
-              {/* PDF preview info */}
-              <div className="flex items-center gap-2 text-xs text-slate-400 mb-3">
-                <div className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 tabular-nums truncate text-slate-500">
-                  {projectName || "Proyecto"} · CREW LIST · {new Date().toLocaleDateString("es-ES")}
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowCrewListModal(false)}
-                  className="px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleExportPdf}
-                  disabled={exportingPdf || deptOrder.length === 0}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-40 transition-opacity"
-                >
-                  <FileDown size={15} />
-                  {exportingPdf ? "Generando PDF…" : "Exportar PDF"}
-                </button>
-              </div>
+            <div className="mt-4 truncate rounded-lg border border-slate-200 px-3 py-2 text-xs tabular-nums text-slate-500">
+              {projectName || "Proyecto"} · CREW LIST · {new Date().toLocaleDateString("es-ES")}
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Confirm ──────────────────────────────────────────────────────────── */}
-      {confirmDialog && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4" onClick={() => setConfirmDialog(null)}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold text-slate-900 mb-2">{confirmDialog.title}</h3>
-            <p className="text-[13px] text-slate-600 mb-6">{confirmDialog.message}</p>
-            <div className="flex gap-3">
-              <button onClick={() => setConfirmDialog(null)}
-                className="flex-1 px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 text-[13px] font-medium">Cancelar</button>
-              <button onClick={confirmDialog.onConfirm}
-                className={`flex-1 px-4 py-1.5 rounded-md text-[13px] font-medium text-white ${confirmDialog.danger ? "bg-red-600 hover:bg-red-700" : "bg-slate-900 hover:bg-slate-800"}`}>
-                {confirmDialog.confirmLabel || "Confirmar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal open={!!confirmDialog} onClose={() => setConfirmDialog(null)} title={confirmDialog?.title || ""}
+        footer={<><Button variant="ghost" onClick={() => setConfirmDialog(null)}>Cancelar</Button>
+          <Button variant={confirmDialog?.danger ? "danger" : "primary"} onClick={() => confirmDialog?.onConfirm()}>{confirmDialog?.confirmLabel || "Confirmar"}</Button></>}>
+        <p className="text-[13px] text-slate-600">{confirmDialog?.message}</p>
+      </Modal>
     </Page>
   );
 }

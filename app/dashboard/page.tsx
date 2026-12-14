@@ -408,7 +408,7 @@ export default function Dashboard() {
               )}
             </div>
             {hasConfig && (
-              <Link href={`/project/${project.id}/config`} className="-mr-1.5 -mt-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-[#F1F1F3] hover:text-slate-700" title="Configuración">
+              <Link href={`/project/${project.id}/config`} className="-mr-1.5 -mt-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900" title="Configuración">
                 <Settings size={15} />
               </Link>
             )}
@@ -490,7 +490,7 @@ export default function Dashboard() {
                   <button
                     onClick={() => handleRejectInvitation(invitation.id)}
                     disabled={processingInvite === invitation.id}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-[#F1F1F3] hover:text-slate-700 disabled:opacity-60"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900 disabled:opacity-60"
                     aria-label="Rechazar invitación"
                   >
                     <XIcon size={15} />

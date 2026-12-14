@@ -1,5 +1,5 @@
 "use client";
-import { PageHeader } from "@/components/ds";
+import { PageHeader, Modal, Button } from "@/components/ds";
 import { errorText } from "@/lib/toast";
 import { toast as appToast } from "@/lib/toast";
 
@@ -1000,16 +1000,9 @@ export default function ControlHorarioPage() {
       </main>
 
       {/* ── Config Modal ───────────────────────────────────────────────────── */}
-      {showConfig && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 flex-shrink-0">
-              <h3 className="text-base font-semibold text-slate-900">Configuración</h3>
-              <button aria-label="Cerrar" onClick={() => setShowConfig(false)} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="px-6 py-5 space-y-5 overflow-y-auto flex-1">
+      <Modal open={showConfig} onClose={() => setShowConfig(false)} title="Configuración"
+        footer={<><Button variant="ghost" onClick={() => setShowConfig(false)}>Cancelar</Button><Button variant="primary" onClick={handleSaveConfig} disabled={saving}>{saving ? "Guardando..." : "Guardar"}</Button></>}>
+            <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[13px] font-medium text-slate-900">Envío automático</p>
@@ -1077,30 +1070,12 @@ export default function ControlHorarioPage() {
               </div>
 
             </div>
-            <div className="px-6 py-4 border-t border-slate-100 flex gap-3 flex-shrink-0">
-              <button onClick={() => setShowConfig(false)} className="flex-1 px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md text-[13px] font-medium hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button onClick={handleSaveConfig} disabled={saving}
-                className="flex-1 px-4 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-50">
-                {saving ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Schedules Modal ───────────────────────────────────────────────── */}
-      {showSchedules && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 flex-shrink-0">
-              <h3 className="text-base font-semibold text-slate-900">Jornadas</h3>
-              <button aria-label="Cerrar" onClick={() => setShowSchedules(false)} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="px-6 py-5 space-y-5 overflow-y-auto flex-1">
+      <Modal open={showSchedules} onClose={() => setShowSchedules(false)} title="Jornadas"
+        footer={<><Button variant="ghost" onClick={() => setShowSchedules(false)}>Cancelar</Button><Button variant="primary" onClick={handleSaveSchedules} disabled={saving}>{saving ? "Guardando..." : "Guardar"}</Button></>}>
+            <div className="space-y-5">
               <div>
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Horarios por tipo</p>
                 <div className="space-y-3">
@@ -1176,30 +1151,11 @@ export default function ControlHorarioPage() {
                 </div>
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-slate-100 flex gap-3 flex-shrink-0">
-              <button onClick={() => setShowSchedules(false)} className="flex-1 px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md text-[13px] font-medium hover:bg-slate-50">
-                Cancelar
-              </button>
-              <button onClick={handleSaveSchedules} disabled={saving}
-                className="flex-1 px-4 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-50">
-                {saving ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Add member Modal ───────────────────────────────────────────────── */}
-      {showAddMember && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm max-h-[70vh] flex flex-col">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <h3 className="text-[13px] font-semibold text-slate-900">Añadir persona</h3>
-              <button aria-label="Cerrar" onClick={() => setShowAddMember(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
-            <div className="overflow-y-auto divide-y divide-slate-100 flex-1">
+      <Modal open={showAddMember} onClose={() => setShowAddMember(false)} title="Añadir persona" width="max-w-sm" flush>
+            <div className="divide-y divide-slate-100">
               {(() => {
                 const available = crew.filter((m) => !currentDay?.recipients.find((r) => r.uid === m.id));
                 if (crew.length === 0) return (
@@ -1222,33 +1178,26 @@ export default function ControlHorarioPage() {
                 ));
               })()}
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Groups Modal ───────────────────────────────────────────────────── */}
-      {showGroups && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[80vh] flex flex-col">
-
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100 flex-shrink-0">
-              {groupView !== "list" ? (
-                <button onClick={() => setGroupView("list")} className="flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-slate-800">
-                  <ChevronLeft size={16} /> Grupos
-                </button>
-              ) : (
-                <h3 className="text-[13px] font-semibold text-slate-900">Grupos</h3>
-              )}
-              <button aria-label="Cerrar" onClick={() => setShowGroups(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
+      <Modal open={showGroups} onClose={() => setShowGroups(false)} title="Grupos" flush
+        heading={groupView !== "list" ? (
+          <button onClick={() => setGroupView("list")} className="flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-slate-800">
+            <ChevronLeft size={16} /> Grupos
+          </button>
+        ) : undefined}
+        footer={groupView === "list" ? (
+          <Button variant="primary" onClick={openCreateGroup}><Plus size={14} /> Nuevo grupo</Button>
+        ) : (
+          <><Button variant="ghost" onClick={() => setGroupView("list")}>Cancelar</Button>
+          <Button variant="primary" onClick={handleSaveGroup} disabled={!groupFormName.trim() || groupFormUids.length === 0}>{groupView === "edit" ? "Guardar cambios" : "Crear grupo"}</Button></>
+        )}>
 
             {/* List view */}
             {groupView === "list" && (
-              <div className="flex flex-col flex-1 overflow-hidden">
-                <div className="overflow-y-auto flex-1 divide-y divide-slate-100">
+              <div>
+                <div className="divide-y divide-slate-100">
                   {groups.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-12 gap-2">
                       <Users size={28} className="text-slate-200" />
@@ -1280,19 +1229,13 @@ export default function ControlHorarioPage() {
                     </div>
                   ))}
                 </div>
-                <div className="px-5 py-3 border-t border-slate-100 flex-shrink-0">
-                  <button onClick={openCreateGroup}
-                    className="w-full flex items-center justify-center gap-2 py-1.5 rounded-md text-[13px] font-medium border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB]">
-                    <Plus size={15} /> Nuevo grupo
-                  </button>
-                </div>
               </div>
             )}
 
             {/* Create / Edit view */}
             {(groupView === "create" || groupView === "edit") && (
-              <div className="flex flex-col flex-1 overflow-hidden">
-                <div className="px-5 py-4 space-y-4 flex-1 overflow-y-auto">
+              <div>
+                <div className="px-5 py-4 space-y-4">
                   <div>
                     <label className="text-xs font-medium text-slate-700 block mb-1.5">Nombre del grupo</label>
                     <input
@@ -1358,37 +1301,15 @@ export default function ControlHorarioPage() {
                     </div>
                   </div>
                 </div>
-                <div className="px-5 py-3 border-t border-slate-100 flex gap-2 flex-shrink-0">
-                  <button onClick={() => setGroupView("list")}
-                    className="flex-1 py-1.5 border border-slate-200 rounded-md text-[13px] font-medium text-slate-700 hover:bg-slate-50">
-                    Cancelar
-                  </button>
-                  <button onClick={handleSaveGroup}
-                    disabled={!groupFormName.trim() || groupFormUids.length === 0}
-                    className="flex-1 py-1.5 rounded-md text-[13px] font-medium border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] disabled:opacity-40">
-                    {groupView === "edit" ? "Guardar cambios" : "Crear grupo"}
-                  </button>
-                </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ── Form detail Modal ──────────────────────────────────────────────── */}
-      {showFormDetail && (
-        <div className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
-              <div>
-                <p className="text-[13px] font-semibold text-slate-900">{showFormDetail.recipientName}</p>
-                <p className="text-xs text-slate-400">{showFormDetail.recipientRole}</p>
-              </div>
-              <button aria-label="Cerrar" onClick={() => setShowFormDetail(null)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={15} />
-              </button>
-            </div>
-            <div className="px-5 py-4 space-y-3">
+      <Modal open={!!showFormDetail} onClose={() => setShowFormDetail(null)} width="max-w-sm"
+        title={showFormDetail?.recipientName || "Parte"} subtitle={showFormDetail?.recipientRole}>
+        {showFormDetail && (
+            <div className="space-y-3">
               {[
                 { label: "Hora de entrada", value: showFormDetail.entrada ?? "—" },
                 { label: "Hora de salida",  value: showFormDetail.salida  ?? "—" },
@@ -1407,20 +1328,14 @@ export default function ControlHorarioPage() {
               )}
               <p className="text-xs text-slate-400 pt-1">Enviado: {formatTime(showFormDetail.submittedAt)}</p>
             </div>
-          </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Download modal */}
-      {showDownload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/20" onClick={() => setShowDownload(false)}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 p-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-base font-semibold text-slate-900">Descargar datos</h3>
-              <button aria-label="Cerrar" onClick={() => setShowDownload(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
+      <Modal open={showDownload} onClose={() => setShowDownload(false)} title="Descargar datos" width="max-w-sm"
+        footer={<><Button variant="ghost" onClick={() => setShowDownload(false)}>Cancelar</Button><Button variant="primary" onClick={handleDownload} disabled={downloading}>
+          {downloading ? <><RefreshCw size={14} className="animate-spin" /> Generando...</> : <><Download size={14} /> Descargar CSV</>}
+        </Button></>}>
 
             {/* Mode selector */}
             <div className="grid grid-cols-3 gap-2 mb-5">
@@ -1478,23 +1393,10 @@ export default function ControlHorarioPage() {
               )}
             </div>
 
-            <p className="text-xs text-slate-400 mb-4">
+            <p className="text-xs text-slate-400">
               El CSV incluye todos los formularios del período, ordenados por departamento y nombre.
             </p>
-
-            <button
-              onClick={handleDownload}
-              disabled={downloading}
-              className="w-full py-1.5 rounded-md text-[13px] font-semibold border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {downloading
-                ? <><RefreshCw size={14} className="animate-spin" /> Generando...</>
-                : <><Download size={14} /> Descargar CSV</>
-              }
-            </button>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Toast */}
     </div>

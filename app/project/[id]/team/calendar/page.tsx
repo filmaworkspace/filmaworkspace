@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { inter } from "@/lib/fonts";
-import { AnchoredPanel, Button, IconButton, PageHeader, Segmented } from "@/components/ds";
+import { AnchoredPanel, Button, IconButton, Modal, PageHeader, Segmented } from "@/components/ds";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { auth, db } from "@/lib/firebase";
@@ -973,30 +973,13 @@ export default function CalendarPage() {
       </main>
 
       {/* ── Event Modal ──────────────────────────────────────────────────── */}
-      {showEventModal && (
-        <div
-          className="fixed inset-0 bg-slate-900/20 z-50 flex items-center justify-center p-4"
-          onClick={() => setShowEventModal(false)}
-        >
-          <div
-            className="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-              <h2 className="text-base font-semibold text-slate-900">
-                {editingEvent ? "Editar evento" : "Nuevo evento"}
-              </h2>
-              <button aria-label="Cerrar"
-                onClick={() => setShowEventModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Modal body */}
-            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+      <Modal open={showEventModal} onClose={() => setShowEventModal(false)} width="max-w-lg"
+        title={editingEvent ? "Editar evento" : "Nuevo evento"}
+        footer={<><Button variant="ghost" onClick={() => setShowEventModal(false)}>Cancelar</Button>
+          <Button variant="primary" onClick={handleSave} disabled={saving || !formData.title.trim() || !formData.date}>
+            {saving ? "Guardando…" : editingEvent ? "Guardar cambios" : "Crear evento"}
+          </Button></>}>
+            <div className="space-y-5">
 
               {/* Category picker */}
               <div>
@@ -1208,26 +1191,7 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            {/* Modal footer */}
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg flex-shrink-0 flex items-center gap-3">
-              <button
-                onClick={() => setShowEventModal(false)}
-                className="px-4 py-1.5 border border-slate-200 text-slate-700 rounded-md hover:bg-white text-[13px] font-medium transition-colors"
-              >
-                Cancelar
-              </button>
-              <div className="flex-1" />
-              <button
-                onClick={handleSave}
-                disabled={saving || !formData.title.trim() || !formData.date}
-                className="px-3 py-1.5 border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] rounded-md text-[13px] font-medium disabled:opacity-40 transition-opacity"
-              >
-                {saving ? "Guardando…" : editingEvent ? "Guardar cambios" : "Crear evento"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }
