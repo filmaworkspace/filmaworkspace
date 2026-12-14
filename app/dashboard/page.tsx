@@ -333,7 +333,7 @@ export default function Dashboard() {
   // ── Estilos comunes (mismos que las pantallas de acceso) ──────────────────
   const control = "flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700 transition-colors hover:border-slate-300";
   const softButton = "flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F1F1F3] px-3 text-[13px] font-medium text-slate-900 transition-colors hover:bg-[#E8E8EB] disabled:opacity-60";
-  const iconButton = "relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-[#F1F1F3] hover:text-slate-900";
+  const iconButton = "relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900";
   const glassPill = "inline-flex h-6 items-center gap-1 rounded-md border border-white/25 bg-black/25 px-2 text-[11px] font-medium text-white backdrop-blur-md";
 
   // Cosas pendientes de ti por proyecto (aprobaciones y documentos tuyos rechazados)
@@ -577,7 +577,7 @@ export default function Dashboard() {
                 </div>
 
                 {hasFilters && (
-                  <button onClick={() => { setSearchTerm(""); setSelectedPhase("all"); }} className="flex h-9 items-center gap-1 rounded-lg px-2.5 text-[13px] text-slate-500 transition-colors hover:bg-[#F1F1F3] hover:text-slate-900">
+                  <button onClick={() => { setSearchTerm(""); setSelectedPhase("all"); }} className="flex h-9 items-center gap-1 rounded-lg px-2.5 text-[13px] text-slate-500 transition-colors hover:text-slate-900">
                     <XIcon size={14} /> Limpiar
                   </button>
                 )}

@@ -366,7 +366,7 @@ export default function Header() {
     );
   };
 
-  const iconButton = "flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-[#F1F1F3] hover:text-slate-900";
+  const iconButton = "flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900";
   const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-slate-600 transition-colors hover:bg-[#F7F7F8] hover:text-slate-900";
 
   return (

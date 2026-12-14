@@ -19,7 +19,7 @@ export const ui = {
     "inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700 transition-colors hover:border-slate-300",
   /** Botón de solo icono. */
   iconButton:
-    "relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-[#F1F1F3] hover:text-slate-900",
+    "relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900",
 
   /** Menú desplegable y sus opciones. */
   menu: "absolute right-0 top-full z-50 mt-1.5 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg",
