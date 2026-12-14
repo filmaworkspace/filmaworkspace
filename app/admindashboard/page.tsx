@@ -8,8 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
-import { ArrowRight, Briefcase, FileText, Plus, Receipt, RefreshCw, ScrollText, UserPlus } from "lucide-react";
+import { collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
+import { ArrowRight, Briefcase, Copy, FileSpreadsheet, FileText, History, Layers, Plus, Receipt, RefreshCw, ScrollText, UserPlus, Zap } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useUser } from "@/contexts/UserContext";
 import { IconButton, Page, PageHeader, PageLoading, buttonClass } from "@/components/ds";
@@ -27,6 +27,9 @@ export default function AdminHome() {
   const { loading, statsLoading, projects, users, producers, invitations, stats, feed, unassignedTickets, openTickets, reload } = useAdminData();
   const [ext, setExt] = useState({ errors: 0, bounced: 0, cronErrors: 0, security24: 0 });
   const [feedFilter, setFeedFilter] = useState<"all" | "docs" | "people">("all");
+  // Centro de mando: proyectos sin presupuesto o sin flujos de aprobación y
+  // cambios del admin que se quedaron a medias.
+  const [setup, setSetup] = useState<{ noBudget: string[]; noApprovals: string[]; partial: number; trash: number } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -47,6 +50,27 @@ export default function AdminHome() {
     })();
   }, []);
 
+  useEffect(() => {
+    if (loading) return;
+    let alive = true;
+    (async () => {
+      const live = projects.filter((p) => !p.trashedAt && !p.frozen && p.phase !== "Finalizado").slice(0, 150);
+      const rows = await Promise.all(live.map(async (p) => {
+        const [acc, appr] = await Promise.all([
+          getCountFromServer(collection(db, `projects/${p.id}/accounts`)).then((c) => c.data().count).catch(() => -1),
+          getDoc(doc(db, `projects/${p.id}/config/approvals`)).then((d) => d.exists() && ((d.data().poApprovals || []).length > 0 || (d.data().invoiceApprovals || []).length > 0)).catch(() => true),
+        ]);
+        return { id: p.id, noBudget: acc === 0, noApprovals: !appr };
+      }));
+      const [partial, trash] = await Promise.all([
+        getCountFromServer(query(collection(db, "adminAuditLog"), where("status", "==", "partial"))).then((c) => c.data().count).catch(() => 0),
+        getCountFromServer(query(collection(db, "adminTrash"), where("restoredAt", "==", null))).then((c) => c.data().count).catch(() => 0),
+      ]);
+      if (alive) setSetup({ noBudget: rows.filter((r) => r.noBudget).map((r) => r.id), noApprovals: rows.filter((r) => r.noApprovals).map((r) => r.id), partial, trash });
+    })();
+    return () => { alive = false; };
+  }, [loading, projects]);
+
   const attention = useMemo<Attention[]>(() => {
     const out: Attention[] = [];
     const now = Date.now();
@@ -63,10 +87,14 @@ export default function AdminHome() {
     if (staleInv.length) out.push({ id: "inv", tone: "warn", weight: 50, title: `${staleInv.length} invitación${staleInv.length > 1 ? "es" : ""} sin aceptar desde hace más de ${STALE_INVITE_DAYS} días`, detail: "Gente que se quedó fuera", href: "/admindashboard/users?tab=invites" });
     producers.filter((p) => p.renewalAt && p.renewalAt.toMillis() - now < 30 * DAY && p.renewalAt.toMillis() > now - 7 * DAY).forEach((p) =>
       out.push({ id: `ren-${p.id}`, tone: "info", weight: 45, title: `Renovación de ${p.name} ${timeAgo(p.renewalAt)}`, detail: p.plan ? `Plan ${p.plan}` : "Cuenta", href: `/admindashboard/accounts/${p.id}` }));
+    if (setup?.partial) out.push({ id: "partial", tone: "bad", weight: 92, title: `${setup.partial} cambio${setup.partial > 1 ? "s" : ""} del admin aplicado${setup.partial > 1 ? "s" : ""} a medias`, detail: "Revísalos y deshaz lo aplicado si hace falta", href: "/admindashboard/changes?status=partial" });
+    const nameOf = (id: string) => projects.find((p) => p.id === id)?.name || id;
+    if (setup?.noBudget.length) out.push({ id: "nobudget", tone: "warn", weight: 58, title: `${setup.noBudget.length} proyecto${setup.noBudget.length > 1 ? "s" : ""} en curso sin presupuesto`, detail: setup.noBudget.slice(0, 3).map(nameOf).join(", ") + (setup.noBudget.length > 3 ? "…" : ""), href: setup.noBudget.length === 1 ? `/admindashboard/project/${setup.noBudget[0]}/budget` : "/admindashboard/projects" });
+    if (setup?.noApprovals.length) out.push({ id: "noappr", tone: "warn", weight: 55, title: `${setup.noApprovals.length} proyecto${setup.noApprovals.length > 1 ? "s" : ""} sin flujos de aprobación`, detail: setup.noApprovals.slice(0, 3).map(nameOf).join(", ") + (setup.noApprovals.length > 3 ? "…" : ""), href: setup.noApprovals.length === 1 ? `/admindashboard/project/${setup.noApprovals[0]}/config` : "/admindashboard/projects" });
     const emptyAcc = producers.filter((p) => !users.some((u) => u.companyId === p.id));
     if (emptyAcc.length) out.push({ id: "empty", tone: "none", weight: 20, title: `${emptyAcc.length} cuenta${emptyAcc.length > 1 ? "s" : ""} sin usuarios`, detail: emptyAcc.slice(0, 3).map((p) => p.name).join(", "), href: "/admindashboard/accounts?filter=empty" });
     return out.sort((a, b) => b.weight - a.weight);
-  }, [unassignedTickets, maintenance, ext, projects, stats, invitations, producers, users]);
+  }, [unassignedTickets, maintenance, ext, projects, stats, invitations, producers, users, setup]);
 
   const pulse = useMemo(() => {
     const now = Date.now();
@@ -101,10 +129,28 @@ export default function AdminHome() {
         actions={
           <>
             <IconButton label="Actualizar" onClick={() => reload()}><RefreshCw size={15} className={statsLoading ? "animate-spin" : ""} /></IconButton>
-            <Link href="/admindashboard/projects?new=1" className={buttonClass("primary")}><Plus size={14} /> Nuevo proyecto</Link>
+            <Link href="/admindashboard/projects/new" className={buttonClass("primary")}><Plus size={14} /> Nuevo proyecto</Link>
           </>
         }
       />
+
+      {/* Herramientas del centro de mando */}
+      <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { href: "/admindashboard/projects/new", icon: Plus, label: "Alta de proyecto", hint: "Asistente con plantilla" },
+          { href: "/admindashboard/projects/new?mode=clone", icon: Copy, label: "Clonar proyecto", hint: "Configuración y presupuesto" },
+          { href: "/admindashboard/import", icon: FileSpreadsheet, label: "Importar", hint: "Presupuesto, proveedores, equipo" },
+          { href: "/admindashboard/templates", icon: Layers, label: "Plantillas", hint: "Proyectos tipo de Filma" },
+          { href: "/admindashboard/bulk", icon: Zap, label: "Acciones masivas", hint: "Muchos proyectos o usuarios" },
+          { href: "/admindashboard/changes", icon: History, label: "Cambios", hint: setup?.trash ? `Deshacer · ${setup.trash} en papelera` : "Deshacer y papelera" },
+        ].map((t) => (
+          <Link key={t.href} href={t.href} className="group rounded-lg border border-slate-200 px-3 py-2.5 hover:border-slate-300 hover:bg-[#FAFAFA]">
+            <t.icon size={15} className="text-slate-400 group-hover:text-slate-700" />
+            <p className="mt-1.5 text-[13px] font-medium text-slate-900">{t.label}</p>
+            <p className="truncate text-[11px] text-slate-500">{t.hint}</p>
+          </Link>
+        ))}
+      </div>
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">

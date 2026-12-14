@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const dryRun = body.dryRun !== false;
   // Simular no cambia nada; aplicar exige haber confirmado la contraseña.
-  const admin = await requireAdmin(req, dryRun ? {} : { recentAuthMinutes: 5 });
+  const admin = await requireAdmin(req, dryRun ? { minLevel: "support" } : { recentAuthMinutes: 5 });
   if (!admin.ok) return admin.response;
   const projectIds = Array.isArray(body.projectIds) ? body.projectIds.filter((x: unknown) => typeof x === "string").slice(0, 500) : undefined;
 

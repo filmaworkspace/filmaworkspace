@@ -16,7 +16,7 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value?: T; 
 }
 
 export async function GET(req: NextRequest) {
-  const admin = await requireAdmin(req);
+  const admin = await requireAdmin(req, { minLevel: "support" });
   if (!admin.ok) return admin.response;
 
   const checks: Check[] = [];

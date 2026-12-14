@@ -43,6 +43,8 @@ export interface AdminUser {
   supportSpecialty?: "sales" | "technical" | "both";
   isDemo: boolean;
   budgetingAccess: boolean;
+  /** Nivel de admin (solo si role === "admin"); sin él cuenta como superadmin. */
+  adminLevel?: "support" | "operations" | "superadmin" | null;
   companyId: string | null;
   suspended: boolean;
   createdAt: Timestamp | null;
@@ -201,7 +203,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         return {
           id: d.id, name: x.name || x.email || d.id, email: x.email || "", phone: x.phone || "",
           role: x.role || "user", supportSpecialty: x.supportSpecialty || undefined, isDemo: !!x.isDemo,
-          budgetingAccess: !!x.budgetingAccess, companyId: x.companyId || null, suspended: !!x.suspended,
+          budgetingAccess: !!x.budgetingAccess, adminLevel: x.adminLevel || null, companyId: x.companyId || null, suspended: !!x.suspended,
           createdAt: ts(x.createdAt), lastSeenAt: ts(x.lastSeenAt), activeMonths: x.activeMonths || [],
           projectIds: memberships.get(d.id) || [],
         };

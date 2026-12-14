@@ -22,13 +22,26 @@ service cloud.firestore {
              isAdmin();
     }
 
+    // Admin con nivel (lib/admin/levels): "support" solo lee; "operations" y
+    // "superadmin" (o sin nivel: admins anteriores) leen y escriben.
     function isAdmin() {
       return isSignedIn() && (
         (
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin"
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin" &&
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("adminLevel", "superadmin") != "support" ||
+            request.method in ['get', 'list']
+          )
         ) ||
         request.auth.token.email == "admin@filmaworkspace.com"
+      );
+    }
+
+    function isSuperAdmin() {
+      return isAdmin() && (
+        request.auth.token.email == "admin@filmaworkspace.com" ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("adminLevel", "superadmin") == "superadmin"
       );
     }
 
@@ -121,7 +134,7 @@ service cloud.firestore {
     // si el propio usuario pudiera escribirlos, podría hacerse admin, entrar
     // en una productora o darse acceso a Budgeting.
     function protectedUserFields() {
-      return ["role", "companyId", "budgetingAccess", "supportSpecialty", "suspended", "isDemo", "demoExpiresAt", "demoProjectId", "demoLinkId"];
+      return ["role", "adminLevel", "companyId", "budgetingAccess", "supportSpecialty", "suspended", "isDemo", "demoExpiresAt", "demoProjectId", "demoLinkId"];
     }
 
     // Lo único que puede escribir quien rellena un horario desde su enlace.
@@ -253,10 +266,14 @@ service cloud.firestore {
       allow create: if isAdmin() || (
         isSignedIn() && request.auth.uid == userId &&
         request.resource.data.get("role", "user") == "user" &&
-        !request.resource.data.keys().hasAny(["companyId", "budgetingAccess", "supportSpecialty"])
+        !request.resource.data.keys().hasAny(["companyId", "budgetingAccess", "supportSpecialty", "adminLevel"])
       );
       // El propio usuario puede editar su perfil, pero no los campos protegidos.
-      allow update: if isAdmin() || (
+      // El rol y el nivel de admin solo los cambia un Superadmin.
+      allow update: if (isAdmin() && (
+        isSuperAdmin() ||
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role", "adminLevel"])
+      )) || (
         isSignedIn() && request.auth.uid == userId &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields())
       );
@@ -668,6 +685,22 @@ service cloud.firestore {
         allow write: if projectOpen(projectId) && (isAdmin() || hasTeamAccess(projectId));
       }
 
+      // Cambios que ha hecho Filma (admin) en el proyecto: los ve quien
+      // gestiona el proyecto. Solo los escribe el servidor.
+      match /adminChanges/{changeId} {
+        allow read: if isAdmin() || isEPorPM(projectId) ||
+                       hasUserProjectPermission(projectId, 'config') ||
+                       hasMemberPermission(projectId, 'config');
+        allow write: if false;
+      }
+
+      // Versiones del presupuesto (importaciones del admin): mismas personas
+      // que ven las cifras. Solo las escribe el servidor.
+      match /budgetVersions/{versionId} {
+        allow read: if canSeeBudgetFigures(projectId);
+        allow write: if false;
+      }
+
       match /logs/{logId} {
         allow read: if isAdmin();
         allow create: if projectOpen(projectId) && (isSignedIn());
@@ -987,6 +1020,21 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.adminId == request.auth.uid;
       allow update, delete: if false;
+      // Antes y después de cada documento (lo escribe el servidor).
+      match /changes/{changeId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Papelera universal y plantillas de proyecto: las escribe el servidor.
+    match /adminTrash/{trashId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /adminTemplates/{templateId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /guides/{guideId} {
