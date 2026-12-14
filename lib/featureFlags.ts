@@ -16,6 +16,10 @@ export interface FeatureFlag {
   enabledGlobally: boolean;
   /** uids de usuarios concretos para los que está activo, aunque `enabledGlobally` sea false. */
   enabledUserIds: string[];
+  /** Proyectos en los que está activo para todos sus miembros. */
+  enabledProjectIds?: string[];
+  /** Cuentas (productoras) en cuyos proyectos y usuarios está activo. */
+  enabledProducerIds?: string[];
 }
 
 export type FeatureFlags = Record<string, FeatureFlag>;
@@ -29,10 +33,18 @@ export async function fetchFeatureFlags(db: Firestore): Promise<FeatureFlags> {
   }
 }
 
-/** Resuelve si un flag está activo para un usuario concreto: global, o en su lista de excepciones. */
-export function isFeatureEnabled(flags: FeatureFlags, flagId: string, uid?: string | null): boolean {
+/**
+ * Resuelve si un flag está activo: global, para el usuario, para el proyecto
+ * en el que está o para la cuenta (productora) del usuario o del proyecto.
+ */
+export function isFeatureEnabled(
+  flags: FeatureFlags, flagId: string, uid?: string | null,
+  ctx: { projectId?: string | null; producerIds?: (string | null | undefined)[] } = {},
+): boolean {
   const flag = flags[flagId];
   if (!flag) return false;
   if (flag.enabledGlobally) return true;
-  return !!uid && flag.enabledUserIds.includes(uid);
+  if (uid && (flag.enabledUserIds || []).includes(uid)) return true;
+  if (ctx.projectId && (flag.enabledProjectIds || []).includes(ctx.projectId)) return true;
+  return (ctx.producerIds || []).some((p) => !!p && (flag.enabledProducerIds || []).includes(p));
 }

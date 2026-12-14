@@ -1085,6 +1085,19 @@ export default function AdminProjectPage() {
           </div>
         </div>
 
+        {/* Herramientas del admin nuevo (cada una en su pantalla) */}
+        <nav className="mt-4 flex flex-wrap gap-1 text-[13px]">
+          {[
+            [`/admindashboard/project/${projectId}/config`, "Configuración"],
+            [`/admindashboard/project/${projectId}/budget`, "Presupuesto"],
+            [`/admindashboard/project/${projectId}/data`, "Datos"],
+            [`/admindashboard/changes?q=${projectId}`, "Cambios"],
+            [`/admindashboard/projects/new?mode=clone&from=${projectId}`, "Clonar"],
+          ].map(([href, label]) => (
+            <Link key={href} href={href} className="rounded-md border border-slate-200 px-2.5 py-1 text-slate-600 hover:border-slate-300 hover:text-slate-900">{label} →</Link>
+          ))}
+        </nav>
+
         <div className="mt-6 mb-6 flex w-fit gap-0.5 rounded-md border border-slate-200 bg-[#F7F7F8] p-0.5" role="tablist">
           {([
             ["summary", "Resumen"], ["general", "Miembros y ajustes"], ["accounting", "Contabilidad"], ["approvals", "Aprobaciones"], ["team", "Equipo"], ["logs", "Registro"],
