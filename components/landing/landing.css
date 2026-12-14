@@ -401,7 +401,7 @@
 .lp{--k:.5;--shot-x:28px;--shot-y:80px}
 .lp .cell .im,.lp .tcard .im,.lp .dcell .im,.lp .dcell.big .im,.lp .dcell.big.bud .im,.lp .bud .im,.lp .dcell.small .im,
 .lp .c1 .im,.lp .c2 .im,.lp .c3 .im,.lp .c5 .im{
-  left:var(--shot-x);top:var(--shot-y);right:auto;bottom:-16px;
+  left:var(--shot-x);top:var(--shot-y);right:auto;bottom:-44px;
   width:calc(var(--nw,2000) * var(--k) * 1px);
   border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);
   box-shadow:0 30px 60px -30px rgba(15,23,42,.4);opacity:1
@@ -440,3 +440,12 @@
   .lp .flow4 .s{flex-direction:row;align-items:center;gap:12px;padding:12px 14px}
   .lp .flow4 .s b{order:-1;font-size:14px}
 }
+
+/* Mismo efecto al pasar el ratón en todas las tarjetas con captura: la
+   tarjeta sube y la captura se desplaza un poco hacia fuera. */
+.lp .tcard,.lp .dcell{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s,border-color .3s}
+.lp .tcard .im,.lp .dcell .im{transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.lp .tcard:hover{transform:translateY(-6px);box-shadow:0 30px 60px -30px rgba(15,23,42,.3)}
+.lp .dcell:hover{transform:translateY(-6px);box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
+.lp .tcard:hover .im,.lp .dcell:hover .im{transform:translate(-10px,-8px) scale(1.02)}
+@media (prefers-reduced-motion:reduce){.lp .tcard:hover,.lp .dcell:hover,.lp .tcard:hover .im,.lp .dcell:hover .im{transform:none}}

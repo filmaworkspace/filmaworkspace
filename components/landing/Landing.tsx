@@ -315,7 +315,7 @@ function startMotion(root: HTMLElement): () => void {
   // Inclinación del hero y paralaje
   const tilt = q(".tilt");
   const floats = qa(".persp .float");
-  const ims = qa(".cell .im, .dcell .im");
+  const ims = qa(".cell .im, .dcell .im, .tcard .im");
   const phone = q(".slate .phone");
   const sshot = q(".sstage .shot");
   const frame = () => {
