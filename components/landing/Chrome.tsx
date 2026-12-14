@@ -19,7 +19,7 @@ export function LandingFooter() {
   return (
     <footer className="wrap foot">
       <img src="/logodark.svg" alt="Filma" />
-      <span>© {new Date().getFullYear()} Filma</span>
+      <span>© {new Date().getFullYear()} Filma Workspace</span>
       <span className="links"><Link href="/login">Iniciar sesión</Link><Link href="/contacto">Contacto</Link></span>
     </footer>
   );
