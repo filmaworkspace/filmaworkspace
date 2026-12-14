@@ -263,7 +263,11 @@ service cloud.firestore {
       allow read: if isSignedIn();
       // Al registrarse, el usuario crea su propio doc siempre como "user" y
       // sin campos protegidos.
-      allow create: if isAdmin() || (
+      // Crear un admin (o darle nivel) es cosa de Superadmin.
+      allow create: if (isAdmin() && (
+        isSuperAdmin() ||
+        (request.resource.data.get("role", "user") != "admin" && !request.resource.data.keys().hasAny(["adminLevel"]))
+      )) || (
         isSignedIn() && request.auth.uid == userId &&
         request.resource.data.get("role", "user") == "user" &&
         !request.resource.data.keys().hasAny(["companyId", "budgetingAccess", "supportSpecialty", "adminLevel"])
