@@ -160,7 +160,7 @@ export default function Landing() {
 
       <footer className="wrap foot">
         <img src="/logodark.svg" alt="Filma" />
-        <span>© {new Date().getFullYear()} Filma</span>
+        <span>© {new Date().getFullYear()} Filma Workspace</span>
         <span className="links"><Link href="/login">Iniciar sesión</Link><a href="mailto:ventas@filmaworkspace.com">Contacto</a></span>
       </footer>
 
