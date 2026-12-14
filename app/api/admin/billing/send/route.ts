@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { requireBillingStaff } from "@/lib/require-admin";
 import { sendEmail } from "@/lib/emails/send";
 import { emailTexts } from "@/lib/emails/textsServer";
 import { fillText, textOf } from "@/lib/emails/texts";
@@ -16,7 +16,7 @@ const eur = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", c
 const day = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 
 export async function POST(req: NextRequest) {
-  const admin = await requireAdmin(req);
+  const admin = await requireBillingStaff(req);
   if (!admin.ok) return admin.response;
   const { type, id, to, pdfBase64, message } = await req.json().catch(() => ({}));
   if (!["invoice", "quote"].includes(type) || typeof id !== "string") return NextResponse.json({ error: "Documento no válido" }, { status: 400 });

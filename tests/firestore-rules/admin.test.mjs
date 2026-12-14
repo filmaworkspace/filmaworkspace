@@ -31,6 +31,12 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, "billingInvoices/fIssued"), { status: "issued", kind: "standard", number: "F2026-0001", totalAmount: 121, lines: [] });
   await setDoc(doc(db, "billingInvoices/fDraft"), { status: "draft", kind: "standard", number: null, totalAmount: 0, lines: [] });
   await setDoc(doc(db, "billingQuotes/pSent"), { status: "sent", number: "P2026-0001", baseAmount: 100 });
+  await setDoc(doc(db, "users/sales"), { role: "support_agent", supportSpecialty: "sales", name: "Ventas" });
+  await setDoc(doc(db, "users/both"), { role: "support_agent", supportSpecialty: "both", name: "Ambos" });
+  await setDoc(doc(db, "users/tech"), { role: "support_agent", supportSpecialty: "technical", name: "Técnico" });
+  await setDoc(doc(db, "adminConfig/billing"), { invoiceSeries: "F" });
+  await setDoc(doc(db, "adminConfig/billingCounters"), { F2026: 1 });
+  await setDoc(doc(db, "adminConfig/other"), { x: 1 });
 });
 
 const as = (uid, claims = {}) => env.authenticatedContext(uid, { email: `${uid}@x.com`, ...claims }).firestore();
@@ -107,6 +113,28 @@ await t("usuario NO lee los datos fiscales de otra persona", false, () => getDoc
 await t("la persona tampoco los edita", false, () => setDoc(doc(as("pm"), "billingClients/pm"), { name: "x" }));
 await t("admin acepta un presupuesto enviado", true, () => updateDoc(doc(as("admin"), "billingQuotes/pSent"), { status: "accepted" }));
 await t("admin NO cambia el importe de un presupuesto enviado", false, () => updateDoc(doc(as("admin"), "billingQuotes/pSent"), { baseAmount: 1 }));
+
+
+console.log("ventas: presupuestos y facturas");
+for (const who of ["sales", "both"]) {
+  await t(`${who} crea un presupuesto borrador`, true, () => setDoc(doc(as(who), `billingQuotes/q_${who}`), { status: "draft", baseAmount: 10 }));
+  await t(`${who} edita su borrador`, true, () => updateDoc(doc(as(who), `billingQuotes/q_${who}`), { baseAmount: 20 }));
+  await t(`${who} crea una factura borrador`, true, () => setDoc(doc(as(who), `billingInvoices/f_${who}`), { status: "draft", kind: "standard", lines: [] }));
+  await t(`${who} lee las facturas`, true, () => getDocs(collection(as(who), "billingInvoices")));
+  await t(`${who} lee los presupuestos`, true, () => getDocs(collection(as(who), "billingQuotes")));
+  await t(`${who} saca número de la serie`, true, () => setDoc(doc(as(who), "adminConfig/billingCounters"), { F2026: 2 }, { merge: true }));
+  await t(`${who} lee los ajustes de facturación`, true, () => getDoc(doc(as(who), "adminConfig/billing")));
+  await t(`${who} guarda datos fiscales de un cliente`, true, () => setDoc(doc(as(who), "billingClients/pm"), { name: "PM" }));
+  await t(`${who} lee cuentas y proyectos`, true, () => getDocs(collection(as(who), "projects")));
+}
+await t("ventas NO cambia los ajustes de facturación", false, () => setDoc(doc(as("sales"), "adminConfig/billing"), { invoiceSeries: "X" }));
+await t("ventas NO lee otra configuración de admin", false, () => getDoc(doc(as("sales"), "adminConfig/other")));
+await t("ventas NO edita una factura emitida", false, () => updateDoc(doc(as("sales"), "billingInvoices/fIssued"), { totalAmount: 1 }));
+await t("ventas NO lee firmas", false, () => getDocs(collection(as("sales"), "signRequests")));
+await t("ventas NO edita proyectos", false, () => updateDoc(doc(as("sales"), `projects/${PID}`), { name: "x" }));
+await t("técnico NO crea presupuestos", false, () => setDoc(doc(as("tech"), "billingQuotes/qt"), { status: "draft" }));
+await t("técnico NO lee facturas", false, () => getDocs(collection(as("tech"), "billingInvoices")));
+await t("usuario NO lee facturas", false, () => getDocs(collection(as("pm"), "billingInvoices")));
 
 console.log(`\n${pass} ok, ${fail} fallos`);
 await env.cleanup();

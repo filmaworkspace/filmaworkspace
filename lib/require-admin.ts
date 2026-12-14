@@ -72,3 +72,28 @@ export async function requireSupportStaff(req: NextRequest): Promise<AdminCheckR
     return { ok: false, response: NextResponse.json({ error: "Token inválido" }, { status: 401 }) };
   }
 }
+
+/**
+ * Facturación de Filma: admins (nivel operaciones o más) y agentes de soporte
+ * de Ventas (supportSpecialty "sales" o "both").
+ */
+export async function requireBillingStaff(req: NextRequest): Promise<AdminCheckResult> {
+  const authHeader = req.headers.get("authorization") || "";
+  const match = authHeader.match(/^Bearer (.+)$/);
+  if (!match) {
+    return { ok: false, response: NextResponse.json({ error: "No autenticado" }, { status: 401 }) };
+  }
+  try {
+    const decoded = await adminAuth.verifyIdToken(match[1]);
+    if (decoded.impersonatedBy) {
+      return { ok: false, response: NextResponse.json({ error: "No autorizado" }, { status: 403 }) };
+    }
+    const data = (await db.collection("users").doc(decoded.uid).get()).data();
+    if (data?.role === "support_agent" && (data.supportSpecialty === "sales" || data.supportSpecialty === "both")) {
+      return { ok: true, uid: decoded.uid, level: "support", name: data.name || data.email || "Ventas" };
+    }
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: "Token inválido" }, { status: 401 }) };
+  }
+  return requireAdmin(req);
+}

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Pencil, RefreshCw } from "lucide-react";
 import { Button, Field, Input } from "@/components/ds";
 import { BillingParty, partyLines } from "@/lib/billing";
+import { useUser } from "@/contexts/UserContext";
 
 /**
  * Datos fiscales del cliente tal y como saldrán en el documento. Se copian de
@@ -19,6 +20,8 @@ export function ClientCard({ client, source, onRefresh, onChange, editable }: {
   editable: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { user } = useUser();
+  const isAdmin = user?.role === "admin";
   const missing = !client.name || !client.taxId || !client.address;
   const href = source.kind === "account" ? `/admindashboard/accounts/${source.id}?edit=1` : `/admindashboard/users/${source.id}`;
   const f = (k: keyof BillingParty) => ({ value: client[k] || "", onChange: (e: { target: { value: string } }) => onChange?.({ ...client, [k]: e.target.value }) });
@@ -33,7 +36,7 @@ export function ClientCard({ client, source, onRefresh, onChange, editable }: {
         {editable && (
           <div className="flex flex-shrink-0 items-center gap-1">
             {onChange && <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}><Pencil size={12} /> {open ? "Cerrar" : "Editar aquí"}</Button>}
-            {source.id && <Link href={href} className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-[#F4F4F5] hover:text-slate-900">{source.kind === "account" ? "Ver cuenta" : "Ver usuario"}</Link>}
+            {source.id && isAdmin && <Link href={href} className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-[#F4F4F5] hover:text-slate-900">{source.kind === "account" ? "Ver cuenta" : "Ver usuario"}</Link>}
             {source.id && <Button size="sm" variant="ghost" onClick={onRefresh} title="Volver a copiar los datos"><RefreshCw size={12} /> Actualizar</Button>}
           </div>
         )}

@@ -11,6 +11,7 @@ import { ArrowLeft, Download, FileText, Plus, Settings } from "lucide-react";
 import { Button, EmptyState, IconButton, Page, PageHeader, PageLoading, Select } from "@/components/ds";
 import SearchBar, { SearchField } from "@/components/SearchBar";
 import { useAdminData } from "@/components/admin/AdminData";
+import { useUser } from "@/contexts/UserContext";
 import { downloadCsv, Pills, RowBar } from "@/components/admin/ui";
 import { BillingSettingsModal } from "@/components/admin/billing/BillingSettingsModal";
 import { NewDocModal } from "@/components/admin/billing/NewDocModal";
@@ -33,6 +34,7 @@ function BillingInner() {
   const params = useSearchParams();
   const { loading: adminLoading, producers, producerById, users } = useAdminData();
   const { invoices, quotes, settings, setSettings, loading } = useBilling();
+  const { user } = useUser();
   const [tab, setTab] = useState<Tab>(params.get("tab") === "quotes" ? "quotes" : "invoices");
   const [invFilter, setInvFilter] = useState<InvFilter>("all");
   const [quoteFilter, setQuoteFilter] = useState<QuoteFilter>("all");
@@ -99,7 +101,7 @@ function BillingInner() {
               <span>Por cobrar <strong className="font-medium text-slate-900">{eur(kpi.pending)}</strong></span>
               {kpi.overdueN > 0 && <span>Vencido <strong className="font-medium text-red-600">{eur(kpi.overdue)}</strong></span>}
             </span>
-            <IconButton label="Ajustes de facturación" onClick={() => setSettingsOpen(true)}><Settings size={15} /></IconButton>
+            {user?.role === "admin" && <IconButton label="Ajustes de facturación" onClick={() => setSettingsOpen(true)}><Settings size={15} /></IconButton>}
             <Button onClick={() => setNewDoc("quote")}><FileText size={14} /> Nuevo presupuesto</Button>
             <Button variant="primary" onClick={() => setNewDoc("invoice")}><Plus size={14} /> Nueva factura</Button>
           </>

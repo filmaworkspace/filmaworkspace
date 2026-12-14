@@ -51,6 +51,17 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "support_agent";
     }
 
+    // Agente de soporte de Ventas (o Ventas y técnico): hace presupuestos y
+    // facturas de Filma a sus clientes (admindashboard → Facturación).
+    function isSalesAgent() {
+      return isSupportAgent() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("supportSpecialty", "") in ["sales", "both"];
+    }
+
+    function canBill() {
+      return isAdmin() || isSalesAgent();
+    }
+
     function hasProjectAccess(projectId) {
       return isSignedIn() &&
              exists(/databases/$(database)/documents/userProjects/$(request.auth.uid)/projects/$(projectId));
@@ -342,6 +353,7 @@ service cloud.firestore {
     match /projects/{projectId} {
       allow read: if isSignedIn() && (
         isAdmin() ||
+        isSalesAgent() ||
         hasProjectAccess(projectId) ||
         isProjectMember(projectId) ||
         hasCompanyProjectAccess(projectId)
@@ -1090,6 +1102,9 @@ service cloud.firestore {
     // que es de lectura pública.
     match /adminConfig/{docId} {
       allow read, write: if isAdmin();
+      // Ventas lee los ajustes de facturación y saca números de la serie.
+      allow read: if isSalesAgent() && docId in ["billing", "billingCounters"];
+      allow write: if isSalesAgent() && docId == "billingCounters";
     }
 
     // ── Facturación de Filma a sus cuentas (admindashboard → Cuentas) ───────
@@ -1097,13 +1112,13 @@ service cloud.firestore {
     // cambia su estado: cobrada, enviada o anulada con su rectificativa. Las
     // rectificativas se crean ya emitidas. Solo se borran borradores.
     match /billingInvoices/{invoiceId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() && (
+      allow read: if canBill();
+      allow create: if canBill() && (
         request.resource.data.status == 'draft' ||
         (request.resource.data.status == 'issued' && request.resource.data.kind == 'rectifying' &&
          request.resource.data.get('rectifies', null) != null)
       );
-      allow update: if isAdmin() && (
+      allow update: if canBill() && (
         resource.data.status == 'draft' ||
         (resource.data.status == 'issued' &&
          request.resource.data.status in ['issued', 'voided'] &&
@@ -1112,7 +1127,7 @@ service cloud.firestore {
         (resource.data.status == 'voided' &&
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sentAt', 'sentTo', 'updatedAt']))
       );
-      allow delete: if isAdmin() && resource.data.status == 'draft';
+      allow delete: if canBill() && resource.data.status == 'draft';
     }
 
     // Filma Sign: solo el servidor escribe (enlaces con token cifrado);
@@ -1124,21 +1139,21 @@ service cloud.firestore {
 
     // Datos fiscales de personas a las que se factura (Budgeting…): solo admins.
     match /billingClients/{userId} {
-      allow read, write: if isAdmin();
+      allow read, write: if canBill();
     }
 
     // Presupuestos: igual, un borrador se edita; enviado solo cambia de estado.
     match /billingQuotes/{quoteId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.status == 'draft';
-      allow update: if isAdmin() && (
+      allow read: if canBill();
+      allow create: if canBill() && request.resource.data.status == 'draft';
+      allow update: if canBill() && (
         resource.data.status == 'draft' ||
         (resource.data.status != 'draft' &&
          request.resource.data.status in ['sent', 'accepted', 'rejected'] &&
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(
            ['status', 'acceptedAt', 'rejectedAt', 'decisionNote', 'sentAt', 'sentTo', 'updatedAt']))
       );
-      allow delete: if isAdmin() && resource.data.status == 'draft';
+      allow delete: if canBill() && resource.data.status == 'draft';
     }
 
     // Avisos dentro de la app y novedades (admindashboard → Avisos).

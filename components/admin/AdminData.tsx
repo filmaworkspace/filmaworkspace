@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useUser } from "@/contexts/UserContext";
+import { isSalesAgent } from "@/lib/admin/sales";
 
 const DAY = 86_400_000;
 
@@ -148,6 +149,8 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const { user } = useUser();
   const isAdmin = user?.role === "admin";
   const isStaff = isAdmin || user?.role === "support_agent";
+  // Ventas necesita cuentas, proyectos y usuarios para facturar.
+  const isSales = isSalesAgent(user);
 
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(false);
@@ -163,13 +166,13 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const invitationsRef = useRef<AdminInvitation[]>([]);
 
   const reload = useCallback(async () => {
-    if (!isAdmin) { setLoading(false); return; }
+    if (!isAdmin && !isSales) { setLoading(false); return; }
     try {
       const [prodSnap, projSnap, usersSnap, invSnap] = await Promise.all([
         getDocs(collection(db, "producers")),
         getDocs(collection(db, "projects")),
         getDocs(collection(db, "users")),
-        getDocs(query(collection(db, "invitations"), where("status", "==", "pending"))),
+        isAdmin ? getDocs(query(collection(db, "invitations"), where("status", "==", "pending"))) : Promise.resolve(null),
       ]);
       const prods: AdminProducer[] = prodSnap.docs.map((d) => {
         const x = d.data();
@@ -182,7 +185,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       const projs: AdminProject[] = await Promise.all(projSnap.docs.map(async (d) => {
         const x = d.data();
-        const mSnap = await getDocs(collection(db, `projects/${d.id}/members`)).catch(() => null);
+        const mSnap = isAdmin ? await getDocs(collection(db, `projects/${d.id}/members`)).catch(() => null) : null;
         return {
           id: d.id, name: x.name || d.id, phase: x.phase || "Desarrollo", description: x.description || "",
           language: x.language, producers: x.producers || [], sign: !!x.modules?.sign, signBillTo: x.signBillTo || null, createdAt: ts(x.createdAt),
@@ -209,7 +212,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         };
       }).sort((a, b) => (ms(b.createdAt) ?? 0) - (ms(a.createdAt) ?? 0));
 
-      const invs: AdminInvitation[] = invSnap.docs.map((d) => {
+      const invs: AdminInvitation[] = (invSnap?.docs || []).map((d) => {
         const x = d.data();
         return { id: d.id, email: x.invitedEmail || x.email || "", projectId: x.projectId || "", createdAt: ts(x.createdAt) };
       });
@@ -225,7 +228,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, isSales]);
 
   const reloadStats = useCallback(async () => {
     const projs = projectsRef.current;
@@ -288,11 +291,12 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user?.uid) return;
+    if (isSales) { reload(); return; }
     if (!isAdmin) { setLoading(false); return; }
     reload().then(reloadStats);
     const t = setInterval(() => reloadStats(), 60_000);
     return () => clearInterval(t);
-  }, [user?.uid, isAdmin, reload, reloadStats]);
+  }, [user?.uid, isAdmin, isSales, reload, reloadStats]);
 
   // Tickets de soporte (para el contador de la navegación y "Requiere atención")
   useEffect(() => {

@@ -21,6 +21,7 @@ import { useAdminData } from "./AdminData";
 import { adminFetch } from "./ui";
 import { useAdminLevel } from "./ops/useAdminLevel";
 import { ADMIN_LEVEL_LABEL } from "@/lib/admin/levels";
+import { BILLING_PATH, isSalesAgent } from "@/lib/admin/sales";
 
 interface NavItem { href: string; label: string; icon: React.ElementType; key?: string; badge?: number; badgeTone?: "bad" | "warn" }
 interface NavGroup { label: string; items: NavItem[] }
@@ -137,6 +138,9 @@ export default function AdminShell({ children, isAdmin, onSearch }: { children: 
       { href: "/admindashboard/support", label: "Soporte", icon: HeadphonesIcon, key: "s", badge: unassignedTickets || openTickets, badgeTone: unassignedTickets ? "bad" : undefined },
       { href: "/admindashboard/guides", label: "Guías", icon: BookOpen, key: "g" },
     ] },
+    ...(isSalesAgent(user) ? [{ label: "Ventas", items: [
+      { href: BILLING_PATH, label: "Facturación", icon: Receipt, key: "f" },
+    ] }] : []),
   ];
   const all = groups.flatMap((g) => g.items);
   const current = all.find((i) => isActive(i.href, pathname, tab));
