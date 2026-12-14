@@ -106,7 +106,7 @@ export default function SlateRail({ draftId, draft, active, collapsed, onToggle,
 
       <div className="flex-shrink-0 border-t border-white/[0.07] p-2">
         {draftId && <RailLink href="/slate" icon={LayoutGrid} label="Tablero de proyectos" on={false} collapsed={collapsed} />}
-        <RailLink href="/dashboard" icon={ArrowLeft} label="Filma" on={false} collapsed={collapsed} />
+        <RailLink href="/dashboard" icon={ArrowLeft} label="Filma Workspace" on={false} collapsed={collapsed} />
         <button onClick={onToggle} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} title={collapsed ? "Expandir menú" : "Contraer menú"}
           className={`${ITEM} ${collapsed ? "justify-center" : "px-2"} ${IDLE}`}>
           {collapsed ? <ChevronsRight size={14} /> : <><ChevronsLeft size={14} /> Contraer</>}
