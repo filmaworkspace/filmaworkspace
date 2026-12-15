@@ -4,7 +4,7 @@ import {
   PARAMS_2026, computeRow, defaultHeader, emptyRow, importPersonnelSheets, compareWithApproved, slimResults, totalsOf,
   DEFAULT_CONCEPTS, guessGrupo, migrateRow, type ExtraConcept, type PersonnelParams, type PersonnelRow, type RateType,
 } from "@/lib/slate/personnel";
-import { buildSendPlan, defaultRoutes, newRule, presetRoutes, routesFromDestinations } from "@/lib/slate/personnelRoutes";
+import { buildSendPlan, defaultRoutes, newBucket, newRule, normalizeRouting, presetRoutes, routesFromDestinations } from "@/lib/slate/personnelRoutes";
 import { computeSendDiff } from "@/lib/slate/personnelSend";
 
 /** Complementos del Excel (hoja Parámetros 2026). */
@@ -171,11 +171,14 @@ describe("Enviar al presupuesto", () => {
   });
 
   it("condiciones: prefijos con exclusión, régimen, fase y grupo", () => {
-    const rules = [
-      newRule("x", { concepts: ["salary"], account: "0, !03.11", target: "code", code: "99.01.01" }),
-      newRule("y", { concepts: ["salary"], target: "row", splitPhase: true, perRow: true, description: "{puesto} {fase}" }),
-    ];
-    const plan = buildSendPlan(rows, results, rules, DEFAULT_CONCEPTS);
+    const routing = {
+      buckets: [newBucket("bx", { label: "Fijo", code: "99.01.01" }), newBucket("by", { target: "row", splitPhase: true, perRow: true, description: "{puesto} {fase}" })],
+      rules: [
+        newRule("x", { concepts: ["salary"], account: "0, !03.11", bucketId: "bx" }),
+        newRule("y", { concepts: ["salary"], bucketId: "by" }),
+      ],
+    };
+    const plan = buildSendPlan(rows, results, routing, DEFAULT_CONCEPTS);
     expect(plan.lines.find((l) => l.ruleId === "x")?.rowIds).toEqual(["b"]);
     expect(plan.lines.filter((l) => l.ruleId === "y").map((l) => l.description)).toEqual(["Jefe eléctrico Preparación", "Jefe eléctrico Rodaje"]);
     // Lo que ninguna regla recoge queda a la vista.
@@ -197,9 +200,37 @@ describe("Enviar al presupuesto", () => {
 
   it("los destinos de antes pasan a reglas", () => {
     const r = routesFromDestinations({ ssTemplate: "account", ssArtista: "11.01.01", overtimeSpecialPrefix: "03.12", overtimeSpecial: "03.20.01", kmCoche: "06.09.09" });
-    expect(r.find((x) => x.id === "r_ss_art")?.code).toBe("11.01.01");
-    expect(r.find((x) => x.id === "r_ot_elec")).toMatchObject({ account: "03.12", code: "03.20.01" });
-    expect(r.find((x) => x.id === "r_km")?.code).toBe("06.09.09");
+    expect(r.buckets.find((x) => x.id === "b_ss_art")?.code).toBe("11.01.01");
+    expect(r.rules.find((x) => x.id === "r_ot_elec")?.account).toBe("03.12");
+    expect(r.buckets.find((x) => x.id === "b_ot_elec")?.code).toBe("03.20.01");
+    expect(r.buckets.find((x) => x.id === "b_km")?.code).toBe("06.09.09");
+  });
+
+  it("conceptos de envío propios: SS ATL y SS BTL según la categoría del capítulo", () => {
+    const cats = [{ id: "atl", code: "ATL", label: "Above The Line" }, { id: "btl", code: "BTL", label: "Below The Line" }];
+    const routing = presetRoutes("atl_btl", cats);
+    routing.buckets = routing.buckets.map((b) => (b.id === "b_ss_atl" ? { ...b, code: "19.01.01" } : b.id === "b_ss_btl" ? { ...b, code: "29.01.01" } : b));
+    const categoryOf = (ch: string) => (ch === "02" ? "atl" : ch === "03" ? "btl" : null);
+    const plan = buildSendPlan(rows, results, routing, DEFAULT_CONCEPTS, categoryOf);
+    expect(plan.unrouted).toEqual([]);
+    const atl = plan.lines.filter((l) => l.bucketId === "b_ss_atl");
+    const btl = plan.lines.filter((l) => l.bucketId === "b_ss_btl");
+    expect(atl.every((l) => l.code === "19.01.01" && l.rowIds.join() === "b")).toBe(true);
+    expect(btl.every((l) => l.code === "29.01.01" && l.rowIds.join() === "a")).toBe(true);
+    expect(plan.byBucket.b_ss_atl).toBeCloseTo(results.b.ss, 1);
+    expect(plan.byBucket.b_ss_btl).toBeCloseTo(results.a.ss, 1);
+    expect(atl[0].description).toMatch(/^Seguridad Social ATL · /);
+  });
+
+  it("las reglas guardadas con destino propio pasan a conceptos de envío", () => {
+    const r = normalizeRouting({ routes: [
+      { id: "r_a", concepts: ["ss"], regime: "artista", target: "code", code: "10.01.09", splitPhase: true, description: "SS Artistas · {fase}" },
+      { id: "r_b", concepts: ["ss_overtime"], regime: "artista", target: "code", code: "10.01.09", splitPhase: true, description: "SS Artistas · {fase}" },
+      { id: "r_c", concepts: ["salary"], target: "row", perRow: true },
+    ] });
+    expect(r.buckets).toHaveLength(2);
+    expect(r.buckets[0]).toMatchObject({ label: "SS Artistas", code: "10.01.09", splitPhase: true });
+    expect(r.rules.map((x) => x.bucketId)).toEqual([r.buckets[0].id, r.buckets[0].id, r.buckets[1].id]);
   });
 
   it("al cambiar las reglas, las líneas ya enviadas se reutilizan por código", () => {

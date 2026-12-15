@@ -1,17 +1,17 @@
 /**
- * Mesa de personal › reglas de destino.
+ * Mesa de personal › conceptos de envío y reglas.
  *
- * Cada importe que sale de la mesa (salario, Seguridad Social, horas extra,
- * SS de horas extra y cada complemento del proyecto, por fase) se manda a una
- * línea del presupuesto con la primera regla que lo cumple, de arriba abajo.
- * Una regla dice:
- *   - qué conceptos recoge,
- *   - cuándo aplica (cuentas por prefijo, con «!» para excluir; texto del
- *     grupo; régimen; fase),
- *   - a dónde va: la línea de la propia fila, un código fijo, una línea al
- *     final del capítulo o de la cuenta de la fila, o como fringe sobre la
- *     línea del salario,
- *   - y cómo se agrupa: separada por fase y/o una línea por persona.
+ * Dos piezas, como en una plataforma de presupuesto:
+ *   - Conceptos de envío: las partidas que el presupuesto espera (p. ej.
+ *     «SS ATL», «SS BTL», «Horas extra eléctricos»). Cada uno dice dónde se
+ *     escribe (la línea de la propia fila, un código fijo, una línea al final
+ *     del capítulo o de la cuenta de la fila, o como fringe sobre el salario)
+ *     y cómo se agrupa (por fase, una línea por persona, descripción).
+ *   - Reglas: qué importes de la mesa (salario, Seguridad Social, horas extra,
+ *     SS de horas extra, complementos) van a cada concepto y cuándo (categoría
+ *     del presupuesto, cuentas por prefijo con «!» para excluir, grupo,
+ *     régimen, fase). De arriba abajo: la primera que cumple se queda el
+ *     importe.
  *
  * Todo es puro: no toca Firestore.
  */
@@ -29,70 +29,165 @@ export const TARGET_LABEL: Record<RouteTarget, string> = {
   fringe: "Fringe sobre el salario",
 };
 
-/** Conceptos base; los complementos son x:<id>. «extras» recoge todos los complementos. */
+/** Importes base de la mesa; los complementos son x:<id>. «extras» recoge todos los complementos. */
 export const BASE_CONCEPTS = ["salary", "ss", "overtime", "ss_overtime"] as const;
 export const ROUTE_CONCEPT_LABEL: Record<string, string> = {
   salary: "Salario", ss: "Seguridad Social", overtime: "Horas extra", ss_overtime: "SS horas extra", extras: "Todos los complementos",
 };
+
+/** Concepto de envío: una partida del presupuesto y cómo se escribe. */
+export interface RouteBucket {
+  id: string;
+  label: string;
+  target: RouteTarget;
+  /** code: código de línea completo. chapter: sufijo tras el capítulo (99.01). account: sufijo tras la cuenta (99). */
+  code: string;
+  splitPhase: boolean;
+  perRow: boolean;
+  /** Plantilla: {concepto} {fase} {puesto} {nombre} {cuenta} {capitulo} {regimen}. Vacío = el nombre del concepto. */
+  description: string;
+}
 
 export interface RouteRule {
   id: string;
   enabled: boolean;
   /** salary, ss, overtime, ss_overtime, extras o x:<complemento>. */
   concepts: string[];
+  /** Categorías del presupuesto (ATL, BTL...) del capítulo de la fila. Vacío = todas. */
+  categories: string[];
   /** Prefijos de cuenta separados por coma; «!03.11» excluye. Vacío = todas. */
   account: string;
   /** Texto que contiene el grupo de la fila. Vacío = todos. */
   group: string;
   regime: "" | Regime;
   phase: "" | Phase;
-  target: RouteTarget;
-  /** code: código de línea completo. chapter: sufijo tras el capítulo (99.01). account: sufijo tras la cuenta (99). */
-  code: string;
-  splitPhase: boolean;
-  perRow: boolean;
-  /** Plantilla: {concepto} {fase} {puesto} {nombre} {cuenta} {capitulo} {regimen}. Vacío = automática. */
-  description: string;
+  /** Concepto de envío al que va. */
+  bucketId: string;
 }
 
+export interface Routing { buckets: RouteBucket[]; rules: RouteRule[] }
+
+export const newBucket = (id: string, patch: Partial<RouteBucket> = {}): RouteBucket => ({
+  id, label: "", target: "code", code: "", splitPhase: false, perRow: false, description: "", ...patch,
+});
 export const newRule = (id: string, patch: Partial<RouteRule> = {}): RouteRule => ({
-  id, enabled: true, concepts: [], account: "", group: "", regime: "", phase: "",
-  target: "code", code: "", splitPhase: false, perRow: false, description: "", ...patch,
+  id, enabled: true, concepts: [], categories: [], account: "", group: "", regime: "", phase: "", bucketId: "", ...patch,
 });
 
-/** Reglas que reproducen el Excel de presupuesto. */
-export function defaultRoutes(): RouteRule[] {
-  return [
-    newRule("r_salary", { concepts: ["salary"], target: "row", perRow: true }),
-    newRule("r_ss_art", { concepts: ["ss"], regime: "artista", code: "10.01.09", splitPhase: true, description: "Seguridad Social Artistas · {fase}" }),
-    newRule("r_ss_gen", { concepts: ["ss"], regime: "general", code: "10.01.08", splitPhase: true, description: "Seguridad Social Régimen General · {fase}" }),
-    newRule("r_ssot_art", { concepts: ["ss_overtime"], regime: "artista", code: "10.01.09", description: "Seguridad Social horas extra Artistas" }),
-    newRule("r_ssot_gen", { concepts: ["ss_overtime"], regime: "general", code: "10.01.08", description: "Seguridad Social horas extra Régimen General" }),
-    newRule("r_ot_elec", { concepts: ["overtime"], account: "03.11", code: "03.14.01", description: "Horas extra eléctricos y maquinistas" }),
-    newRule("r_ot", { concepts: ["overtime"], code: "03.14.02", description: "Horas extra" }),
-    newRule("r_dietas", { concepts: ["x:dieta", "x:media"], code: "07.03.08", description: "Dietas" }),
-    newRule("r_com_prep", { concepts: ["x:comida"], phase: "prep", code: "07.03.07", description: "Comidas en preparación" }),
-    newRule("r_com", { concepts: ["x:comida"], code: "07.03.08", description: "Comidas" }),
-    newRule("r_km", { concepts: ["x:km", "x:coche"], code: "06.02.03", description: "Kilometraje y coche" }),
-  ];
+/** Conceptos y reglas que reproducen el Excel de presupuesto. */
+export function defaultRoutes(): Routing {
+  const b = (id: string, label: string, patch: Partial<RouteBucket>) => newBucket(id, { label, ...patch });
+  return {
+    buckets: [
+      b("b_salary", "Salario de cada persona", { target: "row", perRow: true }),
+      b("b_ss_art", "SS Artistas", { code: "10.01.09", splitPhase: true, description: "Seguridad Social Artistas · {fase}" }),
+      b("b_ss_gen", "SS Régimen General", { code: "10.01.08", splitPhase: true, description: "Seguridad Social Régimen General · {fase}" }),
+      b("b_ssot_art", "SS horas extra Artistas", { code: "10.01.09", description: "Seguridad Social horas extra Artistas" }),
+      b("b_ssot_gen", "SS horas extra General", { code: "10.01.08", description: "Seguridad Social horas extra Régimen General" }),
+      b("b_ot_elec", "Horas extra eléctricos", { code: "03.14.01", description: "Horas extra eléctricos y maquinistas" }),
+      b("b_ot", "Horas extra", { code: "03.14.02" }),
+      b("b_dietas", "Dietas", { code: "07.03.08" }),
+      b("b_com_prep", "Comidas preparación", { code: "07.03.07", description: "Comidas en preparación" }),
+      b("b_com", "Comidas", { code: "07.03.08" }),
+      b("b_km", "Kilometraje y coche", { code: "06.02.03" }),
+    ],
+    rules: [
+      newRule("r_salary", { concepts: ["salary"], bucketId: "b_salary" }),
+      newRule("r_ss_art", { concepts: ["ss"], regime: "artista", bucketId: "b_ss_art" }),
+      newRule("r_ss_gen", { concepts: ["ss"], regime: "general", bucketId: "b_ss_gen" }),
+      newRule("r_ssot_art", { concepts: ["ss_overtime"], regime: "artista", bucketId: "b_ssot_art" }),
+      newRule("r_ssot_gen", { concepts: ["ss_overtime"], regime: "general", bucketId: "b_ssot_gen" }),
+      newRule("r_ot_elec", { concepts: ["overtime"], account: "03.11", bucketId: "b_ot_elec" }),
+      newRule("r_ot", { concepts: ["overtime"], bucketId: "b_ot" }),
+      newRule("r_dietas", { concepts: ["x:dieta", "x:media"], bucketId: "b_dietas" }),
+      newRule("r_com_prep", { concepts: ["x:comida"], phase: "prep", bucketId: "b_com_prep" }),
+      newRule("r_com", { concepts: ["x:comida"], bucketId: "b_com" }),
+      newRule("r_km", { concepts: ["x:km", "x:coche"], bucketId: "b_km" }),
+    ],
+  };
 }
 
-export type RoutePreset = "excel" | "fringes" | "chapter";
+export type RoutePreset = "excel" | "fringes" | "chapter" | "atl_btl";
 export const PRESET_LABEL: Record<RoutePreset, string> = {
   excel: "SS en una cuenta por fases",
   fringes: "SS como fringe en cada línea",
   chapter: "SS al final de cada capítulo",
+  atl_btl: "SS separada en ATL y BTL",
 };
 
-/** Juegos de reglas de partida. Solo cambia dónde va la Seguridad Social. */
-export function presetRoutes(preset: RoutePreset): RouteRule[] {
+export interface RouteCategory { id: string; code?: string; label: string }
+const isAtl = (c: RouteCategory) => /\b(atl|above)\b/i.test(`${c.code || ""} ${c.label}`) || c.id === "atl";
+
+/** Juegos de partida. Solo cambia dónde va la Seguridad Social. */
+export function presetRoutes(preset: RoutePreset, categories: RouteCategory[] = []): Routing {
   const base = defaultRoutes();
   if (preset === "excel") return base;
-  const noSs = base.filter((r) => !r.concepts.includes("ss"));
-  const ss = preset === "fringes"
-    ? newRule("r_ss", { concepts: ["ss"], target: "fringe" })
-    : newRule("r_ss", { concepts: ["ss"], target: "chapter", code: "99.01", description: "Seguridad Social cap. {capitulo}" });
-  return [noSs[0], ss, ...noSs.slice(1)];
+  // ATL/BTL separa toda la SS (también la de horas extra); fringe y capítulo
+  // solo mueven la del salario y dejan la de horas extra en su cuenta.
+  const drop = preset === "atl_btl" ? ["ss", "ss_overtime"] : ["ss"];
+  const keepR = base.rules.filter((r) => !r.concepts.some((c) => drop.includes(c)));
+  const keepB = base.buckets.filter((b) => keepR.some((r) => r.bucketId === b.id));
+  const [salaryB, ...restB] = keepB;
+  const [salaryR, ...restR] = keepR;
+  let ssB: RouteBucket[]; let ssR: RouteRule[];
+  if (preset === "fringes") {
+    ssB = [newBucket("b_ss", { label: "SS como fringe", target: "fringe" })];
+    ssR = [newRule("r_ss", { concepts: ["ss"], bucketId: "b_ss" })];
+  } else if (preset === "chapter") {
+    ssB = [newBucket("b_ss", { label: "SS del capítulo", target: "chapter", code: "99.01", description: "Seguridad Social cap. {capitulo}" })];
+    ssR = [newRule("r_ss", { concepts: ["ss"], bucketId: "b_ss" })];
+  } else {
+    const atl = categories.filter(isAtl).map((c) => c.id);
+    ssB = [
+      newBucket("b_ss_atl", { label: "SS ATL", splitPhase: true, description: "Seguridad Social ATL · {fase}" }),
+      newBucket("b_ss_btl", { label: "SS BTL", splitPhase: true, description: "Seguridad Social BTL · {fase}" }),
+    ];
+    ssR = [
+      newRule("r_ss_atl", { concepts: ["ss", "ss_overtime"], categories: atl.length ? atl : ["atl"], bucketId: "b_ss_atl" }),
+      newRule("r_ss_btl", { concepts: ["ss", "ss_overtime"], bucketId: "b_ss_btl" }),
+    ];
+  }
+  return { buckets: [salaryB, ...ssB, ...restB], rules: [salaryR, ...ssR, ...restR] };
+}
+
+/**
+ * Lo guardado, en el formato de ahora: reglas antiguas (cada una con su
+ * destino) pasan a un concepto de envío cada una, juntando las que escribían
+ * en el mismo sitio de la misma forma; y los destinos fijos de la primera
+ * versión pasan por routesFromDestinations.
+ */
+export function normalizeRouting(d: { routes?: unknown; buckets?: unknown; destinations?: unknown }): Routing {
+  if (Array.isArray(d.buckets) && Array.isArray(d.routes)) {
+    return {
+      buckets: (d.buckets as RouteBucket[]).map((b) => newBucket(b.id, b)),
+      rules: (d.routes as RouteRule[]).map((r) => newRule(r.id, { ...r, categories: Array.isArray(r.categories) ? r.categories : [] })),
+    };
+  }
+  if (Array.isArray(d.routes)) return fromLegacyRules(d.routes as LegacyRule[]);
+  if (d.destinations) return routesFromDestinations(d.destinations);
+  return defaultRoutes();
+}
+
+interface LegacyRule {
+  id: string; enabled?: boolean; concepts?: string[]; account?: string; group?: string; regime?: "" | Regime; phase?: "" | Phase;
+  target?: RouteTarget; code?: string; splitPhase?: boolean; perRow?: boolean; description?: string;
+}
+function fromLegacyRules(old: LegacyRule[]): Routing {
+  const buckets: RouteBucket[] = [];
+  const rules: RouteRule[] = [];
+  for (const o of old) {
+    const target = o.target || "code";
+    const same = buckets.find((b) => b.target === target && b.code === (o.code || "") && b.splitPhase === !!o.splitPhase && b.perRow === !!o.perRow && b.description === (o.description || ""));
+    let bucket = same;
+    if (!bucket) {
+      const label = (o.description || "").replace(/\{\w+\}/g, "").replace(/[·\s]+$/g, "").trim()
+        || (o.concepts || []).map((c) => ROUTE_CONCEPT_LABEL[c] || c.replace(/^x:/, "")).join(" y ") || "Concepto";
+      bucket = newBucket(`b_${o.id.replace(/^r_/, "")}`, { label, target, code: o.code || "", splitPhase: !!o.splitPhase, perRow: !!o.perRow, description: o.description || "" });
+      buckets.push(bucket);
+    }
+    rules.push(newRule(o.id, { enabled: o.enabled !== false, concepts: o.concepts || [], account: o.account || "", group: o.group || "", regime: o.regime || "", phase: o.phase || "", bucketId: bucket.id }));
+  }
+  return { buckets, rules };
 }
 
 // ─── Plan de envío ───────────────────────────────────────────────────────────
@@ -101,6 +196,9 @@ export function presetRoutes(preset: RoutePreset): RouteRule[] {
 export interface PlannedLine {
   /** Clave estable para reconocer la línea ya enviada. */
   key: string;
+  /** Concepto de envío. */
+  bucketId: string;
+  /** Primera regla que alimentó la línea. */
   ruleId: string;
   /** Concepto principal (para nombrar cuentas nuevas). */
   concept: string;
@@ -123,7 +221,12 @@ export interface SendPlan {
   unrouted: Unrouted[];
   /** Importe recogido por cada regla. */
   byRule: Record<string, number>;
+  /** Importe que recibe cada concepto de envío. */
+  byBucket: Record<string, number>;
 }
+
+/** Categoría (id) del capítulo de un código de cuenta, o null. */
+export type CategoryOf = (chapterCode: string) => string | null;
 
 interface Item { row: PersonnelRow; concept: string; phase: Phase | null; amount: number; qty?: number; unit?: string }
 
@@ -144,18 +247,22 @@ function matchAccount(spec: string, account: string): boolean {
   return !pos.length || pos.some((p) => account.startsWith(p));
 }
 
-export function ruleMatches(rule: RouteRule, it: { row: PersonnelRow; concept: string; phase: Phase | null }): boolean {
+export function ruleMatches(rule: RouteRule, it: { row: PersonnelRow; concept: string; phase: Phase | null }, categoryOf?: CategoryOf): boolean {
   if (!rule.enabled) return false;
   const c = it.concept;
   if (!(rule.concepts.includes(c) || (c.startsWith("x:") && rule.concepts.includes("extras")))) return false;
   if (rule.regime && it.row.regime !== rule.regime) return false;
   if (rule.phase && it.phase !== rule.phase) return false;
   if (rule.group.trim() && !plain(it.row.group || "").includes(plain(rule.group.trim()))) return false;
+  if (rule.categories.length) {
+    const cat = categoryOf?.(chapterOf(it.row.account || it.row.group || "")) ?? null;
+    if (!cat || !rule.categories.includes(cat)) return false;
+  }
   return matchAccount(rule.account, it.row.account || "");
 }
 
-/** Código de destino de una regla para una fila, o null si no se puede resolver. */
-export function resolveCode(rule: RouteRule, row: PersonnelRow): string | null {
+/** Código de destino de un concepto de envío para una fila, o null si no se puede resolver. */
+export function resolveCode(rule: RouteBucket, row: PersonnelRow): string | null {
   const acc = (row.account || "").trim();
   switch (rule.target) {
     case "row": return acc || null;
@@ -166,7 +273,7 @@ export function resolveCode(rule: RouteRule, row: PersonnelRow): string | null {
   }
 }
 
-function describe(rule: RouteRule, it: Item, concepts: ExtraConcept[], code: string): string {
+function describe(rule: RouteBucket, it: Item, concepts: ExtraConcept[], code: string, ruleConcepts: string[]): string {
   const who = [it.row.description, it.row.name].filter(Boolean).join(" · ") || "Sin nombre";
   const tokens: Record<string, string> = {
     concepto: conceptLabel(it.concept, concepts),
@@ -178,7 +285,7 @@ function describe(rule: RouteRule, it: Item, concepts: ExtraConcept[], code: str
     return rule.description.replace(/\{(\w+)\}/g, (_, k) => tokens[k] ?? "").replace(/\s*·\s*(·\s*)+/g, " · ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim() || tokens.concepto;
   }
   if (it.concept === "salary" && rule.perRow) return who;
-  const what = rule.concepts.length > 1 ? rule.concepts.map((c) => conceptLabel(c, concepts)).join(" y ") : tokens.concepto;
+  const what = rule.label.trim() || (ruleConcepts.length > 1 ? ruleConcepts.map((c) => conceptLabel(c, concepts)).join(" y ") : tokens.concepto);
   return [what, tokens.fase, rule.perRow ? who : ""].filter(Boolean).join(" · ");
 }
 
@@ -200,12 +307,14 @@ function itemsOf(row: PersonnelRow, r: RowResult, concepts: ExtraConcept[]): Ite
   return out;
 }
 
-export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowResult>, rules: RouteRule[], concepts: ExtraConcept[]): SendPlan {
+export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowResult>, routing: Routing, concepts: ExtraConcept[], categoryOf?: CategoryOf): SendPlan {
+  const { rules, buckets } = routing;
   type Acc = PlannedLine & { _unit: string | null; _qty: number };
   const lines: Acc[] = [];
   const byKey = new Map<string, Acc>();
   const unrouted: Unrouted[] = [];
   const byRule: Record<string, number> = {};
+  const byBucket: Record<string, number> = {};
   const fringeByRow = new Map<string, number>();
 
   for (const row of [...rows].sort((a, b) => a.order - b.order)) {
@@ -213,17 +322,20 @@ export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowR
     if (!r) continue;
     for (const it of itemsOf(row, r, concepts)) {
       if (Math.abs(it.amount) < 0.005) continue;
-      const rule = rules.find((x) => ruleMatches(x, it));
+      const rule = rules.find((x) => ruleMatches(x, it, categoryOf));
       if (!rule) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "Ninguna regla lo recoge" }); continue; }
+      const bucket = buckets.find((b) => b.id === rule.bucketId);
+      if (!bucket) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "La regla no tiene concepto de envío" }); continue; }
       byRule[rule.id] = r2((byRule[rule.id] || 0) + it.amount);
-      if (rule.target === "fringe") {
+      byBucket[bucket.id] = r2((byBucket[bucket.id] || 0) + it.amount);
+      if (bucket.target === "fringe") {
         if (it.concept !== "ss" && it.concept !== "ss_overtime") { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "Solo la Seguridad Social puede ir como fringe" }); continue; }
         fringeByRow.set(row.id, (fringeByRow.get(row.id) || 0) + it.amount);
         continue;
       }
-      const code = resolveCode(rule, row);
-      if (!code) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: rule.target === "code" ? "La regla no tiene código" : "La fila no tiene cuenta" }); continue; }
-      const key = `${rule.id}|${code}|${rule.splitPhase ? it.phase || "-" : "-"}|${rule.perRow ? row.id : "-"}`;
+      const code = resolveCode(bucket, row);
+      if (!code) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: bucket.target === "code" ? `«${bucket.label || "Concepto"}» no tiene código` : "La fila no tiene cuenta" }); continue; }
+      const key = `${bucket.id}|${code}|${bucket.splitPhase ? it.phase || "-" : "-"}|${bucket.perRow ? row.id : "-"}`;
       const cur = byKey.get(key);
       if (cur) {
         cur.total = r2(cur.total + it.amount);
@@ -232,7 +344,7 @@ export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowR
         continue;
       }
       const l: Acc = {
-        key, ruleId: rule.id, concept: it.concept, code, description: describe(rule, it, concepts, code),
+        key, bucketId: bucket.id, ruleId: rule.id, concept: it.concept, code, description: describe(bucket, it, concepts, code, rule.concepts),
         units: 1, unit: "Fijo", rate: 0, total: r2(it.amount), rowIds: [row.id],
         _unit: it.unit && it.qty != null ? it.unit : null, _qty: it.qty || 0,
       };
@@ -261,20 +373,19 @@ export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowR
     for (const [rowId, amount] of fringeByRow) if (!covered.has(rowId)) unrouted.push({ rowId, concept: "ss", phase: null, amount, reason: "No hay línea de salario donde poner el fringe" });
   }
 
-  return { lines: lines.map(({ _unit, _qty, ...l }) => { void _unit; void _qty; return l; }), unrouted, byRule };
+  return { lines: lines.map(({ _unit, _qty, ...l }) => { void _unit; void _qty; return l; }), unrouted, byRule, byBucket };
 }
 
-/** Reglas a partir de los destinos fijos que se guardaban antes (plantilla de SS + códigos por concepto). */
-export function routesFromDestinations(d: any): RouteRule[] {
+/** Conceptos y reglas a partir de los destinos fijos que se guardaban antes (plantilla de SS + códigos por concepto). */
+export function routesFromDestinations(d: any): Routing {
   const preset: RoutePreset = d?.ssTemplate === "fringes" ? "fringes" : d?.ssTemplate === "chapter" ? "chapter" : "excel";
   const codes: Record<string, unknown> = {
-    r_ss_art: d?.ssArtista, r_ss_gen: d?.ssGeneral, r_ssot_art: d?.ssArtista, r_ssot_gen: d?.ssGeneral,
-    r_ot_elec: d?.overtimeSpecial, r_ot: d?.overtimeOther, r_dietas: d?.dietas, r_com_prep: d?.comidasPrep, r_com: d?.comidasPost, r_km: d?.kmCoche,
+    b_ss_art: d?.ssArtista, b_ss_gen: d?.ssGeneral, b_ssot_art: d?.ssArtista, b_ssot_gen: d?.ssGeneral,
+    b_ot_elec: d?.overtimeSpecial, b_ot: d?.overtimeOther, b_dietas: d?.dietas, b_com_prep: d?.comidasPrep, b_com: d?.comidasPost, b_km: d?.kmCoche,
   };
-  return presetRoutes(preset).map((r) => {
-    const c = codes[r.id];
-    const patch: Partial<RouteRule> = typeof c === "string" && c.trim() && r.target === "code" ? { code: c.trim() } : {};
-    if (r.id === "r_ot_elec" && typeof d?.overtimeSpecialPrefix === "string") patch.account = d.overtimeSpecialPrefix;
-    return { ...r, ...patch };
-  });
+  const base = presetRoutes(preset);
+  return {
+    buckets: base.buckets.map((b) => { const c = codes[b.id]; return typeof c === "string" && c.trim() && b.target === "code" ? { ...b, code: c.trim() } : b; }),
+    rules: base.rules.map((r) => (r.id === "r_ot_elec" && typeof d?.overtimeSpecialPrefix === "string" ? { ...r, account: d.overtimeSpecialPrefix } : r)),
+  };
 }

@@ -66,7 +66,7 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
 
   return (
     <div className="fixed inset-0 z-[70] flex justify-end bg-black/10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <aside className="flex h-full w-[440px] max-w-full flex-col bg-white shadow-[0_0_60px_-10px_rgba(0,0,0,0.3)]" style={{ animation: "slateRise 160ms ease-out" }}>
+      <aside className="flex h-full w-[600px] max-w-full flex-col bg-white shadow-[0_0_60px_-10px_rgba(0,0,0,0.3)]" style={{ animation: "slateRise 160ms ease-out" }}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0 flex-1">
             <p className="font-mono text-[11px] text-slate-400">{row.account || "Sin cuenta"}</p>
@@ -102,7 +102,7 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
             <div className="mb-3 flex flex-wrap gap-1 bg-slate-100 p-0.5">
               {(Object.keys(MODE_LABEL) as RowMode[]).map((m) => (
                 <button key={m} disabled={readOnly} onClick={() => onChange({ mode: m, ...(m === "daily" ? { rateType: "dia" as RateType } : {}) })}
-                  className={`flex-1 rounded-md px-2 py-1 text-[12px] font-medium transition-colors ${row.mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{MODE_LABEL[m]}</button>
+                  className={`flex-1 whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-medium transition-colors ${row.mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{MODE_LABEL[m]}</button>
               ))}
             </div>
 

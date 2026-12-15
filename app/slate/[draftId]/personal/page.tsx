@@ -22,14 +22,14 @@ import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateMo
 import { SLATE_PAGE } from "@/components/slate/ui";
 import { Checkbox } from "@/components/ds";
 import {
-  resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
+  categoriesEnabled, resolveCategories, resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
 } from "@/lib/budgeting";
 import {
   DEFAULT_CONCEPTS, DEFAULT_GRUPO_RULES, PARAMS_2026, PHASES, PHASE_LABEL, compareWithApproved, computeAll, conceptsFromLegacyParams, defaultHeader,
   emptyRow, importPersonnelSheets, migrateRow, num, paramsAt, paramsDiff, slimResults, totalsOf,
   type ApprovedSnapshot, type ExtraConcept, type GrupoRule, type PersonnelHeader, type PersonnelParams, type PersonnelRow,
 } from "@/lib/slate/personnel";
-import { buildSendPlan, defaultRoutes, routesFromDestinations, type RouteRule } from "@/lib/slate/personnelRoutes";
+import { buildSendPlan, defaultRoutes, normalizeRouting, type CategoryOf, type RouteBucket, type RouteRule } from "@/lib/slate/personnelRoutes";
 import { applySend, computeSendDiff, pendingCount, type BudgetStructure } from "@/lib/slate/personnelSend";
 import PersonnelTable from "@/components/slate/personnel/PersonnelTable";
 import PersonnelTimeline from "@/components/slate/personnel/PersonnelTimeline";
@@ -48,8 +48,10 @@ interface PersonnelDoc {
   concepts: ExtraConcept[];
   /** Tabla del grupo de cotización automático. */
   grupoRules: GrupoRule[];
-  /** Reglas de destino al presupuesto. */
+  /** Reglas de envío al presupuesto (cada una apunta a un concepto de envío). */
   routes: RouteRule[];
+  /** Conceptos de envío: partidas del presupuesto y cómo se escriben. */
+  buckets: RouteBucket[];
   approved: Record<string, Approved>;
   lockLog: LockLog[];
 }
@@ -71,7 +73,7 @@ function freshDoc(year: number, lib: PersonnelParams[]): PersonnelDoc {
   const params = lib.length ? lib.map((p) => ({ ...p })) : [{ ...PARAMS_2026 }];
   return {
     header: defaultHeader(year), rows: [], params, concepts: DEFAULT_CONCEPTS.map((c) => ({ ...c })),
-    grupoRules: DEFAULT_GRUPO_RULES.map((r) => ({ ...r })), routes: defaultRoutes(), approved: {}, lockLog: [],
+    grupoRules: DEFAULT_GRUPO_RULES.map((r) => ({ ...r })), routes: defaultRoutes().rules, buckets: defaultRoutes().buckets, approved: {}, lockLog: [],
   };
 }
 
@@ -105,7 +107,7 @@ export default function PersonalPage() {
       params: d.params?.length ? d.params : [{ ...PARAMS_2026 }],
       concepts: d.concepts || conceptsFromLegacyParams(d.params?.[0]),
       grupoRules: d.grupoRules || DEFAULT_GRUPO_RULES.map((r) => ({ ...r })),
-      routes: d.routes || (d.destinations ? routesFromDestinations(d.destinations) : defaultRoutes()),
+      ...(() => { const r = normalizeRouting(d); return { routes: r.rules, buckets: r.buckets }; })(),
       approved: d.approved || {},
       lockLog: d.lockLog || [],
     });
@@ -135,6 +137,12 @@ export default function PersonalPage() {
     return () => un.forEach((f) => f());
   }, [subKey, draftId]); // eslint-disable-line react-hooks/exhaustive-deps
   const structure: BudgetStructure = useMemo(() => ({ chapters, subsByChapter, linesBySub }), [chapters, subsByChapter, linesBySub]);
+  // Categoría (ATL, BTL...) de cada capítulo, para las reglas de envío.
+  const budgetCategories = useMemo(() => (categoriesEnabled(draft) ? resolveCategories(draft) : []), [draft]);
+  const categoryOf: CategoryOf = useMemo(() => {
+    const m = new Map(chapters.map((c) => [c.code, c.category]));
+    return (code: string) => m.get(code) || null;
+  }, [chapters]);
 
   // ── Guardar ────────────────────────────────────────────────────────────
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -173,8 +181,8 @@ export default function PersonalPage() {
     [shown?.rows, shown?.header, shown?.params, shown?.concepts, shown?.grupoRules, JSON.stringify(shown?.values)]); // eslint-disable-line react-hooks/exhaustive-deps
   const totals = shown ? totalsOf(shown.rows, results) : null;
 
-  const sendPlan = useMemo(() => (shown && data ? buildSendPlan(shown.rows, results, data.routes, shown.concepts) : { lines: [], unrouted: [], byRule: {} }),
-    [shown?.rows, results, data?.routes, shown?.concepts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendPlan = useMemo(() => (shown && data ? buildSendPlan(shown.rows, results, { rules: data.routes, buckets: data.buckets }, shown.concepts, categoryOf) : { lines: [], unrouted: [], byRule: {}, byBucket: {} }),
+    [shown?.rows, results, data?.routes, data?.buckets, shown?.concepts, categoryOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = sendPlan.lines;
   const diff = useMemo(() => computeSendDiff(plan, structure), [plan, structure]);
   const unsent = pendingCount(diff);
@@ -533,7 +541,8 @@ export default function PersonalPage() {
         </div>
       )}
       {tab === "send" && (
-        <SendPanel rules={data.routes} onRules={(routes) => save({ ...data, routes })} concepts={shown.concepts} rows={shown.rows}
+        <SendPanel routing={{ rules: data.routes, buckets: data.buckets }} onRouting={(r) => save({ ...data, routes: r.rules, buckets: r.buckets })}
+          categories={budgetCategories} concepts={shown.concepts} rows={shown.rows}
           plan={sendPlan} diff={diff} locked={locked} sending={sending} onSend={send} />
       )}
 

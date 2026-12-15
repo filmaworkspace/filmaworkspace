@@ -67,7 +67,7 @@ function MetaCell({ total, base, max, prev, fmt }: { total: number; base: number
   const compare = prev !== undefined;
   const diff = compare ? total - (prev || 0) : 0;
   return (
-    <span className={`grid ${compare ? META_CMP : META_BASE} items-center`}>
+    <span className={`grid w-full ${compare ? META_CMP : META_BASE} items-center`}>
       {compare && <span className="pr-2 text-right text-xs tabular-nums text-slate-400">{prev === null ? "Nuevo" : fmt(prev || 0)}</span>}
       {compare && (
         <span className={`pr-2 text-right text-xs tabular-nums ${Math.abs(diff) < 0.005 ? "text-slate-300" : diff > 0 ? "text-[#C2410C]" : "text-sky-700"}`}>
