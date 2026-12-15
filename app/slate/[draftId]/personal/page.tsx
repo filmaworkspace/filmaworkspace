@@ -22,7 +22,7 @@ import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateMo
 import { SLATE_PAGE } from "@/components/slate/ui";
 import { Checkbox } from "@/components/ds";
 import {
-  categoriesEnabled, resolveCategories, resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
+  resolveCategories, resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
 } from "@/lib/budgeting";
 import {
   DEFAULT_CONCEPTS, DEFAULT_GRUPO_RULES, PARAMS_2026, PHASES, PHASE_LABEL, compareWithApproved, computeAll, conceptsFromLegacyParams, defaultHeader,
@@ -138,7 +138,7 @@ export default function PersonalPage() {
   }, [subKey, draftId]); // eslint-disable-line react-hooks/exhaustive-deps
   const structure: BudgetStructure = useMemo(() => ({ chapters, subsByChapter, linesBySub }), [chapters, subsByChapter, linesBySub]);
   // Categoría (ATL, BTL...) de cada capítulo, para las reglas de envío.
-  const budgetCategories = useMemo(() => (categoriesEnabled(draft) ? resolveCategories(draft) : []), [draft]);
+  const budgetCategories = useMemo(() => resolveCategories(draft), [draft]);
   const categoryOf: CategoryOf = useMemo(() => {
     const m = new Map(chapters.map((c) => [c.code, c.category]));
     return (code: string) => m.get(code) || null;
