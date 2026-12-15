@@ -1,5 +1,6 @@
 "use client";
 
+import { ColumnHeader, useLevelWidths } from "@/components/slate/ColumnWidth";
 import { SlateModal } from "@/components/slate/SlateModal";
 import { Button } from "@/components/ds";
 
@@ -19,7 +20,7 @@ import { AlertCircle, ChevronRight, Search, Trash2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import {
   BudgetingAccount, BudgetingDetailLine, BudgetingDraft, BudgetingFolder, BudgetingFringe, BudgetingFringeVisibility, BudgetingSubchapter, FringeGroupTarget,
-  CELL_INPUT, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, clearBudgetingClipboard, computeFringeAmountForLine, fmtCurrency, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, setBudgetingClipboard, sortByOrder, subchapterTotal,
+  CELL_INPUT, autoColumnPx, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, clearBudgetingClipboard, computeFringeAmountForLine, fmtCurrency, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, setBudgetingClipboard, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
 import BudgetingColumnsMenu from "@/components/BudgetingColumnsMenu";
 import BudgetingFringeLineRow from "@/components/BudgetingFringeLineRow";
@@ -37,8 +38,10 @@ type DeleteTarget = { subchapterId: string; label: string };
 // Array siempre (aunque sea de una sola Cuenta), para poder borrar toda la
 // selección múltiple de una vez, igual que copiar/cortar.
 type DeleteTargets = DeleteTarget[];
-// Importes: la columna mide lo que pide la cifra más larga (--amt, fijada en la página).
-const cols = "grid-cols-[20px_26px_100px_minmax(0,1fr)_var(--amt)_40px]";
+// Código e importes miden lo que pide su contenido más largo y la descripción
+// se lleva el resto (--c-code, --c-desc, --amt, fijadas en la página); un
+// ancho puesto a mano en la cabecera manda sobre el automático.
+const cols = "grid-cols-[20px_26px_var(--c-code)_var(--c-desc)_var(--amt)_var(--c-end)]";
 
 /** Todo lo que hace falta para recrear una Cuenta entera al copiarla/cortarla: sus líneas de Detalle. */
 interface SubLineClipboardData {
@@ -255,6 +258,7 @@ export default function BudgetingChapterPage() {
 
   const currency = draft?.currency || "EUR";
   const fmt = (n: number) => fmtCurrency(n, currency);
+  const levelWidths = useLevelWidths(draftId, "chapter", draft?.columnWidths);
   const fringes = draft?.fringes || [];
   const fringeFolders: BudgetingFolder[] = draft?.fringeFolders || [];
   const fringeVisibility: BudgetingFringeVisibility = draft?.fringeVisibility || DEFAULT_FRINGE_VISIBILITY;
@@ -583,7 +587,12 @@ export default function BudgetingChapterPage() {
   }
 
   return (
-    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={{ ["--amt" as string]: `${Math.max(110, Math.ceil(fmt(chapterTotal).length * 7.4) + 18)}px` }}>
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={{
+      ["--c-code" as string]: `${levelWidths.widths.code ?? autoColumnPx(Math.max(6, ...subchapters.map((x) => (x.code || "").length)), 72)}px`,
+      ["--c-desc" as string]: levelWidths.widths.description != null ? `${levelWidths.widths.description}px` : "minmax(0,1fr)",
+      ["--c-end" as string]: levelWidths.widths.description != null ? "minmax(40px,1fr)" : "40px",
+      ["--amt" as string]: `${levelWidths.widths.total ?? autoColumnPx(fmt(chapterTotal).length + 1, 110)}px`,
+    }}>
       {/* Breadcrumb: solo navegación de entrar/volver, sin categorías ni desplegables. A la
           derecha, un navegador para saltar directamente a otro Capítulo del presupuesto. */}
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
@@ -621,9 +630,9 @@ export default function BudgetingChapterPage() {
         <div className={`grid ${cols} gap-0 px-3 border-b border-slate-300 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]`}>
           <span></span>
           <span className="!border-l-0"></span>
-          <span className="flex items-center py-1.5 pl-2">Código</span>
-          <span className="flex items-center py-1.5 pl-2">Descripción</span>
-          <span className="flex items-center justify-end py-1.5 pr-2">Total</span>
+          <ColumnHeader col="code" label="Código" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
+          <ColumnHeader col="description" label="Descripción" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
+          <ColumnHeader col="total" label="Total" lw={levelWidths} className="flex items-center justify-end py-1.5 pr-2" />
           <span className="flex items-center justify-end pl-2">
             <BudgetingColumnsMenu title="Columnas">
               <label className="flex items-center justify-between gap-2">

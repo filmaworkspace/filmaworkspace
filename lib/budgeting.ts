@@ -322,6 +322,14 @@ export const DEFAULT_FRINGE_VISIBILITY: BudgetingFringeVisibility = {
   detail: true,
 };
 
+export type BudgetWidthLevel = "top" | "chapter" | "detail";
+export type BudgetColumnWidths = Partial<Record<BudgetWidthLevel, Record<string, number>>>;
+/** Límites del ancho manual de una columna, en px. */
+export const COLUMN_WIDTH_MIN = 40;
+export const COLUMN_WIDTH_MAX = 900;
+/** Ancho automático para un texto de `chars` caracteres en text-xs, con el relleno de la celda. */
+export const autoColumnPx = (chars: number, min = 56) => Math.max(min, Math.ceil(chars * 7.4) + 20);
+
 export interface BudgetingDraft {
   id: string;
   name: string;
@@ -350,6 +358,12 @@ export interface BudgetingDraft {
   /** Escenario que se está previsualizando ahora mismo (null/undefined = valores reales, sin overrides). */
   activeScenarioId?: string | null;
   detailColumnsConfig?: BudgetingDetailColumnsConfig;
+  /**
+   * Anchos de columna elegidos a mano, en px, por nivel (Top Sheet, Capítulo,
+   * Detalle). Valen para todas las tablas de ese nivel: cambiarlo en una
+   * cuenta lo cambia en todas. Sin valor, la columna es automática.
+   */
+  columnWidths?: BudgetColumnWidths;
   fringeVisibility?: BudgetingFringeVisibility;
   projectInfo?: BudgetingProjectInfo;
   /** A quién se ha enviado una copia de este borrador (ver "Compartir"): solo informativo, no crea ningún vínculo en vivo con esas copias. */

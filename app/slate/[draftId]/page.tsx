@@ -1,5 +1,6 @@
 "use client";
 
+import { ColumnHeader, useLevelWidths } from "@/components/slate/ColumnWidth";
 import { SlateSelect } from "@/components/slate/SlateSelect";
 import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
 import { Button } from "@/components/ds";
@@ -27,7 +28,7 @@ import { useUser } from "@/contexts/UserContext";
 import {
   applyMarkups, MARKUP_PRESETS, type BudgetMarkup, type BudgetingSnapshot,
   BTN_LIGHT, BTN_LIGHT_ACTIVE, BudgetingDraft, BudgetingCategoryDef, BudgetingAccount, BudgetingSubchapter, BudgetingDetailLine, BudgetingExportConfig, BudgetingFolder, BudgetingFringe, BudgetingFringeVisibility, BudgetingProjectInfo, FringeGroupTarget,
-  CELL_INPUT, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, DEFAULT_UNITS, normalizeExportConfig, categoriesEnabled, clearBudgetingClipboard, computeFringeAmountForLine, computeLineTotalForScenario, effectiveLineUnits, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, resolveCategories, resolveGlobals, setBudgetingClipboard, fmtCurrency, ICON_BTN_LIGHT, sortByOrder, subchapterTotal,
+  CELL_INPUT, autoColumnPx, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, DEFAULT_UNITS, normalizeExportConfig, categoriesEnabled, clearBudgetingClipboard, computeFringeAmountForLine, computeLineTotalForScenario, effectiveLineUnits, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, resolveCategories, resolveGlobals, setBudgetingClipboard, fmtCurrency, ICON_BTN_LIGHT, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
 import { useSlateItems } from "@/lib/slate/production";
 import { buildFwbFromDraft, downloadFwb, parseFwbText, type FwbFile } from "@/lib/budgetingExport";
@@ -52,10 +53,11 @@ type DeleteTarget = { chapterId: string; label: string };
 type DeleteTargets = DeleteTarget[];
 // Columnas del Top Sheet. La celda de importes agrupa peso, versión comparada,
 // diferencia y total; con comparación activa se ensancha.
-// La columna de importes mide lo que pide la cifra más larga (variable --amt,
-// fijada en la página), para que ningún importe ni símbolo se salga ni baje de línea.
-const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_var(--amt)_40px]";
-const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_calc(var(--amt)*3)_40px]";
+// Código e importes miden lo que pide su contenido más largo y la descripción
+// se lleva el resto (variables --c-code, --c-desc y --amt, fijadas en la
+// página); un ancho puesto a mano en la cabecera manda sobre el automático.
+const COLS_BASE = "grid-cols-[20px_26px_var(--c-code)_var(--c-desc)_var(--amt)_var(--c-end)]";
+const COLS_CMP = "grid-cols-[20px_26px_var(--c-code)_var(--c-desc)_calc(var(--amt)*3)_var(--c-end)]";
 const META_BASE = "grid-cols-[minmax(0,1fr)]";
 const META_CMP = "grid-cols-[var(--amt)_var(--amt)_minmax(0,1fr)]";
 
@@ -484,6 +486,7 @@ export default function BudgetingTopPage() {
     return m;
   }, [compareSnap]);
   const cols = compareSnap ? COLS_CMP : COLS_BASE;
+  const levelWidths = useLevelWidths(draftId, "top", draft?.columnWidths);
   const maxChapter = Math.max(0, ...chapters.filter((c) => !c.isTextLine && !c.isSubtotal).map((c) => chapterTotal(c.id)));
   const metaFor = (chapterId: string) => (
     <MetaCell total={chapterTotal(chapterId)} base={grandTotal} max={maxChapter} fmt={fmt}
@@ -1071,8 +1074,16 @@ export default function BudgetingTopPage() {
   );
 
   const amtChars = Math.max(fmt(withMarkups.total).length, fmt(grandTotal).length, ...[...(prevTotals?.values() || [])].map((v) => fmt(v).length)) + 1;
+  const codeChars = Math.max(6, ...chapters.map((c) => (c.code || "").length));
+  const lw = levelWidths.widths;
+  const widthVars = {
+    ["--c-code" as string]: `${lw.code ?? autoColumnPx(codeChars, 72)}px`,
+    ["--c-desc" as string]: lw.description != null ? `${lw.description}px` : "minmax(0,1fr)",
+    ["--c-end" as string]: lw.description != null ? "minmax(40px,1fr)" : "40px",
+    ["--amt" as string]: `${lw.total ?? autoColumnPx(amtChars, 110)}px`,
+  };
   return (
-    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={{ ["--amt" as string]: `${Math.max(110, Math.ceil(amtChars * 7.4) + 18)}px` }}>
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={widthVars}>
       {/* Cabecera como el resto de secciones de Slate */}
       <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Presupuesto</h1>
@@ -1177,12 +1188,12 @@ export default function BudgetingTopPage() {
         <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-300 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]`}>
           <span></span>
           <span className="!border-l-0"></span>
-          <span className="flex items-center py-1.5 pl-2">Código</span>
-          <span className="flex items-center py-1.5 pl-2">Descripción</span>
+          <ColumnHeader col="code" label="Código" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
+          <ColumnHeader col="description" label="Descripción" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
           <span className={`grid ${compareSnap ? META_CMP : META_BASE} items-center`}>
             {compareSnap && <span className="truncate py-1.5 pr-2 text-right" title={compareSnap.label}>{compareSnap.label}</span>}
             {compareSnap && <span className="py-1.5 pr-2 text-right">Diferencia</span>}
-            <span className="py-1.5 pr-2 text-right">Total</span>
+            <ColumnHeader col="total" label="Total" lw={levelWidths} className="flex items-center justify-end py-1.5 pr-2" />
           </span>
           <span className="flex items-center justify-end pl-2">
             <BudgetingColumnsMenu title="Columnas">

@@ -25,8 +25,9 @@ import {
   BTN_LIGHT_ACTIVE, BudgetingAccount, BudgetingDetailColumnsConfig, BudgetingDetailLine, BudgetingDraft, BudgetingFolder, BudgetingFringe, BudgetingFringeVisibility,
   BudgetingLineRoute, BudgetingSubchapter, CELL_INPUT, DEFAULT_DETAIL_COLUMNS_CONFIG, DEFAULT_FRINGE_VISIBILITY, DEFAULT_RECEIVED_LABEL, DEFAULT_TEXT_LINE_COLOR, DETAIL_STAT_COLUMN_PX, DetailStatColumnWidth, FringeGroupTarget,
   BudgetingUnit, DEFAULT_UNITS, clearBudgetingClipboard, computeFringeExtras, computeLineTotal, evaluateFieldExpr,
-  fmtCurrency, fmtDecimal, focusBudgetingRowField, focusBudgetingSiblingField, fxFor, getBudgetingClipboard, ROW_DENSITY_LABELS, type RowDensity, groupFringeSumsByFolder, isPlainNumber, lineFringeBreakdown, orderAfter, pluralizeUnit, resolveGlobals, setBudgetingClipboard, sortByOrder, subchapterTotal,
+  autoColumnPx, fmtCurrency, fmtDecimal, focusBudgetingRowField, focusBudgetingSiblingField, fxFor, getBudgetingClipboard, ROW_DENSITY_LABELS, type RowDensity, groupFringeSumsByFolder, isPlainNumber, lineFringeBreakdown, orderAfter, pluralizeUnit, resolveGlobals, setBudgetingClipboard, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
+import { ColumnHeader, useLevelWidths } from "@/components/slate/ColumnWidth";
 import BudgetingFormulaInput from "@/components/BudgetingFormulaInput";
 import BudgetingUnitInput from "@/components/BudgetingUnitInput";
 import BudgetingRowContextMenu, { BudgetingRowContextMenuState } from "@/components/BudgetingRowContextMenu";
@@ -61,19 +62,29 @@ const toFields = (l: BudgetingDetailLine): LineFields => ({
 /** Ancho en px que necesita un importe de `chars` caracteres en text-xs, con el relleno de la celda. */
 const amountPx = (chars: number) => Math.ceil(chars * 7.6) + 22;
 
-function colTemplate(cfg: BudgetingDetailColumnsConfig, fit: { rate: number; total: number } = { rate: 0, total: 0 }): string {
+function colTemplate(cfg: BudgetingDetailColumnsConfig, fit: { id: number; rate: number; total: number }, manual: Record<string, number> = {}): string {
   const w = DETAIL_STAT_COLUMN_PX[cfg.statColumnWidth];
-  // Tarifa y Total llevan importes con decimales: van un poco más anchas que
-  // Cant./Unidad/X y crecen con el importe más largo de la página, para que
-  // ninguna cifra se salga de su columna ni se corte.
-  const rate = Math.max(w + 24, fit.rate);
-  const total = Math.max(w + 24, fit.total);
-  // Descripción se lleva el espacio libre; Comentario y Etiquetas crecen
-  // también, pero menos, para que el texto largo no quede encajonado.
-  const parts = ["20px", "76px", "minmax(220px,2.4fr)", `${w}px`, `${w}px`, `${w}px`, `${rate}px`, `${total}px`];
-  if (cfg.showComment) parts.push("minmax(140px,1fr)");
-  if (cfg.showTags) parts.push("minmax(110px,0.8fr)");
-  parts.push("84px");
+  // Por defecto: el ID, la Tarifa y el Total miden lo que pide su contenido
+  // más largo (ninguna cifra se sale ni se corta) y la Descripción se lleva
+  // el espacio libre. Un ancho fijado a mano (por nivel, ver useLevelWidths)
+  // manda sobre el automático.
+  const col = (key: string, auto: string) => (manual[key] != null ? `${manual[key]}px` : auto);
+  const parts = [
+    "20px",
+    col("code", `${fit.id}px`),
+    col("description", "minmax(220px,2.4fr)"),
+    col("units", `${w}px`),
+    col("unit", `${w}px`),
+    col("multiplier", `${w}px`),
+    col("rate", `${Math.max(w + 24, fit.rate)}px`),
+    col("total", `${Math.max(w + 24, fit.total)}px`),
+  ];
+  if (cfg.showComment) parts.push(col("comment", "minmax(140px,1fr)"));
+  if (cfg.showTags) parts.push(col("tags", "minmax(110px,0.8fr)"));
+  // Si todas las columnas que crecen tienen ancho fijo, la de acciones se
+  // queda el sobrante para que la tabla siga ocupando todo el ancho.
+  const anyFlex = parts.some((p) => p.includes("fr"));
+  parts.push(anyFlex ? "84px" : "minmax(84px,1fr)");
   return parts.join(" ");
 }
 
@@ -1041,15 +1052,18 @@ export default function BudgetingSubchapterPage() {
 
   const fringeExtras = computeFringeExtras(lines, fringes);
   const total = subchapter ? Math.round((subchapterTotal(subchapter, lines) + fringeExtras.subchapterScoped) * 100) / 100 : 0;
+  const levelWidths = useLevelWidths(draftId, "detail", draft?.columnWidths);
   const template = colTemplate(columnsConfig, (() => {
-    let rate = 0, tot = fmtDecimal(total).length + 2; // + " €" del total de abajo
+    let rate = 0, tot = fmtDecimal(total).length + 2, id = 3; // + " €" del total de abajo
     for (const l of lines) {
-      if (l.isTextLine || l.isSubtotal) continue;
+      if (l.isSubtotal) continue;
+      id = Math.max(id, (l.code || "").length);
+      if (l.isTextLine) continue;
       rate = Math.max(rate, fmtDecimal(l.rate || 0).length + (l.currency ? 5 : 0));
       tot = Math.max(tot, fmtDecimal(l.total || 0).length);
     }
-    return { rate: amountPx(rate), total: amountPx(tot) };
-  })());
+    return { id: autoColumnPx(id, 64), rate: amountPx(rate), total: amountPx(tot) };
+  })(), levelWidths.widths);
 
   // Cargas sociales con alcance de este subcapítulo: agrupadas por carpeta en
   // una sola línea de presupuesto (ver groupFringeSumsByFolder) si el toggle
@@ -1753,15 +1767,15 @@ export default function BudgetingSubchapterPage() {
         <div className="min-w-[720px]">
           <div className="grid gap-0 divide-x divide-slate-200 px-4 border-b border-slate-300 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]" style={{ gridTemplateColumns: template }}>
             <span />
-            <span className="flex items-center py-1.5 !border-l-0" title="Referencial: el código que se asigna en PO/facturas de Accounting es el del subcapítulo">ID</span>
-            <span className="flex items-center py-1.5 pl-2">Descripción</span>
-            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">Cant.</span>
-            <span className="flex items-center py-1.5 pl-2">Unidad</span>
-            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">X</span>
-            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">Tarifa</span>
-            <span className="flex items-center justify-end py-1.5 pl-2 pr-2">Total</span>
-            {columnsConfig.showComment && <span className="flex items-center py-1.5 pl-2">Comentario</span>}
-            {columnsConfig.showTags && <span className="flex items-center py-1.5 pl-2">Etiquetas</span>}
+            <ColumnHeader col="code" label="ID" lw={levelWidths} className="flex items-center py-1.5 pl-1.5 !border-l-0" />
+            <ColumnHeader col="description" label="Descripción" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
+            <ColumnHeader col="units" label="Cant." lw={levelWidths} className="flex items-center justify-end py-1.5 pl-2 pr-1.5" />
+            <ColumnHeader col="unit" label="Unidad" lw={levelWidths} className="flex items-center py-1.5 pl-2" />
+            <ColumnHeader col="multiplier" label="X" lw={levelWidths} className="flex items-center justify-end py-1.5 pl-2 pr-1.5" />
+            <ColumnHeader col="rate" label="Tarifa" lw={levelWidths} className="flex items-center justify-end py-1.5 pl-2 pr-1.5" />
+            <ColumnHeader col="total" label="Total" lw={levelWidths} className="flex items-center justify-end py-1.5 pl-2 pr-2" />
+            {columnsConfig.showComment && <ColumnHeader col="comment" label="Comentario" lw={levelWidths} className="flex items-center py-1.5 pl-2" />}
+            {columnsConfig.showTags && <ColumnHeader col="tags" label="Etiquetas" lw={levelWidths} className="flex items-center py-1.5 pl-2" />}
             <span className="flex items-center justify-end pl-2">
               <button
                 onClick={() => openSidebar(null)}
