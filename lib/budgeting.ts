@@ -147,6 +147,8 @@ export interface BudgetingFringe {
   period?: FringePeriod;
   capAmount?: number | null;
   scope: FringeScope;
+  /** Creado por la Mesa de personal (SS efectiva de cada línea). */
+  fromPersonnel?: boolean;
 }
 
 export interface BudgetingPhase {
@@ -555,6 +557,9 @@ export interface BudgetingDetailLine {
   currency?: string | null;
   /** Cambio aplicado al calcular `total`: 1 unidad de `currency` = `fx` unidades de la moneda del presupuesto. */
   fx?: number;
+  /** Línea enviada desde la Mesa de personal: su clave allí y el total enviado (si el total ya no coincide, se ha editado a mano). */
+  personnelKey?: string | null;
+  personnelSent?: number | null;
 }
 
 /**

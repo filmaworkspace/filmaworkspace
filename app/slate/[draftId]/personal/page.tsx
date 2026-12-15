@@ -1,0 +1,582 @@
+"use client";
+
+// ─── Slate › Presupuesto › Mesa de personal ─────────────────────────────────
+// Tablero de trabajo opcional para presupuestar el personal: tarifas, fechas
+// (o sin fechas), Seguridad Social con los parámetros de cada año, horas
+// extra, dietas y desplazamientos. Lo calculado se envía después a las
+// cuentas que use este presupuesto. Se guarda en
+// budgetingDrafts/{id}/personnel/main.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { ArrowLeft, ChevronDown, ChevronRight, FileUp, Lock, LockOpen, Plus, Copy, X } from "lucide-react";
+import { db } from "@/lib/firebase";
+import { toast } from "@/lib/toast";
+import { useUser } from "@/contexts/UserContext";
+import { readSheetFile } from "@/lib/admin/sheet";
+import { SlateModal, ModalLabel, ModalPrimary } from "@/components/slate/SlateModal";
+import { SLATE_PAGE } from "@/components/slate/ui";
+import { Checkbox } from "@/components/ds";
+import {
+  resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
+} from "@/lib/budgeting";
+import {
+  CONCEPT_LABEL, DEFAULT_DESTINATIONS, PARAMS_2026, PHASES, PHASE_LABEL, buildSendPlan, compareWithApproved, computeAll, defaultHeader,
+  emptyRow, importPersonnelSheets, num, paramsAt, paramsDiff, slimResults, totalsOf,
+  type ApprovedSnapshot, type PersonnelDestinations, type PersonnelHeader, type PersonnelParams, type PersonnelRow,
+} from "@/lib/slate/personnel";
+import { applySend, computeSendDiff, pendingCount, type BudgetStructure } from "@/lib/slate/personnelSend";
+import PersonnelTable from "@/components/slate/personnel/PersonnelTable";
+import PersonnelTimeline from "@/components/slate/personnel/PersonnelTimeline";
+import ParamsPanel from "@/components/slate/personnel/ParamsPanel";
+import SendPanel from "@/components/slate/personnel/SendPanel";
+import RowPanel from "@/components/slate/personnel/RowPanel";
+import { BOX, ExprInput, LABEL, money0, signed0 } from "@/components/slate/personnel/parts";
+
+type Approved = ApprovedSnapshot & { locked: boolean };
+interface LockLog { action: "lock" | "unlock"; scenarioId: string; by: string; byName: string; at: string }
+interface PersonnelDoc {
+  header: PersonnelHeader;
+  rows: PersonnelRow[];
+  params: PersonnelParams[];
+  destinations: PersonnelDestinations;
+  approved: Record<string, Approved>;
+  lockLog: LockLog[];
+}
+
+const TABS = [
+  { id: "table", label: "Tabla" },
+  { id: "timeline", label: "Línea de tiempo" },
+  { id: "params", label: "Parámetros" },
+  { id: "send", label: "Enviar" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const REAL = "real";
+const newId = () => Math.random().toString(36).slice(2, 10);
+const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+const BTN = "flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300 disabled:opacity-50";
+
+function freshDoc(year: number, lib: PersonnelParams[]): PersonnelDoc {
+  const params = lib.length ? lib.map((p) => ({ ...p })) : [{ ...PARAMS_2026 }];
+  return { header: defaultHeader(year), rows: [], params, destinations: { ...DEFAULT_DESTINATIONS }, approved: {}, lockLog: [] };
+}
+
+export default function PersonalPage() {
+  const { draftId } = useParams<{ draftId: string }>();
+  const { user } = useUser();
+  const [draft, setDraft] = useState<BudgetingDraft | null>(null);
+  const [data, setData] = useState<PersonnelDoc | null>(null);
+  const [exists, setExists] = useState<boolean | null>(null);
+  const [library, setLibrary] = useState<PersonnelParams[]>([]);
+  const [tab, setTab] = useState<Tab>("table");
+  const [view, setView] = useState<string>(REAL);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [headerOpen, setHeaderOpen] = useState(false);
+
+  // ── Datos ──────────────────────────────────────────────────────────────
+  useEffect(() => onSnapshot(doc(db, "budgetingDrafts", draftId), (s) => {
+    if (s.exists()) setDraft({ id: s.id, ...s.data() } as BudgetingDraft);
+  }), [draftId]);
+
+  const dirtyUntil = useRef(0);
+  useEffect(() => onSnapshot(doc(db, `budgetingDrafts/${draftId}/personnel`, "main"), (s) => {
+    setExists(s.exists());
+    if (!s.exists()) return;
+    if (Date.now() < dirtyUntil.current) return;
+    const d = s.data() as Partial<PersonnelDoc>;
+    setData({
+      header: d.header || defaultHeader(new Date().getFullYear()),
+      rows: d.rows || [],
+      params: d.params?.length ? d.params : [{ ...PARAMS_2026 }],
+      destinations: { ...DEFAULT_DESTINATIONS, ...(d.destinations || {}) },
+      approved: d.approved || {},
+      lockLog: d.lockLog || [],
+    });
+  }), [draftId]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    return onSnapshot(doc(db, `users/${user.uid}/budgetLibrary`, "personnel"), (s) => setLibrary((s.data()?.params as PersonnelParams[]) || []));
+  }, [user?.uid]);
+
+  // Estructura del presupuesto (para enviar y para «N cambios sin enviar»).
+  const [chapters, setChapters] = useState<BudgetingAccount[]>([]);
+  const [subsByChapter, setSubs] = useState<Record<string, BudgetingSubchapter[]>>({});
+  const [linesBySub, setLines] = useState<Record<string, BudgetingDetailLine[]>>({});
+  useEffect(() => onSnapshot(collection(db, `budgetingDrafts/${draftId}/accounts`), (s) => setChapters(s.docs.map((d) => ({ id: d.id, ...d.data() } as BudgetingAccount)))), [draftId]);
+  const chapterKey = chapters.map((c) => c.id).join(",");
+  useEffect(() => {
+    const un = chapters.map((c) => onSnapshot(collection(db, `budgetingDrafts/${draftId}/accounts/${c.id}/subchapters`), (s) =>
+      setSubs((p) => ({ ...p, [c.id]: s.docs.map((d) => ({ id: d.id, ...d.data() } as BudgetingSubchapter)) }))));
+    return () => un.forEach((f) => f());
+  }, [chapterKey, draftId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const subPairs = Object.entries(subsByChapter).flatMap(([cid, subs]) => subs.map((s) => [cid, s.id] as const));
+  const subKey = subPairs.map((p) => p[1]).join(",");
+  useEffect(() => {
+    const un = subPairs.map(([cid, sid]) => onSnapshot(collection(db, `budgetingDrafts/${draftId}/accounts/${cid}/subchapters/${sid}/detailLines`), (s) =>
+      setLines((p) => ({ ...p, [sid]: s.docs.map((d) => ({ id: d.id, ...d.data() } as BudgetingDetailLine)) }))));
+    return () => un.forEach((f) => f());
+  }, [subKey, draftId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const structure: BudgetStructure = useMemo(() => ({ chapters, subsByChapter, linesBySub }), [chapters, subsByChapter, linesBySub]);
+
+  // ── Guardar ────────────────────────────────────────────────────────────
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef<PersonnelDoc | null>(null);
+  const flush = useCallback(async () => {
+    if (!latest.current) return;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    try {
+      await setDoc(doc(db, `budgetingDrafts/${draftId}/personnel`, "main"), { ...clean(latest.current), updatedAt: serverTimestamp() });
+    } catch {
+      toast.error("No se ha podido guardar la mesa de personal");
+    }
+  }, [draftId]);
+  const save = useCallback((next: PersonnelDoc, now = false) => {
+    latest.current = next;
+    setData(next);
+    dirtyUntil.current = Date.now() + 2500;
+    if (timer.current) clearTimeout(timer.current);
+    if (now) void flush(); else timer.current = setTimeout(() => void flush(), 700);
+  }, [flush]);
+  useEffect(() => () => { if (timer.current) void flush(); }, [flush]);
+
+  // ── Escenario y lo que se ve ───────────────────────────────────────────
+  const scenarios = draft?.scenarios || [];
+  const globals = draft?.globals || [];
+  const valuesFor = useCallback((key: string) => resolveGlobals(globals, key === REAL ? null : key).values, [globals]); // eslint-disable-line react-hooks/exhaustive-deps
+  const approvedHere = data?.approved[view];
+  const locked = !!approvedHere?.locked;
+  const shown = locked && approvedHere
+    ? { rows: approvedHere.rows, header: approvedHere.header, params: approvedHere.params, values: approvedHere.values }
+    : data ? { rows: data.rows, header: data.header, params: data.params, values: valuesFor(view) } : null;
+  const results = useMemo(() => (shown ? computeAll(shown.rows, { header: shown.header, params: shown.params, values: shown.values }) : {}),
+    [shown?.rows, shown?.header, shown?.params, JSON.stringify(shown?.values)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totals = shown ? totalsOf(shown.rows, results) : null;
+
+  const plan = useMemo(() => (shown && data ? buildSendPlan(shown.rows, results, data.destinations) : []), [shown?.rows, results, data?.destinations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const diff = useMemo(() => computeSendDiff(plan, structure), [plan, structure]);
+  const unsent = pendingCount(diff);
+
+  // ── Edición ────────────────────────────────────────────────────────────
+  const patchRow = (id: string, patch: Partial<PersonnelRow>) => {
+    if (!data || locked) return;
+    save({ ...data, rows: data.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+  };
+  const addRow = (group: string) => {
+    if (!data || locked) return;
+    const inGroup = data.rows.filter((r) => r.group === group).sort((a, b) => a.order - b.order);
+    const after = inGroup.at(-1)?.order ?? data.rows.reduce((m, r) => Math.max(m, r.order), -1);
+    const row = emptyRow(newId(), after + 0.5, { group });
+    const rows = [...data.rows, row].sort((a, b) => a.order - b.order).map((r, i) => ({ ...r, order: i }));
+    save({ ...data, rows });
+    setOpenRow(row.id);
+  };
+  const setHeader = (patch: Partial<PersonnelHeader>) => data && !locked && save({ ...data, header: { ...data.header, ...patch } });
+
+  // Globales nuevos desde un campo.
+  const [newGlobal, setNewGlobal] = useState<{ code: string; label: string; value: string } | null>(null);
+  const createGlobal = async () => {
+    if (!newGlobal || !draft) return;
+    const g: BudgetingGlobal = { id: newId(), code: newGlobal.code.trim().toUpperCase(), label: newGlobal.label.trim() || newGlobal.code, value: newGlobal.value.trim() || "0" };
+    await updateDoc(doc(db, "budgetingDrafts", draftId), { globals: clean([...globals, g]), updatedAt: serverTimestamp() });
+    setNewGlobal(null);
+    toast.success(`Global ${g.code} creado`);
+  };
+  const askGlobal = (code: string) => setNewGlobal({ code, label: "", value: "" });
+
+  // ── Parámetros de Mi biblioteca ────────────────────────────────────────
+  const saveToLibrary = async (p: PersonnelParams) => {
+    if (!user?.uid) return;
+    const next = [...library.filter((l) => l.id !== p.id), clean(p)];
+    await setDoc(doc(db, `users/${user.uid}/budgetLibrary`, "personnel"), { params: next, updatedAt: serverTimestamp() });
+    toast.success(`Parámetros ${p.label} guardados en Mi biblioteca`);
+  };
+  const libNews = data ? library.filter((l) => {
+    const mine = data.params.find((p) => p.id === l.id);
+    if (mine) return JSON.stringify({ ...mine }) !== JSON.stringify({ ...l }) && l.validFrom >= mine.validFrom;
+    return l.validFrom > (data.params.map((p) => p.validFrom).sort().at(-1) || "");
+  }) : [];
+  const [diffOf, setDiffOf] = useState<PersonnelParams | null>(null);
+  const applyLib = (l: PersonnelParams) => {
+    if (!data) return;
+    save({ ...data, params: [...data.params.filter((p) => p.id !== l.id), { ...l }] }, true);
+    setDiffOf(null);
+    toast.success(`Parámetros ${l.label} aplicados`);
+  };
+
+  // ── Aprobar, bloquear y comparar ───────────────────────────────────────
+  const scenarioLabel = (key: string) => (key === REAL ? "Real" : scenarios.find((s) => s.id === key)?.label || "Escenario");
+  const [confirm, setConfirm] = useState<"lock" | "unlock" | "duplicate" | null>(null);
+  const [dupName, setDupName] = useState("");
+  const [dupRows, setDupRows] = useState(true);
+  const lock = () => {
+    if (!data || !user) return;
+    const values = valuesFor(view);
+    const snap: Approved = {
+      scenarioId: view, at: new Date().toISOString(), by: user.uid, byName: user.name, locked: true,
+      header: data.header, rows: data.rows, params: data.params, values, results: slimResults(results), totals: totalsOf(data.rows, results),
+    };
+    save({ ...data, approved: { ...data.approved, [view]: snap }, lockLog: [...data.lockLog, { action: "lock", scenarioId: view, by: user.uid, byName: user.name, at: snap.at }] }, true);
+    setConfirm(null);
+    toast.success(`Escenario «${scenarioLabel(view)}» aprobado y bloqueado`);
+  };
+  const unlock = () => {
+    if (!data || !user || !approvedHere) return;
+    save({ ...data, approved: { ...data.approved, [view]: { ...approvedHere, locked: false } }, lockLog: [...data.lockLog, { action: "unlock", scenarioId: view, by: user.uid, byName: user.name, at: new Date().toISOString() }] }, true);
+    setConfirm(null);
+  };
+  const duplicate = async () => {
+    if (!data || !draft || !approvedHere) return;
+    const id = `sc_${newId()}`;
+    const label = dupName.trim() || `${scenarioLabel(view)} (copia)`;
+    const nextGlobals = globals.map((g) => (view !== REAL && g.scenarioOverrides?.[view] != null ? { ...g, scenarioOverrides: { ...g.scenarioOverrides, [id]: g.scenarioOverrides[view] } } : g));
+    await updateDoc(doc(db, "budgetingDrafts", draftId), { scenarios: clean([...scenarios, { id, label }]), globals: clean(nextGlobals), updatedAt: serverTimestamp() });
+    if (dupRows) save({ ...data, rows: clean(approvedHere.rows), header: clean(approvedHere.header), params: clean(approvedHere.params) }, true);
+    setView(id);
+    setConfirm(null);
+    toast.success(`Escenario «${label}» creado`);
+  };
+
+  const approvedKeys = data ? Object.keys(data.approved) : [];
+  const [cmpBase, setCmpBase] = useState<string>("");
+  const [cmpOpen, setCmpOpen] = useState(false);
+  const [cmpExpanded, setCmpExpanded] = useState<string | null>(null);
+  const baseKey = approvedKeys.includes(cmpBase) ? cmpBase : approvedKeys.find((k) => data?.approved[k].locked) || approvedKeys[0] || "";
+  const base = baseKey ? data?.approved[baseKey] : undefined;
+  const comparing = !!base && !(locked && baseKey === view);
+  const cmp = useMemo(() => (comparing && base && shown ? compareWithApproved(base, shown.rows, results) : []), [comparing, base, shown?.rows, results]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Enviar ─────────────────────────────────────────────────────────────
+  const [sending, setSending] = useState(false);
+  const send = async (relink: Set<string>) => {
+    if (!data || locked) return;
+    setSending(true);
+    try {
+      await flush();
+      const n = await applySend(draftId, diff, { relink, template: data.destinations.ssTemplate, fringes: draft?.fringes || [], structure });
+      toast.success(n ? `Presupuesto actualizado (${n} ${n === 1 ? "cambio" : "cambios"})` : "No había nada que enviar");
+    } catch {
+      toast.error("No se ha podido enviar al presupuesto");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // ── Importar Excel ─────────────────────────────────────────────────────
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [imp, setImp] = useState<{ rows: PersonnelRow[]; params?: Partial<PersonnelParams>; skipped: number; name: string } | null>(null);
+  const [impReplace, setImpReplace] = useState(true);
+  const [impParams, setImpParams] = useState(true);
+  const readFile = async (f: File) => {
+    try {
+      const sheets = readSheetFile(f.name, new Uint8Array(await f.arrayBuffer()));
+      const res = importPersonnelSheets(sheets, newId);
+      if (!res.rows.length) { toast.error("No hay filas con tarifa o nombre en la hoja Personal"); return; }
+      setImp({ ...res, name: f.name });
+    } catch {
+      toast.error("No se ha podido leer el archivo");
+    }
+  };
+  const doImport = () => {
+    if (!imp) return;
+    const baseDoc = data || freshDoc(new Date().getFullYear(), library);
+    const startOrder = impReplace ? 0 : baseDoc.rows.length;
+    const rows = [...(impReplace ? [] : baseDoc.rows), ...imp.rows.map((r, i) => ({ ...r, order: startOrder + i }))];
+    let params = baseDoc.params;
+    if (impParams && imp.params && Object.keys(imp.params).length) {
+      const label = imp.params.label || PARAMS_2026.label;
+      const id = `p${label}_xl`;
+      const merged: PersonnelParams = { ...(paramsAt(params, imp.params.validFrom || `${label}-01-01`)), ...imp.params, id, label } as PersonnelParams;
+      params = [...params.filter((p) => p.id !== id && p.validFrom !== merged.validFrom), merged];
+    }
+    save({ ...baseDoc, rows, params }, true);
+    setImp(null);
+    toast.success(`${imp.rows.length} filas importadas`);
+  };
+
+  const start = () => save(freshDoc(new Date().getFullYear(), library), true);
+
+  // ── Vista ──────────────────────────────────────────────────────────────
+  const picker = <input ref={fileRef} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ""; }} />;
+
+  const importModal = (
+    <SlateModal open={!!imp} onClose={() => setImp(null)} title="Importar del Excel" eyebrow="Mesa de personal"
+      footer={<><button onClick={() => setImp(null)} className={BTN}>Cancelar</button><ModalPrimary onClick={doImport}>Importar {imp?.rows.length} filas</ModalPrimary></>}>
+      {imp && (
+        <div className="space-y-3 text-[13px] text-slate-700">
+          <p>{imp.name}: {imp.rows.length} filas con datos en {new Set(imp.rows.map((r) => r.group)).size} grupos{imp.skipped ? `, ${imp.skipped} filas vacías sin importar` : ""}.</p>
+          {data && data.rows.length > 0 && (
+            <div className="space-y-1">
+              <Checkbox checked={impReplace} onChange={setImpReplace} label="Sustituir las filas actuales" hint={impReplace ? `Se quitan las ${data.rows.length} filas de ahora` : "Se añaden al final"} />
+            </div>
+          )}
+          {imp.params && Object.keys(imp.params).length > 0 && (
+            <Checkbox checked={impParams} onChange={setImpParams} label={`Usar los parámetros del archivo (${imp.params.label || "sin año"})`} hint={imp.params.source} />
+          )}
+        </div>
+      )}
+    </SlateModal>
+  );
+
+  if (exists === null) return <div className="min-h-[60vh]" />;
+
+  if (!exists || !data || !shown || !totals) {
+    return (
+      <div className={`${SLATE_PAGE} pb-20 pt-8`}>
+        <Link href={`/slate/${draftId}`} className="mb-3 inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"><ArrowLeft size={13} /> Presupuesto</Link>
+        <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Mesa de personal</h1>
+        <div className="mt-6 max-w-xl rounded-xl border border-slate-200 p-6">
+          <p className="text-[14px] text-slate-700">Un tablero para calcular salarios, Seguridad Social, horas extra, dietas y desplazamientos del equipo, con los parámetros de cotización de cada año. Lo que sale de aquí se envía a las cuentas del presupuesto que elijas.</p>
+          <div className="mt-5 flex gap-2">
+            <ModalPrimary onClick={start}>Empezar en blanco</ModalPrimary>
+            <button onClick={() => fileRef.current?.click()} className={BTN}><FileUp size={14} /> Importar Excel</button>
+          </div>
+        </div>
+        {picker}
+        {importModal}
+      </div>
+    );
+  }
+
+  const h = shown.header;
+  const weeksText = (t: string) => { const v = num(t, shown.values).value; return /^[\d.,\s]+$/.test(t) ? t : `${Math.round(v * 100) / 100}`; };
+  const ro = locked;
+  const rowOpen = openRow ? shown.rows.find((r) => r.id === openRow) : null;
+  const fmtAt = (iso: string) => new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <div className={`${SLATE_PAGE} pb-20 pt-8`}>
+      <Link href={`/slate/${draftId}`} className="mb-3 inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"><ArrowLeft size={13} /> Presupuesto</Link>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Mesa de personal</h1>
+        <nav className="ml-1 flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+          {TABS.map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+              {t.label}{t.id === "send" && unsent > 0 && !locked ? <span className="ml-1.5 rounded-full bg-[#E2762D] px-1.5 text-[10px] font-semibold text-white">{unsent}</span> : null}
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-[#F7F7F8] p-0.5" title="Los cálculos usan los Globales del escenario">
+            {[REAL, ...scenarios.map((s) => s.id)].map((k) => (
+              <button key={k} onClick={() => setView(k)} className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${view === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                {data.approved[k]?.locked && <Lock size={11} />}{scenarioLabel(k)}
+              </button>
+            ))}
+          </div>
+          {!locked && <button onClick={() => setConfirm("lock")} className={BTN}><Lock size={13} /> Aprobar y bloquear</button>}
+          <button onClick={() => fileRef.current?.click()} disabled={locked} className={BTN}><FileUp size={14} /> Importar Excel</button>
+        </div>
+      </div>
+
+      {locked && approvedHere && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-[#F7F7F6] px-4 py-3 text-[12.5px] text-slate-700">
+          <Lock size={14} className="text-slate-500" />
+          <span>Aprobado el {fmtAt(approvedHere.at)} por {approvedHere.byName}. Solo lectura: es una foto fija de filas, cabecera, parámetros y Globales.</span>
+          <span className="ml-auto flex gap-2">
+            <button onClick={() => { setDupName(`${scenarioLabel(view)} (copia)`); setConfirm("duplicate"); }} className={BTN}><Copy size={13} /> Duplicar para seguir trabajando</button>
+            <button onClick={() => setConfirm("unlock")} className={BTN}><LockOpen size={13} /> Desbloquear</button>
+          </span>
+        </div>
+      )}
+
+      {libNews.map((l) => (
+        <div key={l.id} className="mb-3 flex items-center gap-2 rounded-xl border border-[#F5D5BE] bg-[#FDF6F1] px-4 py-2.5 text-[12.5px] text-slate-700">
+          Hay parámetros {l.label}{l.provisional ? " (provisionales)" : ""} en Mi biblioteca:
+          <button onClick={() => setDiffOf(l)} className="font-medium text-slate-900 underline-offset-2 hover:underline">ver diferencia</button>·
+          <button disabled={locked} onClick={() => applyLib(l)} className="font-medium text-slate-900 underline-offset-2 hover:underline disabled:opacity-50">aplicar</button>
+        </div>
+      ))}
+
+      {comparing && base && (
+        <div className="mb-4 rounded-xl border border-slate-200">
+          <button onClick={() => setCmpOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left text-[12.5px]">
+            {cmpOpen ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
+            <span className="text-slate-500">Aprobado{approvedKeys.length > 1 || baseKey !== view ? ` (${scenarioLabel(baseKey)})` : ""}</span>
+            <span className="font-medium tabular-nums text-slate-900">{money0(base.totals.total)}</span>
+            <span className="text-slate-500">· {scenarioLabel(view)}</span>
+            <span className="font-medium tabular-nums text-slate-900">{money0(totals.total)}</span>
+            <span className={`font-semibold tabular-nums ${totals.total - base.totals.total > 0.5 ? "text-[#B4561B]" : totals.total - base.totals.total < -0.5 ? "text-[#4E7F12]" : "text-slate-500"}`}>{signed0(totals.total - base.totals.total)}</span>
+            {approvedKeys.length > 1 && (
+              <span className="ml-auto flex items-center gap-1 text-slate-500" onClick={(e) => e.stopPropagation()}>
+                Comparar con
+                <select value={baseKey} onChange={(e) => setCmpBase(e.target.value)} className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[12px]">
+                  {approvedKeys.map((k) => <option key={k} value={k}>{scenarioLabel(k)}</option>)}
+                </select>
+              </span>
+            )}
+          </button>
+          {cmpOpen && (
+            <div className="border-t border-slate-100 px-4 py-2">
+              {cmp.length === 0 && <p className="py-2 text-[12.5px] text-slate-500">Sin diferencias.</p>}
+              {cmp.map((c) => (
+                <div key={c.id} className="border-b border-slate-100 py-1.5 last:border-b-0">
+                  <button onClick={() => setCmpExpanded(cmpExpanded === c.id ? null : c.id)} className="flex w-full items-center gap-3 text-left text-[12.5px]">
+                    <span className="flex-1 truncate text-slate-800">{c.label}</span>
+                    <span className="w-28 text-right tabular-nums text-slate-500">{money0(c.a)}</span>
+                    <span className="w-28 text-right tabular-nums text-slate-900">{money0(c.b)}</span>
+                    <span className="w-24 text-right font-medium tabular-nums">{signed0(c.diff)}</span>
+                  </button>
+                  {cmpExpanded === c.id && c.concepts.map((k) => (
+                    <div key={k.key} className="flex items-center gap-3 pl-4 text-[12px] text-slate-500">
+                      <span className="flex-1">{CONCEPT_LABEL[k.key]}</span>
+                      <span className="w-28 text-right tabular-nums">{money0(k.a)}</span>
+                      <span className="w-28 text-right tabular-nums">{money0(k.b)}</span>
+                      <span className="w-24 text-right tabular-nums">{signed0(k.b - k.a)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(tab === "table" || tab === "timeline") && (
+        <div className="mb-4 rounded-xl border border-slate-200">
+          <button onClick={() => setHeaderOpen((o) => !o)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12.5px] text-slate-600">
+            {headerOpen ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
+            <span className="font-medium text-slate-900">Cabecera</span>
+            <span className="truncate">
+              {h.year}
+              {PHASES.map((p) => (h.phases[p].weeks || h.phases[p].start ? ` · ${PHASE_LABEL[p]} ${h.phases[p].weeks ? `${weeksText(h.phases[p].weeks)} sem` : ""}${h.phases[p].start ? ` desde ${h.phases[p].start.split("-").reverse().join("/")}` : ""}` : "")).join("")}
+              {h.raises.length ? ` · ${h.raises.length} ${h.raises.length === 1 ? "subida" : "subidas"} de convenio` : ""}
+            </span>
+          </button>
+          {headerOpen && (
+            <div className="grid grid-cols-[100px_repeat(3,minmax(0,1fr))_110px] gap-4 border-t border-slate-100 px-4 py-4">
+              <label><span className={LABEL}>Año</span>
+                <select disabled={ro} value={h.year} onChange={(e) => setHeader({ year: Number(e.target.value) })} className={BOX}>
+                  {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - 1 + i).map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </label>
+              {PHASES.map((p) => (
+                <div key={p}>
+                  <span className={LABEL}>{PHASE_LABEL[p]}</span>
+                  <div className="flex gap-2">
+                    <input type="date" disabled={ro} value={h.phases[p].start || ""} onChange={(e) => setHeader({ phases: { ...h.phases, [p]: { ...h.phases[p], start: e.target.value || null } } })} aria-label={`Inicio de ${PHASE_LABEL[p]}`} className={`${BOX} min-w-0 flex-1`} />
+                    <div className="w-[130px]"><ExprInput value={h.phases[p].weeks} onChange={(v) => setHeader({ phases: { ...h.phases, [p]: { ...h.phases[p], weeks: v } } })} values={shown.values} onCreateGlobal={askGlobal} disabled={ro} placeholder="Semanas" ariaLabel={`Semanas de ${PHASE_LABEL[p]}`} className="h-8 rounded-md border border-slate-200 bg-white" /></div>
+                  </div>
+                </div>
+              ))}
+              <label><span className={LABEL}>Jornadas / semana</span>
+                <select disabled={ro} value={h.daysPerWeek} onChange={(e) => setHeader({ daysPerWeek: Number(e.target.value) })} className={BOX}>
+                  {[5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <div className="col-span-5">
+                <span className={LABEL}>Subidas de convenio</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {h.raises.map((r, i) => (
+                    <span key={r.id} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 text-[12px] text-slate-600">
+                      <div className="w-14"><ExprInput value={r.pct} onChange={(v) => setHeader({ raises: h.raises.map((x, j) => (j === i ? { ...x, pct: v } : x)) })} values={shown.values} disabled={ro} ariaLabel="Porcentaje" /></div>
+                      % desde
+                      <input type="date" disabled={ro} value={r.from} onChange={(e) => setHeader({ raises: h.raises.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)) })} className="rounded border border-slate-200 px-1.5 py-0.5 text-[12px]" />
+                      {!ro && <button onClick={() => setHeader({ raises: h.raises.filter((_, j) => j !== i) })} aria-label="Quitar" className="text-slate-400 hover:text-slate-800"><X size={12} /></button>}
+                    </span>
+                  ))}
+                  {!ro && <button onClick={() => setHeader({ raises: [...h.raises, { id: newId(), from: `${h.year}-07-01`, pct: "3" }] })} className="flex items-center gap-1 text-[12px] font-medium text-slate-600 hover:text-slate-900"><Plus size={12} /> Subida</button>}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "table" && (
+        shown.rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 px-6 py-12 text-center">
+            <p className="text-[13px] text-slate-600">Todavía no hay nadie en la mesa.</p>
+            <div className="mt-4 flex justify-center gap-2">
+              <ModalPrimary onClick={() => addRow("")}>Añadir fila</ModalPrimary>
+              <button onClick={() => fileRef.current?.click()} className={BTN}><FileUp size={14} /> Importar Excel</button>
+            </div>
+          </div>
+        ) : (
+          <PersonnelTable rows={shown.rows} results={results} header={h} values={shown.values} readOnly={ro}
+            onChange={patchRow} onOpen={(id) => setOpenRow(id)} onAdd={addRow} onCreateGlobal={askGlobal} />
+        )
+      )}
+      {tab === "timeline" && (
+        <PersonnelTimeline rows={shown.rows} results={results} header={h} values={shown.values} readOnly={ro} onChange={patchRow} onOpen={(id) => setOpenRow(id)} />
+      )}
+      {tab === "params" && (
+        <ParamsPanel params={shown.params} library={library} readOnly={ro} onChange={(list) => save({ ...data, params: list })} onSaveToLibrary={saveToLibrary} />
+      )}
+      {tab === "send" && (
+        <SendPanel dest={data.destinations} onDest={(patch) => save({ ...data, destinations: { ...data.destinations, ...patch } })} diff={diff} locked={locked} sending={sending} onSend={send} />
+      )}
+
+      {rowOpen && (
+        <RowPanel row={rowOpen} result={results[rowOpen.id]} header={h} values={shown.values} readOnly={ro}
+          onChange={(patch) => patchRow(rowOpen.id, patch)} onClose={() => setOpenRow(null)} onCreateGlobal={askGlobal}
+          onDelete={() => { save({ ...data, rows: data.rows.filter((r) => r.id !== rowOpen.id) }); setOpenRow(null); }}
+          onDuplicate={() => {
+            const copy = { ...clean(rowOpen), id: newId(), order: rowOpen.order + 0.5 };
+            save({ ...data, rows: [...data.rows, copy].sort((a, b) => a.order - b.order).map((r, i) => ({ ...r, order: i })) });
+            setOpenRow(copy.id);
+          }} />
+      )}
+
+      {picker}
+      {importModal}
+
+      <SlateModal open={!!newGlobal} onClose={() => setNewGlobal(null)} title={`Crear global ${newGlobal?.code || ""}`} eyebrow="Globales"
+        footer={<><button onClick={() => setNewGlobal(null)} className={BTN}>Cancelar</button><ModalPrimary onClick={createGlobal}>Crear</ModalPrimary></>}>
+        {newGlobal && (
+          <div className="space-y-3">
+            <label className="block"><ModalLabel>Nombre</ModalLabel><input autoFocus value={newGlobal.label} onChange={(e) => setNewGlobal({ ...newGlobal, label: e.target.value })} placeholder="Semanas de rodaje" className={BOX} /></label>
+            <label className="block"><ModalLabel>Valor</ModalLabel><input value={newGlobal.value} onChange={(e) => setNewGlobal({ ...newGlobal, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && void createGlobal()} placeholder="6" className={BOX} /></label>
+            <p className="text-[12px] text-slate-500">Lo verás también en Globales del presupuesto. Al cambiarlo, se recalcula toda la mesa.</p>
+          </div>
+        )}
+      </SlateModal>
+
+      <SlateModal open={confirm === "lock"} onClose={() => setConfirm(null)} title={`Aprobar «${scenarioLabel(view)}»`} eyebrow="Bloquear escenario"
+        footer={<><button onClick={() => setConfirm(null)} className={BTN}>Cancelar</button><ModalPrimary onClick={lock}>Aprobar y bloquear</ModalPrimary></>}>
+        <p className="text-[13px] text-slate-700">Se guarda una foto fija de las filas, la cabecera, los parámetros y el valor de los Globales: {money0(totals.total)}. Quedará en solo lectura y no se podrá enviar al presupuesto desde aquí hasta desbloquearlo.</p>
+      </SlateModal>
+
+      <SlateModal open={confirm === "unlock"} onClose={() => setConfirm(null)} title={`Desbloquear «${scenarioLabel(view)}»`} eyebrow="Escenario aprobado"
+        footer={<><button onClick={() => setConfirm(null)} className={BTN}>Cancelar</button><ModalPrimary onClick={unlock}>Desbloquear</ModalPrimary></>}>
+        <p className="text-[13px] text-slate-700">Volverás a ver y editar las filas de trabajo. La foto aprobada se mantiene para comparar. Quedará registrado que lo has desbloqueado tú, hoy.</p>
+        {data.lockLog.filter((l) => l.scenarioId === view).length > 0 && (
+          <div className="mt-3 space-y-0.5 text-[11.5px] text-slate-500">
+            {data.lockLog.filter((l) => l.scenarioId === view).slice(-4).map((l, i) => <p key={i}>{l.action === "lock" ? "Aprobado" : "Desbloqueado"} por {l.byName} el {fmtAt(l.at)}</p>)}
+          </div>
+        )}
+      </SlateModal>
+
+      <SlateModal open={confirm === "duplicate"} onClose={() => setConfirm(null)} title="Duplicar para seguir trabajando" eyebrow="Escenario aprobado"
+        footer={<><button onClick={() => setConfirm(null)} className={BTN}>Cancelar</button><ModalPrimary onClick={duplicate}>Duplicar</ModalPrimary></>}>
+        <div className="space-y-3">
+          <label className="block"><ModalLabel>Nombre del nuevo escenario</ModalLabel><input autoFocus value={dupName} onChange={(e) => setDupName(e.target.value)} className={BOX} /></label>
+          <Checkbox checked={dupRows} onChange={setDupRows} label="Partir de las filas aprobadas" hint="Sustituye las filas de trabajo actuales por las de la foto aprobada" />
+        </div>
+      </SlateModal>
+
+      <SlateModal open={!!diffOf} onClose={() => setDiffOf(null)} title={`Parámetros ${diffOf?.label || ""}`} eyebrow="Diferencia" width="max-w-lg"
+        footer={<><button onClick={() => setDiffOf(null)} className={BTN}>Cerrar</button>{!locked && diffOf && <ModalPrimary onClick={() => applyLib(diffOf)}>Aplicar</ModalPrimary>}</>}>
+        {diffOf && (() => {
+          const ref = data.params.find((p) => p.id === diffOf.id) || paramsAt(data.params, diffOf.validFrom);
+          const rows = paramsDiff(ref, diffOf);
+          return (
+            <div className="text-[12.5px]">
+              <p className="mb-2 text-slate-500">Frente a {ref.label}{diffOf.provisional ? ". Los nuevos son provisionales." : "."}</p>
+              {rows.length === 0 ? <p className="text-slate-500">Son iguales.</p> : rows.map((r) => (
+                <div key={r.label} className="flex gap-3 border-b border-slate-100 py-1.5 last:border-b-0">
+                  <span className="flex-1 text-slate-700">{r.label}</span>
+                  <span className="w-32 text-right tabular-nums text-slate-500">{r.a}</span>
+                  <span className="w-32 text-right tabular-nums font-medium text-slate-900">{r.b}</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </SlateModal>
+    </div>
+  );
+}

@@ -811,6 +811,13 @@ service cloud.firestore {
           canDraft(draftId)
         );
       }
+      // Slate: mesa de personal del presupuesto (tablero de trabajo).
+      match /personnel/{docId} {
+        allow read, write: if isSignedIn() && (
+          isAdmin() ||
+          canDraft(draftId)
+        );
+      }
       // Slate: secuencias, personajes, localizaciones, equipo y días de rodaje
       match /slateItems/{itemId} {
         allow read, write: if isSignedIn() && (

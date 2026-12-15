@@ -88,6 +88,7 @@ export default function SlateRail({ draftId, draft, active, collapsed, onToggle,
                       here={online.filter((o) => (it.id === "plan" ? IN_PLAN.includes(o.section as SlateSection) : o.section === it.id))} />
                     {it.id === "presupuesto" && active === "presupuesto" && !collapsed && (
                       <div className="mb-1 ml-[15px] border-l border-white/10 pl-1.5">
+                        <Link href={`/slate/${draftId}/personal`} className={`${ITEM} h-7 px-2 ${IDLE}`}><UsersRound size={13} className="text-white/35" /> Mesa de personal</Link>
                         <button onClick={onLibrary} className={`${ITEM} h-7 px-2 ${IDLE}`}><LibraryBig size={13} className="text-white/35" /> Librería</button>
                         <Link href={`/slate/${draftId}?reports=1`} className={`${ITEM} h-7 px-2 ${IDLE}`}><FileDown size={13} className="text-white/35" /> Reportes</Link>
                       </div>

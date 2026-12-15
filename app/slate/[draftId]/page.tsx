@@ -19,7 +19,7 @@ import {
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import {
   AlertCircle, BookmarkPlus, Check, ChevronRight, Copy,
-  Download, FileText, GitCompare, Link2, Sparkles, History, MoreHorizontal, Plus, Search, Trash2, X,
+  Download, FileText, GitCompare, Link2, Sparkles, History, MoreHorizontal, Plus, Search, Trash2, UsersRound, X,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -1068,6 +1068,9 @@ export default function BudgetingTopPage() {
               className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
           </div>
 
+          <Link href={`/slate/${draftId}/personal`} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
+            <UsersRound size={14} /> Personal
+          </Link>
           <button onClick={() => setShowPlanModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
             <Sparkles size={14} /> Desde el plan
           </button>
