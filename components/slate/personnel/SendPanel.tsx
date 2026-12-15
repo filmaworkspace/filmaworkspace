@@ -18,7 +18,7 @@ import { DIFF_LABEL, pendingCount, type DiffItem, type DiffStatus } from "@/lib/
 import { money, signed0 } from "./parts";
 
 const STATUS_TONE: Record<DiffStatus, string> = {
-  new: "text-[#2F52E0]", adopt: "text-[#2F52E0]", update: "text-[#B4561B]", same: "text-slate-400", detached: "text-red-600", remove: "text-red-600",
+  adopt: "text-[#2F52E0]", update: "text-[#B4561B]", same: "text-slate-400", detached: "text-red-600", clear: "text-slate-600", missing: "text-red-600",
 };
 const TH = "h-7 whitespace-nowrap border-b border-r border-slate-300 bg-[#F3F3F1] px-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 last:border-r-0";
 const TD = "h-7 border-b border-r border-slate-200 p-0 align-middle last:border-r-0";
@@ -76,6 +76,7 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
   const [showSame, setShowSame] = useState(false);
   const pending = pendingCount(diff) + relink.size;
   const visible = diff.filter((d) => showSame || d.status !== "same");
+  const missing = diff.filter((d) => d.status === "missing");
   const sum = (f: (d: DiffItem) => number) => diff.reduce((a, d) => a + f(d), 0);
   const setRules = (next: RouteRule[]) => onRouting({ buckets, rules: next });
   const setBuckets = (next: RouteBucket[]) => onRouting({ rules, buckets: next });
@@ -126,15 +127,12 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
       <section>
         <p className="mb-2 text-[12px] font-semibold text-slate-900">Conceptos de envío</p>
         <div className="overflow-x-auto border border-slate-300 bg-white">
-          <table className="w-full min-w-[1080px] table-fixed border-collapse text-[12px]">
+          <table className="w-full min-w-[640px] table-fixed border-collapse text-[12px]">
             <thead>
               <tr>
-                <th className={`${TH} w-[200px]`}>Concepto</th>
-                <th className={`${TH} w-[170px]`}>Destino</th>
-                <th className={`${TH} w-[96px]`}>Código</th>
-                <th className={`${TH} w-[56px] text-center`} title="Una línea por fase">x Fase</th>
-                <th className={`${TH} w-[60px] text-center`} title="Una línea por persona">x Pers.</th>
-                <th className={TH}>Descripción de la línea</th>
+                <th className={`${TH} w-[240px]`}>Concepto</th>
+                <th className={`${TH} w-[200px]`}>Destino</th>
+                <th className={TH}>Código</th>
                 <th className={`${TH} w-[110px] text-right`}>Recibe</th>
                 <th className={`${TH} w-[30px]`} />
               </tr>
@@ -144,9 +142,6 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
                 <td className={`${TD} px-1.5 font-medium text-slate-900`}>Salario</td>
                 <td className={`${TD} px-1.5 text-slate-600`}>Cuenta de la persona</td>
                 <td className={`${TD} px-1.5 text-[11px] text-slate-400`}>De la ficha</td>
-                <td className={`${TD} text-center text-slate-300`}>·</td>
-                <td className={`${TD} text-center text-slate-500`}>✓</td>
-                <td className={`${TD} px-1.5 text-slate-500`}>Puesto · Nombre</td>
                 <td className={`${TD} whitespace-nowrap px-2 text-right tabular-nums text-slate-900`}>{plan.byBucket.b_salary ? money(plan.byBucket.b_salary) : "·"}</td>
                 <td className={TD} />
               </tr>
@@ -162,9 +157,6 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
                       ? <span className="block px-1.5 text-[11px] text-slate-400">{b.target === "row" ? "De la fila" : "%"}</span>
                       : <input disabled={locked} value={b.code} onChange={(e) => setB(b.id, { code: e.target.value })} placeholder={CODE_HINT[b.target]} className={`${IN} font-mono`} aria-label="Código" />}
                   </td>
-                  <td className={`${TD} text-center`}><input type="checkbox" disabled={locked || b.target === "fringe"} checked={b.splitPhase} onChange={(e) => setB(b.id, { splitPhase: e.target.checked })} className="accent-slate-900" aria-label="Una línea por fase" /></td>
-                  <td className={`${TD} text-center`}><input type="checkbox" disabled={locked || b.target === "fringe"} checked={b.perRow} onChange={(e) => setB(b.id, { perRow: e.target.checked })} className="accent-slate-900" aria-label="Una línea por persona" /></td>
-                  <td className={TD}><input disabled={locked || b.target === "fringe"} value={b.description} onChange={(e) => setB(b.id, { description: e.target.value })} placeholder="Nombre del concepto · {fase} {puesto} {nombre} {capitulo}" className={IN} aria-label="Descripción" /></td>
                   <td className={`${TD} whitespace-nowrap px-2 text-right tabular-nums ${plan.byBucket[b.id] ? "text-slate-900" : "text-slate-300"}`}>{plan.byBucket[b.id] ? money(plan.byBucket[b.id]) : "·"}</td>
                   <td className={`${TD} text-center`}>{!locked && <button onClick={() => removeBucket(b.id)} aria-label="Quitar concepto" className="text-slate-300 hover:text-red-600"><Trash2 size={13} /></button>}</td>
                 </tr>
@@ -261,6 +253,14 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
           </button>
         </div>
         {locked && <p className="mb-2 text-[12px] text-slate-500">Escenario aprobado y bloqueado: no se envía. Duplícalo para seguir trabajando.</p>}
+        <p className="mb-2 text-[12px] text-slate-500">Solo se rellenan líneas que ya existen en el presupuesto, buscadas por código. Si varios importes van al mismo código se suman en esa línea. Una línea que deja de recibir se pone a 0, no se borra.</p>
+        {missing.length > 0 && (
+          <div className="mb-2 border border-red-200 bg-red-50/60 px-3 py-2 text-[12px] text-slate-700">
+            <p className="mb-1 flex items-center gap-1.5 font-medium text-red-700"><AlertTriangle size={13} /> {missing.length === 1 ? "1 código no existe" : `${missing.length} códigos no existen`} en el presupuesto: {money(missing.reduce((a, d) => a + d.after, 0))} no se envía</p>
+            <p className="text-[11.5px] text-slate-600">{missing.map((d) => `${d.code} (${money(d.after)})`).join(" · ")}</p>
+            <p className="mt-1 text-[11.5px] text-slate-500">Crea esas líneas en el presupuesto o cambia el destino del concepto.</p>
+          </div>
+        )}
         <div className="overflow-x-auto border border-slate-300 bg-white">
           <table className="w-full min-w-[760px] table-fixed border-collapse text-[12px]">
             <thead>
@@ -277,7 +277,7 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
               {visible.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-[12px] text-slate-500">Nada que enviar todavía.</td></tr>}
               {visible.map((d) => (
                 <tr key={d.key}>
-                  <td className={`${TD} px-2 font-mono text-[11.5px] text-slate-700`}>{d.code}{d.createSub && <span className="ml-1 font-sans text-[10px] text-slate-400">nueva</span>}</td>
+                  <td className={`${TD} px-2 font-mono text-[11.5px] text-slate-700`}>{d.code}{d.duplicated && <span className="ml-1 font-sans text-[10px] text-[#B4561B]" title="Hay varias líneas con este código: se usa la primera">x2</span>}</td>
                   <td className={`${TD} truncate px-2 text-slate-800`} title={d.description}>
                     {d.description}
                     {d.planned && d.planned.unit !== "Fijo" && <span className="ml-1.5 text-[11px] text-slate-400">{d.planned.units.toLocaleString("es-ES")} {d.planned.unit.toLowerCase()}</span>}
@@ -292,7 +292,7 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
                     ) : DIFF_LABEL[d.status]}
                   </td>
                   <td className={`${TD} px-2 text-right tabular-nums text-slate-500`}>{money(d.before)}</td>
-                  <td className={`${TD} px-2 text-right tabular-nums text-slate-900`}>{d.status === "remove" ? "" : money(d.after)}</td>
+                  <td className={`${TD} px-2 text-right tabular-nums text-slate-900`}>{d.status === "missing" ? "" : money(d.after)}</td>
                   <td className={`${TD} px-2 text-right tabular-nums text-slate-700`}>{Math.abs(d.after - d.before) >= 0.5 && d.status !== "detached" ? signed0(d.after - d.before) : ""}</td>
                 </tr>
               ))}

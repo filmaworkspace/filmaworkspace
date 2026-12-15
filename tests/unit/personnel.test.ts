@@ -5,7 +5,7 @@ import {
   DEFAULT_CONCEPTS, guessGrupo, migrateRow, type ExtraConcept, type PersonnelParams, type PersonnelRow, type RateType,
 } from "@/lib/slate/personnel";
 import { buildSendPlan, defaultRoutes, newBucket, newRule, normalizeRouting, presetRoutes, routesFromDestinations } from "@/lib/slate/personnelRoutes";
-import { computeSendDiff } from "@/lib/slate/personnelSend";
+import { computeSendDiff, pendingCount } from "@/lib/slate/personnelSend";
 
 /** Complementos del Excel (hoja Parámetros 2026). */
 const L = { dietaCompleta: 53.34, mediaDieta: 26.67, comida: 15, km: 0.26, cocheSemana: 150, exentoDieta: 53.34, exentoMediaDieta: 26.67, exentoKm: 0.26 };
@@ -255,8 +255,35 @@ describe("Enviar al presupuesto", () => {
       linesBySub: { s7: [{ id: "l1", code: km.code, description: "Dietas", units: 1, unit: "Fijo", multiplier: 1, rate: km.total, total: km.total, personnelKey: "dietas", personnelSent: km.total } as any] },
     };
     const diff = computeSendDiff(plan, structure);
-    expect(diff.find((d) => d.key === km.key)).toMatchObject({ status: "update", line: { id: "l1" } });
-    expect(diff.some((d) => d.status === "remove")).toBe(false);
+    const sameCode = plan.filter((l) => l.code === km.code).reduce((a, l) => a + l.total, 0);
+    expect(diff.find((d) => d.code === km.code)).toMatchObject({ status: "update", line: { id: "l1" }, key: `code:${km.code}` });
+    expect(diff.find((d) => d.code === km.code)!.after).toBeCloseTo(sameCode, 1);
+    expect(diff.some((d) => d.status === "clear")).toBe(false);
+  });
+
+  it("solo asigna a líneas que existen: lo que no existe no se crea", () => {
+    const plan = buildSendPlan(rows, results, defaultRoutes(), DEFAULT_CONCEPTS).lines;
+    const structure = { chapters: [], subsByChapter: {}, linesBySub: {} };
+    const diff = computeSendDiff(plan, structure);
+    expect(diff.length).toBe(new Set(plan.map((l) => l.code)).size);
+    expect(diff.every((d) => d.status === "missing")).toBe(true);
+    expect(pendingCount(diff)).toBe(0);
+  });
+
+  it("una línea existente sin vincular se asigna, y la que deja de recibir se pone a 0", () => {
+    const plan = buildSendPlan(rows, results, defaultRoutes(), DEFAULT_CONCEPTS).lines;
+    const code = plan[0].code;
+    const structure = {
+      chapters: [{ id: "c", code: "01", description: "" } as any],
+      subsByChapter: { c: [{ id: "s", code: "01.01", description: "" } as any] },
+      linesBySub: { s: [
+        { id: "x", code, description: "Existente", units: 1, unit: "Fijo", multiplier: 1, rate: 0, total: 0 } as any,
+        { id: "old", code: "99.99.99", description: "Antigua", units: 1, unit: "Fijo", multiplier: 1, rate: 500, total: 500, personnelKey: "code:99.99.99", personnelSent: 500 } as any,
+      ] },
+    };
+    const diff = computeSendDiff(plan, structure);
+    expect(diff.find((d) => d.code === code)).toMatchObject({ status: "adopt", line: { id: "x" } });
+    expect(diff.find((d) => d.code === "99.99.99")).toMatchObject({ status: "clear", before: 500, after: 0 });
   });
 
   it("compara con lo aprobado por persona y concepto", () => {
