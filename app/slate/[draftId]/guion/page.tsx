@@ -281,7 +281,7 @@ export default function GuionPage() {
         footer={<><Button variant="ghost" onClick={() => setGenOpen(false)}>Cancelar</Button><ModalPrimary loading={generating} onClick={generate}>Generar</ModalPrimary></>}>
         {plan && (
           <div className="space-y-4 text-[13px] text-slate-700">
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <ul className="divide-y divide-slate-100 border border-slate-200">
               {[
                 ["Secuencias nuevas", plan.creates.length],
                 ["Secuencias que se actualizan", plan.updates.length],

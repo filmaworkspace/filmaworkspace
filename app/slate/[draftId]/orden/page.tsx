@@ -84,7 +84,7 @@ export default function OrdenPage() {
     )}>
       <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-6">
         {/* Días */}
-        <nav className="sticky top-6 overflow-hidden rounded-lg border border-slate-200">
+        <nav className="sticky top-6 overflow-hidden border border-slate-200">
           {ordered.map((d, i) => (
             <button key={d.id} onClick={() => pick(d.id)}
               className={`flex w-full items-center gap-2.5 border-b border-slate-100 px-3 py-2 text-left last:border-b-0 ${d.id === day?.id ? "bg-[#121212] text-white" : "hover:bg-[#FAFAF9]"}`}>
@@ -167,7 +167,7 @@ function SheetView({ draftId, day, sheet }: { draftId: string; day: DayItem; she
       </div>
 
       {sheet.warnings.length > 0 && (
-        <ul className="overflow-hidden rounded-lg border border-[#F3D3BC] bg-[#FFF8F3]">
+        <ul className="overflow-hidden border border-[#F3D3BC] bg-[#FFF8F3]">
           {sheet.warnings.map((w, i) => (
             <li key={i} className="flex items-center gap-2.5 border-b border-[#F3D3BC]/70 px-3 py-1.5 text-[12.5px] text-slate-700 last:border-b-0">
               <AlertTriangle size={13} className="flex-shrink-0 text-[#C2410C]" />{w}
@@ -292,7 +292,7 @@ function SheetView({ draftId, day, sheet }: { draftId: string; day: DayItem; she
 
 function Block({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+    <section className="overflow-hidden border border-slate-200 bg-white">
       <div className="flex items-baseline gap-2 border-b border-slate-200 bg-[#FAFAF9] px-3 py-2">
         <h2 className="text-[12.5px] font-semibold text-slate-900">{title}</h2>
         {hint && <span className="truncate text-[11.5px] text-slate-400">{hint}</span>}

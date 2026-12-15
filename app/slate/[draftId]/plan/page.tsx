@@ -100,7 +100,7 @@ export default function PlanPage() {
         <>
         <ScenarioBar draftId={draftId} days={days} scenes={scenes} busy={busy} setBusy={setBusy} />
         {warnings.length > 0 && (
-          <div className="mb-5 overflow-hidden rounded-lg border border-[#F3D3BC] bg-[#FFF8F3]">
+          <div className="mb-5 overflow-hidden border border-[#F3D3BC] bg-[#FFF8F3]">
             <ul className="divide-y divide-[#F3D3BC]/70">
               {(allWarnings ? warnings : warnings.slice(0, 3)).map((w, i) => (
                 <li key={i} className="flex items-center gap-2.5 px-3 py-1.5 text-[12.5px] text-slate-700">
@@ -125,7 +125,7 @@ export default function PlanPage() {
               <span className="text-[12px] font-semibold text-slate-900">Sin planificar</span>
               <span className="text-[11px] tabular-nums text-slate-400">{unplanned.length} · {fmtEighths(unplanned.reduce((s, x) => s + (x.eighths || 0), 0)) || "0"} págs.</span>
             </div>
-            <div className="divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200">
+            <div className="divide-y divide-slate-200 overflow-hidden border border-slate-200">
               {unplanned.map((s) => <Strip key={s.id} scene={s} {...stripProps} compact onDropBefore={() => void place(null, null)} />)}
               {unplanned.length === 0 && <p className="bg-white px-1.5 py-6 text-center text-[12px] text-slate-400">Todo planificado</p>}
             </div>
@@ -133,7 +133,7 @@ export default function PlanPage() {
 
           {/* Días: una sola tablilla, cada día separado por su franja oscura */}
           <div className="space-y-3">
-            {days.length > 0 && <div className="overflow-hidden rounded-lg border border-slate-300">
+            {days.length > 0 && <div className="overflow-hidden border border-slate-300">
             {days.map((d, i) => {
               const list = ofDay(d.id);
               const eighths = list.reduce((s, x) => s + (x.eighths || 0), 0);

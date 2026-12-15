@@ -141,7 +141,7 @@ export default function DisponibilidadPage() {
         <EmptyHint icon={CalendarRange} title="Añade personajes y localizaciones para marcar qué días no están disponibles" />
       ) : (
         <>
-          <div className="select-none overflow-x-auto rounded-lg border border-slate-200">
+          <div className="select-none overflow-x-auto border border-slate-200">
             <div className="min-w-[1060px]">
               {/* Meses */}
               <div className="grid border-b border-slate-200 bg-[#FAFAF9] text-[11px] text-slate-500" style={{ gridTemplateColumns: cols }}>
@@ -212,7 +212,7 @@ export default function DisponibilidadPage() {
           </div>
 
           {warnings.length > 0 && (
-            <div className="mt-6 overflow-hidden rounded-lg border border-slate-200">
+            <div className="mt-6 overflow-hidden border border-slate-200">
               <div className="border-b border-slate-200 bg-[#FAFAF9] px-3 py-2 text-[12px] font-semibold text-slate-900">Conflictos con el plan</div>
               <ul className="divide-y divide-slate-100">
                 {warnings.map((w, i) => (

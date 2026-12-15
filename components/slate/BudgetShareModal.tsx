@@ -118,7 +118,7 @@ export default function BudgetShareModal({ draftId, open, onClose }: { draftId: 
         {links && links.length > 0 && (
           <section>
             <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Enlaces</h4>
-            <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <div className="divide-y divide-slate-100 border border-slate-200">
               {[...active, ...inactive].map((l) => {
                 const on = active.includes(l);
                 return (

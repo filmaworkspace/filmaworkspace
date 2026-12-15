@@ -137,7 +137,7 @@ export default function BudgetPersonalLibraryPanel({ draftId }: { draftId: strin
           Todavía no tienes {KIND_LABEL[kind].toLowerCase()} guardadas. Usa “Guardar” para llevarte las de este presupuesto.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200">
+        <div className="overflow-hidden border border-slate-200">
           <div className="flex items-center gap-3 bg-slate-50/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
             <input type="checkbox" aria-label="Seleccionar todo" checked={picked.size > 0 && picked.size === allKeys.length}
               onChange={(e) => setPicked(e.target.checked ? new Set(allKeys) : new Set())} className="accent-[#E2762D]" />

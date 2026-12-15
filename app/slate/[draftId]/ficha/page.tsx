@@ -185,7 +185,7 @@ export default function SlateFichaPage() {
 
       {/* ── Ficha técnica ───────────────────────────────────────────────── */}
       <div className="w-full px-8 pt-10 2xl:px-12">
-        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200">
+        <div className="grid grid-cols-3 overflow-hidden border border-slate-200">
           <TechCell label="Fase">
             {greenlit ? (
               <span className="block px-2 py-1.5 text-[13px] font-medium" style={{ color: SLATE_ACCENT }}>{STAGE_LABEL.greenlight}</span>

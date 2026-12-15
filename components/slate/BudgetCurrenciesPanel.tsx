@@ -67,7 +67,7 @@ export default function BudgetCurrenciesPanel({ draftId }: { draftId: string }) 
         Usa otra moneda en las líneas que se pagan fuera (una coproducción, un equipo extranjero). La tarifa se escribe en su moneda y el total se convierte a <b className="font-semibold text-slate-700">{base}</b>, la moneda del presupuesto.
       </p>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200">
+      <div className="overflow-hidden border border-slate-200">
         <div className="flex items-center justify-between bg-slate-50/70 px-4 py-3">
           <span className="text-sm font-semibold text-slate-900">{base}</span>
           <span className="text-xs text-slate-400">Moneda del presupuesto</span>

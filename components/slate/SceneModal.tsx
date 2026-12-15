@@ -122,7 +122,7 @@ export default function SceneModal({ draftId, scene, scenes, characters, locatio
 
             {/* Reparto */}
             <Section label="Reparto" color={CAST_COLOR} count={cast.length}>
-              <div className="overflow-hidden rounded-lg border border-slate-200">
+              <div className="overflow-hidden border border-slate-200">
                 {cast.map((c) => (
                   <div key={c.id} className="group flex items-center gap-3 border-b border-slate-100 px-3 py-1.5 text-[13px] last:border-b-0">
                     <span className="w-6 text-right tabular-nums text-slate-400">{castNo.get(c.id)}</span>

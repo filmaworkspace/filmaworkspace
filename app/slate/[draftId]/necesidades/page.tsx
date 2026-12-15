@@ -92,7 +92,7 @@ export default function NecesidadesPage() {
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             {groups.map(({ cat, needs }) => (
-              <section key={cat.key} className="overflow-hidden rounded-xl border border-slate-200">
+              <section key={cat.key} className="overflow-hidden border border-slate-200">
                 <header className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-2.5" style={{ boxShadow: `inset 3px 0 0 ${cat.color}` }}>
                   <span className="text-[13px] font-semibold text-slate-900">{cat.label}</span>
                 </header>
