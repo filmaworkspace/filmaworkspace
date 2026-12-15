@@ -63,10 +63,12 @@ function colTemplate(cfg: BudgetingDetailColumnsConfig): string {
   // Tarifa y Total llevan importes con decimales: van un poco más anchas que
   // Cant./Unidad/X, y del mismo ancho entre sí.
   const wide = w + 24;
-  const parts = ["20px", "90px", "1fr", `${w}px`, `${w}px`, `${w}px`, `${wide}px`, `${wide}px`];
-  if (cfg.showComment) parts.push("160px");
-  if (cfg.showTags) parts.push("160px");
-  parts.push("120px");
+  // Descripción se lleva el espacio libre; Comentario y Etiquetas crecen
+  // también, pero menos, para que el texto largo no quede encajonado.
+  const parts = ["20px", "76px", "minmax(220px,3fr)", `${w}px`, `${w}px`, `${w}px`, `${wide}px`, `${wide}px`];
+  if (cfg.showComment) parts.push("minmax(120px,1fr)");
+  if (cfg.showTags) parts.push("minmax(110px,0.8fr)");
+  parts.push("84px");
   return parts.join(" ");
 }
 
@@ -1730,17 +1732,17 @@ export default function BudgetingSubchapterPage() {
       {/* Detail lines */}
       <div className="border border-slate-300 overflow-hidden overflow-x-auto">
         <div className="min-w-[720px]">
-          <div className="grid gap-0 divide-x divide-slate-200 px-4 border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400 bg-slate-50/60" style={{ gridTemplateColumns: template }}>
+          <div className="grid gap-0 divide-x divide-slate-200 px-4 border-b border-slate-300 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]" style={{ gridTemplateColumns: template }}>
             <span />
-            <span className="flex items-center py-2 !border-l-0" title="Referencial: el código que se asigna en PO/facturas de Accounting es el del subcapítulo">ID</span>
-            <span className="flex items-center py-2 pl-2">Descripción</span>
-            <span className="flex items-center justify-center py-2 pl-2">Cant.</span>
-            <span className="flex items-center justify-center py-2 pl-2">Unidad</span>
-            <span className="flex items-center justify-center py-2 pl-2">X</span>
-            <span className="flex items-center justify-center py-2 pl-2">Tarifa</span>
-            <span className="flex items-center justify-end py-2 pl-2 pr-2">Total</span>
-            {columnsConfig.showComment && <span className="flex items-center py-2 pl-2">Comentario</span>}
-            {columnsConfig.showTags && <span className="flex items-center py-2 pl-2">Etiquetas</span>}
+            <span className="flex items-center py-1.5 !border-l-0" title="Referencial: el código que se asigna en PO/facturas de Accounting es el del subcapítulo">ID</span>
+            <span className="flex items-center py-1.5 pl-2">Descripción</span>
+            <span className="flex items-center justify-center py-1.5 pl-2">Cant.</span>
+            <span className="flex items-center justify-center py-1.5 pl-2">Unidad</span>
+            <span className="flex items-center justify-center py-1.5 pl-2">X</span>
+            <span className="flex items-center justify-center py-1.5 pl-2">Tarifa</span>
+            <span className="flex items-center justify-end py-1.5 pl-2 pr-2">Total</span>
+            {columnsConfig.showComment && <span className="flex items-center py-1.5 pl-2">Comentario</span>}
+            {columnsConfig.showTags && <span className="flex items-center py-1.5 pl-2">Etiquetas</span>}
             <span className="flex items-center justify-end pl-2">
               <button
                 onClick={() => openSidebar(null)}
@@ -1751,7 +1753,7 @@ export default function BudgetingSubchapterPage() {
               </button>
             </span>
           </div>
-          <div className={`divide-y divide-slate-100 ${columnsConfig.density === "compact" ? "[&_input]:!py-1.5" : columnsConfig.density === "comfortable" ? "[&_input]:!py-3.5" : ""}`}>
+          <div className={`divide-y divide-slate-100 ${columnsConfig.density === "compact" ? "[&_input]:!py-1" : columnsConfig.density === "comfortable" ? "[&_input]:!py-2.5" : ""}`}>
             {(() => {
               const sorted = sortByOrder(lines.filter(matchesSearch));
               const canPaste = !!getBudgetingClipboard<LineClipboardData[]>("line");
@@ -1918,7 +1920,7 @@ export default function BudgetingSubchapterPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between px-4 py-2.5 border-t border-slate-200 bg-slate-50/70">
+          <div className="flex items-center justify-between px-4 py-1.5 border-t border-slate-300 bg-[#FAFAF9]">
             <span className="text-xs font-bold" style={{ color: "#1D201F" }}>Total</span>
             <span className="text-xs font-bold" style={{ color: "#1D201F" }}>{fmt(total)}</span>
           </div>

@@ -3,6 +3,7 @@
 // Panel lateral de una fila de la Mesa de personal: persona, tarifa, cuándo
 // trabaja (cuatro modos) y complementos, con el resultado explicado.
 
+import { SlateDate } from "@/components/slate/SlateDate";
 import { useEffect } from "react";
 import { AlertTriangle, Copy, Plus, Trash2, X } from "lucide-react";
 import { Checkbox, Segmented } from "@/components/ds";
@@ -55,9 +56,8 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
           <span>y el</span>
           <div className="w-16"><ExprInput value={s.pct} onChange={(v) => onChange({ split: (row.split || []).map((x, j) => (j === i ? { ...x, pct: v } : x)) })} values={values} disabled={readOnly} className={FIELD} ariaLabel="Porcentaje" /></div>
           <span>% en</span>
-          <select value={s.year} disabled={readOnly} onChange={(e) => onChange({ split: (row.split || []).map((x, j) => (j === i ? { ...x, year: Number(e.target.value) } : x)) })} className={`${BOX} w-24`}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <SlateSelect variant="field" className="w-24" minWidth={96} value={String(s.year)} disabled={readOnly} onChange={(v) => v && onChange({ split: (row.split || []).map((x, j) => (j === i ? { ...x, year: Number(v) } : x)) })}
+            options={years.map((y) => ({ value: String(y), label: String(y) }))} ariaLabel="Año" />
           {!readOnly && <button onClick={() => onChange({ split: (row.split || []).filter((_, j) => j !== i) })} aria-label="Quitar" className="text-slate-400 hover:text-slate-800"><X size={13} /></button>}
         </div>
       ))}
@@ -87,15 +87,12 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
               <Segmented value={row.regime} onChange={(v) => !readOnly && onChange({ regime: v as PersonnelRow["regime"] })} options={[{ value: "artista", label: "Artistas" }, { value: "general", label: "General" }]} />
             </label>
             <label><span className={LABEL}>Grupo de cotización</span>
-              <select disabled={readOnly} value={row.grupoAuto ? "auto" : String(row.grupo)} onChange={(e) => onChange(e.target.value === "auto" ? { grupoAuto: true } : { grupoAuto: false, grupo: Number(e.target.value) })} className={BOX}>
-                <option value="auto">Automático ({guessGrupo(row.description, grupoRules)})</option>
-                {Array.from({ length: 11 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-              </select>
+              <SlateSelect variant="field" className="w-full" disabled={readOnly} value={row.grupoAuto ? "auto" : String(row.grupo)} onChange={(v) => v && onChange(v === "auto" ? { grupoAuto: true } : { grupoAuto: false, grupo: Number(v) })} ariaLabel="Grupo de cotización"
+                options={[{ value: "auto", label: `Automático (${guessGrupo(row.description, grupoRules)})` }, ...Array.from({ length: 11 }, (_, i) => ({ value: String(i + 1), label: `Grupo ${i + 1}` }))]} />
             </label>
             <label><span className={LABEL}>Tarifa por</span>
-              <select disabled={readOnly} value={row.rateType} onChange={(e) => onChange({ rateType: e.target.value as RateType })} className={BOX}>
-                {(Object.keys(RATE_LABEL) as RateType[]).map((k) => <option key={k} value={k}>{k === "ta" ? "Tanto alzado" : RATE_LABEL[k]}</option>)}
-              </select>
+              <SlateSelect variant="field" className="w-full" disabled={readOnly} value={row.rateType} onChange={(v) => v && onChange({ rateType: v as RateType })} ariaLabel="Tarifa por"
+                options={(Object.keys(RATE_LABEL) as RateType[]).map((k) => ({ value: k, label: k === "ta" ? "Tanto alzado" : RATE_LABEL[k] }))} />
             </label>
             {X_("rate", "Tarifa (€)")}
           </section>
@@ -132,9 +129,7 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
                     <div key={s.id} className="border border-slate-200 p-2.5">
                       <div className="flex items-end gap-2">
                         <label className="flex-1"><span className={LABEL}>Fase</span>
-                          <select disabled={readOnly} value={s.phase} onChange={(e) => set({ phase: e.target.value as Phase })} className={BOX}>
-                            {PHASES.map((p) => <option key={p} value={p}>{PHASE_LABEL[p]}</option>)}
-                          </select>
+                          <SlateSelect variant="field" className="w-full" disabled={readOnly} value={s.phase} onChange={(v) => v && set({ phase: v as Phase })} ariaLabel="Fase" options={PHASES.map((p) => ({ value: p, label: PHASE_LABEL[p] }))} />
                         </label>
                         <label className="w-24"><span className={LABEL}>Desde semana</span><ExprInput value={s.fromWeek} onChange={(v) => set({ fromWeek: v })} values={values} onCreateGlobal={onCreateGlobal} disabled={readOnly} className={FIELD} placeholder="1" /></label>
                         <label className="w-24"><span className={LABEL}>Semanas</span><ExprInput value={s.weeks} onChange={(v) => set({ weeks: v })} values={values} onCreateGlobal={onCreateGlobal} disabled={readOnly} className={FIELD} placeholder="Toda" /></label>
@@ -158,12 +153,10 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
                   return (
                     <div key={t.id} className="flex items-end gap-2">
                       <label className="w-32"><span className={LABEL}>Fase</span>
-                        <select disabled={readOnly} value={t.phase} onChange={(e) => set({ phase: e.target.value as Phase })} className={BOX}>
-                          {PHASES.map((p) => <option key={p} value={p}>{PHASE_LABEL[p]}</option>)}
-                        </select>
+                        <SlateSelect variant="field" className="w-full" disabled={readOnly} value={t.phase} onChange={(v) => v && set({ phase: v as Phase })} ariaLabel="Fase" options={PHASES.map((p) => ({ value: p, label: PHASE_LABEL[p] }))} />
                       </label>
-                      <label className="flex-1"><span className={LABEL}>Alta</span><input type="date" disabled={readOnly} value={t.start} onChange={(e) => set({ start: e.target.value })} className={BOX} /></label>
-                      <label className="flex-1"><span className={LABEL}>Baja</span><input type="date" disabled={readOnly} value={t.end} min={t.start} onChange={(e) => set({ end: e.target.value })} className={BOX} /></label>
+                      <label className="flex-1"><span className={LABEL}>Alta</span><SlateDate disabled={readOnly} value={t.start} onChange={(v) => set({ start: v })} ariaLabel="Alta" /></label>
+                      <label className="flex-1"><span className={LABEL}>Baja</span><SlateDate disabled={readOnly} value={t.end} min={t.start} onChange={(v) => set({ end: v })} ariaLabel="Baja" /></label>
                       {!readOnly && <button onClick={() => onChange({ tramos: (row.tramos || []).filter((_, j) => j !== i) })} aria-label="Quitar" className="mb-2 text-slate-400 hover:text-slate-800"><X size={14} /></button>}
                     </div>
                   );
@@ -184,9 +177,7 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
                 <div className="flex items-end gap-3">
                   <div className="w-28">{X_("jornadas", "Jornadas")}</div>
                   <label className="w-36"><span className={LABEL}>Fase</span>
-                    <select disabled={readOnly} value={row.dailyPhase || "prod"} onChange={(e) => onChange({ dailyPhase: e.target.value as Phase })} className={BOX}>
-                      {PHASES.map((p) => <option key={p} value={p}>{PHASE_LABEL[p]}</option>)}
-                    </select>
+                    <SlateSelect variant="field" className="w-full" disabled={readOnly} value={row.dailyPhase || "prod"} onChange={(v) => v && onChange({ dailyPhase: v as Phase })} ariaLabel="Fase" options={PHASES.map((p) => ({ value: p, label: PHASE_LABEL[p] }))} />
                   </label>
                 </div>
                 <div className="mt-3"><Checkbox checked={!!row.dailyGrouped} onChange={(v) => !readOnly && onChange({ dailyGrouped: v })} label="Un solo contrato para todas las jornadas" /></div>

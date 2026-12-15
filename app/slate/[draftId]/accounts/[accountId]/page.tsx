@@ -617,12 +617,12 @@ export default function BudgetingChapterPage() {
 
       {/* Subcapítulos */}
       <div className="border border-slate-300 overflow-hidden">
-        <div className={`grid ${cols} gap-0 px-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400 bg-slate-50/60`}>
+        <div className={`grid ${cols} gap-0 px-3 border-b border-slate-300 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]`}>
           <span></span>
           <span className="!border-l-0"></span>
-          <span className="flex items-center py-2 pl-2">Código</span>
-          <span className="flex items-center py-2 pl-2">Descripción</span>
-          <span className="flex items-center justify-end py-2 pr-2">Total</span>
+          <span className="flex items-center py-1.5 pl-2">Código</span>
+          <span className="flex items-center py-1.5 pl-2">Descripción</span>
+          <span className="flex items-center justify-end py-1.5 pr-2">Total</span>
           <span className="flex items-center justify-end pl-2">
             <BudgetingColumnsMenu title="Columnas">
               <label className="flex items-center justify-between gap-2">
@@ -698,7 +698,7 @@ export default function BudgetingChapterPage() {
           </div>
         )}
 
-        <div className={`grid ${cols} gap-1 items-center px-3 py-2.5 border-t border-slate-200 bg-slate-50/70`}>
+        <div className={`grid ${cols} gap-1 items-center px-3 py-1.5 border-t border-slate-300 bg-[#FAFAF9]`}>
           <span />
           <span />
           <span />

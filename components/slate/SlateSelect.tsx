@@ -6,7 +6,7 @@
 // opción marcada, puntos de color opcionales y búsqueda cuando hay muchas.
 // Teclado: ↑ ↓ para moverse, Enter para elegir, Esc para cerrar, y escribir
 // filtra. Variantes: "inline" (celda de tabla, sin borde hasta pasar por
-// encima), "field" (campo de formulario), "pill" (filtro redondeado) y
+// encima), "cell" (ocupa toda la celda de una rejilla, sin redondeo), "field" (campo de formulario), "pill" (filtro redondeado) y
 // "dark" (sobre fondo negro).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -20,11 +20,12 @@ const TRIGGER: Record<string, string> = {
   field: "h-8 rounded-md border border-slate-200 bg-white px-2.5 text-[12.5px] text-slate-900 hover:border-slate-300",
   pill: "h-[28px] rounded-full border px-3 text-[12px] font-medium",
   dark: "h-7 rounded-md px-2 text-[12px] text-white/80 hover:bg-white/10",
+  cell: "h-7 w-full rounded-none px-1.5 text-[12px] text-slate-900 hover:bg-slate-50",
 };
 
-export function SlateSelect<T extends string>({ value, options, onChange, placeholder = "Elegir", variant = "inline", ariaLabel, className = "", clearable, align = "left", minWidth = 180 }: {
+export function SlateSelect<T extends string>({ value, options, onChange, placeholder = "Elegir", variant = "inline", ariaLabel, className = "", clearable, align = "left", minWidth = 180, disabled }: {
   value: T | ""; options: SlateOption<T>[]; onChange: (v: T | "") => void; placeholder?: string;
-  variant?: "inline" | "field" | "pill" | "dark"; ariaLabel?: string; className?: string; clearable?: boolean; align?: "left" | "right"; minWidth?: number;
+  variant?: "inline" | "field" | "pill" | "dark" | "cell"; ariaLabel?: string; className?: string; clearable?: boolean; align?: "left" | "right"; minWidth?: number; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -85,9 +86,9 @@ export function SlateSelect<T extends string>({ value, options, onChange, placeh
 
   return (
     <>
-      <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+      <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} disabled={disabled}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKey}
-        className={`group/sel flex min-w-0 max-w-full items-center gap-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#E2762D]/30 ${TRIGGER[variant]} ${pillTone} ${open && variant !== "pill" ? (variant === "dark" ? "bg-white/10" : "bg-slate-100/80") : ""} ${className}`}>
+        className={`group/sel flex min-w-0 max-w-full items-center gap-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#E2762D]/30 disabled:pointer-events-none disabled:opacity-60 ${variant === "cell" ? "focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#E2762D]/60" : ""} ${TRIGGER[variant]} ${pillTone} ${open && variant !== "pill" ? (variant === "dark" ? "bg-white/10" : "bg-slate-100/80") : ""} ${className}`}>
         {current?.color && <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: current.color }} />}
         <span className={`min-w-0 flex-1 truncate ${current ? "" : variant === "dark" ? "text-white/40" : variant === "pill" ? "" : "text-slate-400"}`}>
           {variant === "pill" && current ? <><span className="font-normal opacity-70">{placeholder}:</span> {current.label}</> : current?.label || placeholder}
@@ -95,7 +96,7 @@ export function SlateSelect<T extends string>({ value, options, onChange, placeh
         {variant === "pill" && active && clearable ? (
           <span role="button" aria-label={`Quitar filtro ${placeholder}`} onClick={(e) => { e.stopPropagation(); onChange(""); }} className="-mr-1 rounded-full p-0.5 hover:bg-[#E2762D]/15"><X size={11} /></span>
         ) : (
-          <ChevronDown size={12} className={`flex-shrink-0 transition-[transform,opacity] ${open ? "rotate-180" : ""} ${variant === "inline" ? "opacity-0 group-hover/sel:opacity-50" : "opacity-45"} ${variant === "inline" && open ? "opacity-50" : ""}`} />
+          <ChevronDown size={12} className={`flex-shrink-0 transition-[transform,opacity] ${open ? "rotate-180" : ""} ${variant === "inline" || variant === "cell" ? "opacity-0 group-hover/sel:opacity-50" : "opacity-45"} ${(variant === "inline" || variant === "cell") && open ? "opacity-50" : ""}`} />
         )}
       </button>
       {open && pos && createPortal(

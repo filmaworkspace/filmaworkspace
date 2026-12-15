@@ -52,35 +52,22 @@ type DeleteTarget = { chapterId: string; label: string };
 type DeleteTargets = DeleteTarget[];
 // Columnas del Top Sheet. La celda de importes agrupa peso, versión comparada,
 // diferencia y total; con comparación activa se ensancha.
-const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_236px_40px]";
-const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_456px_40px]";
-const META_BASE = "grid-cols-[110px_minmax(0,1fr)]";
-const META_CMP = "grid-cols-[110px_110px_110px_minmax(0,1fr)]";
+const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_130px_40px]";
+const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_350px_40px]";
+const META_BASE = "grid-cols-[minmax(0,1fr)]";
+const META_CMP = "grid-cols-[110px_110px_minmax(0,1fr)]";
 
 const HDR_BTN = "flex h-[32px] items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-700 hover:border-slate-300";
 const MENU_BOX = "absolute right-0 top-full z-30 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg";
 const MENU_LABEL = "px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400";
 const MENU_ITEM = "flex w-full items-center gap-2 px-3 py-1.5 text-[12px] text-slate-700 hover:bg-slate-50";
 
-/** Peso de un capítulo: porcentaje sobre el total y barra relativa al capítulo más grande. */
-function Weight({ pct, bar }: { pct: number; bar: number }) {
-  return (
-    <span className="flex items-center gap-2 pl-2 pr-1">
-      <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-slate-100">
-        <span className="block h-full rounded-full bg-[#E2762D]/70" style={{ width: `${Math.min(100, Math.max(0, bar))}%` }} />
-      </span>
-      <span className="w-10 text-right text-[11px] tabular-nums text-slate-400">{pct >= 0.05 ? `${pct.toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %` : ""}</span>
-    </span>
-  );
-}
-
-/** Celda de importes de una fila de capítulo: peso, [versión, diferencia] y total. */
+/** Celda de importes de una fila de capítulo: [versión, diferencia] y total. */
 function MetaCell({ total, base, max, prev, fmt }: { total: number; base: number; max: number; prev?: number | null; fmt: (n: number) => string }) {
   const compare = prev !== undefined;
   const diff = compare ? total - (prev || 0) : 0;
   return (
     <span className={`grid ${compare ? META_CMP : META_BASE} items-center`}>
-      <Weight pct={base ? (total / base) * 100 : 0} bar={max ? (total / max) * 100 : 0} />
       {compare && <span className="pr-2 text-right text-xs tabular-nums text-slate-400">{prev === null ? "Nuevo" : fmt(prev || 0)}</span>}
       {compare && (
         <span className={`pr-2 text-right text-xs tabular-nums ${Math.abs(diff) < 0.005 ? "text-slate-300" : diff > 0 ? "text-[#C2410C]" : "text-sky-700"}`}>
@@ -1032,8 +1019,8 @@ export default function BudgetingTopPage() {
 
   const days = shootDays.length;
   const budgetFooter = (
-    <div className="border-t border-slate-200 bg-[#FAFAF9] py-1.5">
-      <div className={`grid ${cols} items-center pl-3 pr-3 py-1.5`}>
+    <div className="border-t border-slate-300 bg-[#FAFAF9] py-0.5">
+      <div className={`grid ${cols} items-center pl-3 pr-3 py-1`}>
         <span /><span /><span />
         <span className="pl-2 text-xs font-semibold text-slate-900">{markups.length ? "Total costes" : "Total"}</span>
         <span className="pr-2 text-right text-xs font-semibold tabular-nums text-slate-900">{fmt(grandTotal)}</span>
@@ -1047,11 +1034,11 @@ export default function BudgetingTopPage() {
       <div className={`grid ${cols} items-center pl-3 pr-3`}>
         <span /><span />
         <span className="relative col-span-2 pl-1">
-          <button onClick={() => setMarkupMenu((o) => !o)} className="flex items-center gap-1 rounded px-1 py-1.5 text-[11.5px] font-medium text-slate-400 transition-colors hover:text-[#E2762D]">
+          <button onClick={() => setMarkupMenu((o) => !o)} className="flex items-center gap-1 px-1 py-1 text-[11.5px] font-medium text-slate-400 transition-colors hover:text-[#E2762D]">
             <Plus size={12} /> Recargo
           </button>
           {markupMenu && (
-            <div className="absolute left-0 top-full z-30 mt-1 w-60 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg" onMouseLeave={() => setMarkupMenu(false)}>
+            <div className="absolute left-0 top-full z-30 mt-1 w-60 border border-slate-200 bg-white py-1 shadow-lg" onMouseLeave={() => setMarkupMenu(false)}>
               {MARKUP_PRESETS.filter((pr) => !markups.some((m) => m.label === pr.label)).map((pr) => (
                 <button key={pr.label} onClick={() => addMarkup(pr.label, pr.pct)} className="flex w-full items-center justify-between px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
                   {pr.label}<span className="tabular-nums text-slate-400">{String(pr.pct).replace(".", ",")} %</span>
@@ -1184,16 +1171,15 @@ export default function BudgetingTopPage() {
       )}
 
       <div className="border border-slate-300">
-        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#FAFAF9]`}>
+        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-300 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#F3F3F1]`}>
           <span></span>
           <span className="!border-l-0"></span>
-          <span className="flex items-center py-2 pl-2">Código</span>
-          <span className="flex items-center py-2 pl-2">Descripción</span>
+          <span className="flex items-center py-1.5 pl-2">Código</span>
+          <span className="flex items-center py-1.5 pl-2">Descripción</span>
           <span className={`grid ${compareSnap ? META_CMP : META_BASE} items-center`}>
-            <span className="py-2 pl-2">Peso</span>
-            {compareSnap && <span className="truncate py-2 pr-2 text-right" title={compareSnap.label}>{compareSnap.label}</span>}
-            {compareSnap && <span className="py-2 pr-2 text-right">Diferencia</span>}
-            <span className="py-2 pr-2 text-right">Total</span>
+            {compareSnap && <span className="truncate py-1.5 pr-2 text-right" title={compareSnap.label}>{compareSnap.label}</span>}
+            {compareSnap && <span className="py-1.5 pr-2 text-right">Diferencia</span>}
+            <span className="py-1.5 pr-2 text-right">Total</span>
           </span>
           <span className="flex items-center justify-end pl-2">
             <BudgetingColumnsMenu title="Columnas">

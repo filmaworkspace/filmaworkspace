@@ -3,6 +3,8 @@
 // Parámetros de cotización por año (versionados, con copia en Mi biblioteca)
 // y, del proyecto, los complementos y la tabla de grupo de cotización.
 
+import { SlateDate } from "@/components/slate/SlateDate";
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { useEffect, useState } from "react";
 import { BookmarkPlus, Plus, Trash2 } from "lucide-react";
 import { Checkbox } from "@/components/ds";
@@ -59,9 +61,8 @@ export function ConceptsEditor({ concepts, readOnly, onChange }: { concepts: Ext
                 <td className={GTD}><input disabled={readOnly} value={c.unit} onChange={(e) => set(c.id, { unit: e.target.value })} className={GIN} aria-label="Unidad" /></td>
                 <td className={GTD}><input disabled={readOnly} value={c.price} onChange={(e) => set(c.id, { price: e.target.value })} className={`${GIN} text-right tabular-nums`} aria-label="Precio" /></td>
                 <td className={GTD}>
-                  <select disabled={readOnly} value={c.cotiza} onChange={(e) => set(c.id, { cotiza: e.target.value as Cotiza })} className={`${GIN} cursor-pointer`} aria-label="Cotización">
-                    {(Object.keys(COTIZA_LABEL) as Cotiza[]).map((k) => <option key={k} value={k}>{COTIZA_LABEL[k]}</option>)}
-                  </select>
+                  <SlateSelect variant="cell" disabled={readOnly} value={c.cotiza} onChange={(v) => v && set(c.id, { cotiza: v as Cotiza })} ariaLabel="Cotización" minWidth={200}
+                    options={(Object.keys(COTIZA_LABEL) as Cotiza[]).map((k) => ({ value: k, label: COTIZA_LABEL[k] }))} />
                 </td>
                 <td className={GTD}><input disabled={readOnly || c.cotiza !== "exceso"} value={c.cotiza === "exceso" ? c.exempt : ""} onChange={(e) => set(c.id, { exempt: e.target.value })} placeholder={c.cotiza === "exceso" ? "0" : "·"} className={`${GIN} text-right tabular-nums`} aria-label="Exento" /></td>
                 <td className={`${GTD} text-center`}><input type="checkbox" disabled={readOnly} checked={c.byPhase} onChange={(e) => set(c.id, { byPhase: e.target.checked })} className="accent-slate-900" aria-label="Por fase" /></td>
@@ -98,9 +99,8 @@ export function GrupoRulesEditor({ rules, readOnly, onChange }: { rules: GrupoRu
                 <td className={`${GTD} text-center text-[11px] tabular-nums text-slate-400`}>{i + 1}</td>
                 <td className={GTD}><input disabled={readOnly} value={r.match} onChange={(e) => set(r.id, { match: e.target.value })} className={GIN} aria-label="Palabras" /></td>
                 <td className={GTD}>
-                  <select disabled={readOnly} value={r.grupo} onChange={(e) => set(r.id, { grupo: Number(e.target.value) })} className={`${GIN} cursor-pointer text-right`} aria-label="Grupo">
-                    {Array.from({ length: 11 }, (_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
-                  </select>
+                  <SlateSelect variant="cell" disabled={readOnly} value={String(r.grupo)} onChange={(v) => v && set(r.id, { grupo: Number(v) })} ariaLabel="Grupo" minWidth={110}
+                    options={Array.from({ length: 11 }, (_, k) => ({ value: String(k + 1), label: `Grupo ${k + 1}` }))} />
                 </td>
                 <td className={`${GTD} text-center`}>{!readOnly && <button onClick={() => onChange(rules.filter((x) => x.id !== r.id))} aria-label="Quitar" className="text-slate-300 hover:text-red-600"><Trash2 size={13} /></button>}</td>
               </tr>
@@ -166,7 +166,7 @@ export default function ParamsPanel({ params, library, readOnly, onChange, onSav
       <div className="space-y-6">
         <div className="flex flex-wrap items-end gap-3">
           <label className="w-28"><span className={LABEL}>Nombre</span><input disabled={dis} value={p.label} onChange={(e) => set({ label: e.target.value })} className={BOX} /></label>
-          <label className="w-40"><span className={LABEL}>Vigente desde</span><input type="date" disabled={dis} value={p.validFrom} onChange={(e) => e.target.value && set({ validFrom: e.target.value })} className={BOX} /></label>
+          <label className="w-40"><span className={LABEL}>Vigente desde</span><SlateDate disabled={dis} value={p.validFrom} onChange={(v) => v && set({ validFrom: v })} ariaLabel="Vigente desde" /></label>
           <label className="w-56"><span className={LABEL}>Origen</span><input disabled={dis} value={p.source || ""} onChange={(e) => set({ source: e.target.value })} placeholder="Orden de cotización" className={BOX} /></label>
           <div className="pb-1"><Checkbox checked={!!p.provisional} onChange={(v) => !dis && set({ provisional: v })} label="Provisional" /></div>
           <div className="ml-auto flex gap-2 pb-0.5">

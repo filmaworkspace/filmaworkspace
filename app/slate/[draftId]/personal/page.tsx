@@ -7,6 +7,8 @@
 // cuentas que use este presupuesto con reglas de destino. Se guarda en
 // budgetingDrafts/{id}/personnel/main.
 
+import { SlateDate } from "@/components/slate/SlateDate";
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -347,7 +349,7 @@ export default function PersonalPage() {
       <div className={`${SLATE_PAGE} pb-20 pt-8`}>
         <Link href={`/slate/${draftId}`} className="mb-3 inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"><ArrowLeft size={13} /> Presupuesto</Link>
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Mesa de personal</h1>
-        <div className="mt-6 max-w-xl rounded-xl border border-slate-200 p-6">
+        <div className="mt-6 max-w-xl border border-slate-300 p-5">
           <p className="text-[14px] text-slate-700">Un tablero para calcular salarios, Seguridad Social, horas extra y complementos del equipo, con los parámetros de cotización de cada año. Lo que sale de aquí se envía a las cuentas del presupuesto que elijas.</p>
           <div className="mt-5 flex gap-2">
             <ModalPrimary onClick={start}>Empezar en blanco</ModalPrimary>
@@ -412,22 +414,23 @@ export default function PersonalPage() {
 
       {comparing && base && (
         <div className="mb-4 border border-slate-300">
-          <button onClick={() => setCmpOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left text-[12.5px]">
+          <div className="flex w-full items-center gap-4 px-4 py-2 text-[12.5px]">
+          <button onClick={() => setCmpOpen((o) => !o)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-left">
             {cmpOpen ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
             <span className="text-slate-500">Aprobado{approvedKeys.length > 1 || baseKey !== view ? ` (${scenarioLabel(baseKey)})` : ""}</span>
             <span className="font-medium tabular-nums text-slate-900">{money0(base.totals.total)}</span>
             <span className="text-slate-500">· {scenarioLabel(view)}</span>
             <span className="font-medium tabular-nums text-slate-900">{money0(totals.total)}</span>
             <span className={`font-semibold tabular-nums ${totals.total - base.totals.total > 0.5 ? "text-[#B4561B]" : totals.total - base.totals.total < -0.5 ? "text-[#4E7F12]" : "text-slate-500"}`}>{signed0(totals.total - base.totals.total)}</span>
+          </button>
             {approvedKeys.length > 1 && (
-              <span className="ml-auto flex items-center gap-1 text-slate-500" onClick={(e) => e.stopPropagation()}>
+              <span className="flex flex-shrink-0 items-center gap-1 text-slate-500">
                 Comparar con
-                <select value={baseKey} onChange={(e) => setCmpBase(e.target.value)} className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[12px]">
-                  {approvedKeys.map((k) => <option key={k} value={k}>{scenarioLabel(k)}</option>)}
-                </select>
+                <SlateSelect variant="inline" value={baseKey} onChange={(v) => v && setCmpBase(v)} ariaLabel="Escenario base" minWidth={180} align="right"
+                  options={approvedKeys.map((k) => ({ value: k, label: scenarioLabel(k) }))} />
               </span>
             )}
-          </button>
+          </div>
           {cmpOpen && (
             <div className="border-t border-slate-100 px-4 py-2">
               {cmp.length === 0 && <p className="py-2 text-[12.5px] text-slate-500">Sin diferencias.</p>}
@@ -468,23 +471,21 @@ export default function PersonalPage() {
           {headerOpen && (
             <div className="grid grid-cols-[100px_repeat(3,minmax(0,1fr))_110px] gap-4 border-t border-slate-100 px-4 py-4">
               <label><span className={LABEL}>Año</span>
-                <select disabled={ro} value={h.year} onChange={(e) => setHeader({ year: Number(e.target.value) })} className={BOX}>
-                  {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - 1 + i).map((y) => <option key={y} value={y}>{y}</option>)}
-                </select>
+                <SlateSelect variant="field" className="w-full" disabled={ro} value={String(h.year)} onChange={(v) => v && setHeader({ year: Number(v) })} ariaLabel="Año"
+                  options={Array.from({ length: 6 }, (_, i) => String(new Date().getFullYear() - 1 + i)).map((y) => ({ value: y, label: y }))} />
               </label>
               {PHASES.map((p) => (
                 <div key={p}>
                   <span className={LABEL}>{PHASE_LABEL[p]}</span>
                   <div className="flex gap-2">
-                    <input type="date" disabled={ro} value={h.phases[p].start || ""} onChange={(e) => setHeader({ phases: { ...h.phases, [p]: { ...h.phases[p], start: e.target.value || null } } })} aria-label={`Inicio de ${PHASE_LABEL[p]}`} className={`${BOX} min-w-0 flex-1`} />
+                    <SlateDate disabled={ro} value={h.phases[p].start || ""} onChange={(v) => setHeader({ phases: { ...h.phases, [p]: { ...h.phases[p], start: v || null } } })} ariaLabel={`Inicio de ${PHASE_LABEL[p]}`} placeholder="Inicio" className="min-w-0 flex-1" />
                     <div className="w-[130px]"><ExprInput value={h.phases[p].weeks} onChange={(v) => setHeader({ phases: { ...h.phases, [p]: { ...h.phases[p], weeks: v } } })} values={shown.values} onCreateGlobal={askGlobal} disabled={ro} placeholder="Semanas" ariaLabel={`Semanas de ${PHASE_LABEL[p]}`} className="h-8 rounded-md border border-slate-200 bg-white" /></div>
                   </div>
                 </div>
               ))}
               <label><span className={LABEL}>Jornadas / semana</span>
-                <select disabled={ro} value={h.daysPerWeek} onChange={(e) => setHeader({ daysPerWeek: Number(e.target.value) })} className={BOX}>
-                  {[5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
+                <SlateSelect variant="field" className="w-full" disabled={ro} value={String(h.daysPerWeek)} onChange={(v) => v && setHeader({ daysPerWeek: Number(v) })} ariaLabel="Días por semana"
+                  options={["5", "6", "7"].map((n) => ({ value: n, label: `${n} días` }))} />
               </label>
               <div className="col-span-5">
                 <span className={LABEL}>Subidas de convenio</span>
@@ -493,7 +494,7 @@ export default function PersonalPage() {
                     <span key={r.id} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 text-[12px] text-slate-600">
                       <div className="w-14"><ExprInput value={r.pct} onChange={(v) => setHeader({ raises: h.raises.map((x, j) => (j === i ? { ...x, pct: v } : x)) })} values={shown.values} disabled={ro} ariaLabel="Porcentaje" /></div>
                       % desde
-                      <input type="date" disabled={ro} value={r.from} onChange={(e) => setHeader({ raises: h.raises.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)) })} className="rounded border border-slate-200 px-1.5 py-0.5 text-[12px]" />
+                      <SlateDate variant="cell" className="!w-auto" disabled={ro} value={r.from} onChange={(v) => v && setHeader({ raises: h.raises.map((x, j) => (j === i ? { ...x, from: v } : x)) })} ariaLabel="Desde" />
                       {!ro && <button onClick={() => setHeader({ raises: h.raises.filter((_, j) => j !== i) })} aria-label="Quitar" className="text-slate-400 hover:text-slate-800"><X size={12} /></button>}
                     </span>
                   ))}

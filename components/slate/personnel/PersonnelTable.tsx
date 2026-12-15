@@ -4,6 +4,7 @@
 // capítulo o cuenta, con total por fila y por grupo y fila de totales al pie.
 // Las celdas calculadas explican de dónde salen al pasar el ratón.
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { Fragment } from "react";
 import { AlertTriangle, ChevronRight, Plus } from "lucide-react";
 import {
@@ -63,18 +64,18 @@ export default function PersonnelTable({ rows, results, header, values, grupoRul
       <table className="w-full min-w-[1120px] table-fixed border-collapse text-[12px] [&_tbody_tr:hover]:bg-[#FAFAF9]">
         <thead>
           <tr>
-            <th className={`${TH} w-[74px]`}>Cuenta</th>
+            <th className={`${TH} w-[72px]`}>Cuenta</th>
             <th className={TH}>Puesto</th>
-            <th className={`${TH} w-[118px]`}>Nombre</th>
-            <th className={`${TH} w-[86px]`} title="Régimen y grupo de cotización">Cotiza</th>
-            <th className={`${TH} w-[62px]`}>Por</th>
-            <th className={`${TH} w-[76px] text-right`}>Tarifa</th>
-            <th className={`${TH} w-[140px]`}>Cuándo</th>
-            <th className={`${TH} w-[98px] text-right`}>Salario</th>
-            <th className={`${TH} w-[114px] text-right`}>Seg. Social</th>
-            <th className={`${TH} w-[96px] text-right`} title="Horas extra y complementos">Extras</th>
-            <th className={`${TH} w-[104px] text-right`}>Total</th>
-            <th className={`${TH} w-[28px]`}></th>
+            <th className={`${TH} w-[120px]`}>Nombre</th>
+            <th className={`${TH} w-[96px]`} title="Régimen y grupo de cotización">Cotiza</th>
+            <th className={`${TH} w-[76px]`}>Por</th>
+            <th className={`${TH} w-[70px] text-right`}>Tarifa</th>
+            <th className={`${TH} w-[150px]`}>Cuándo</th>
+            <th className={`${TH} w-[90px] text-right`}>Salario</th>
+            <th className={`${TH} w-[90px] text-right`}>Seg. Social</th>
+            <th className={`${TH} w-[80px] text-right`} title="Horas extra y complementos">Extras</th>
+            <th className={`${TH} w-[96px] text-right`}>Total</th>
+            <th className={`${TH} w-[26px]`}></th>
           </tr>
         </thead>
         <tbody>
@@ -98,19 +99,17 @@ export default function PersonnelTable({ rows, results, header, values, grupoRul
                       <td className={TD}><input disabled={readOnly} value={row.description} title={row.description} onChange={(e) => set({ description: e.target.value })} aria-label="Puesto" className={IN} placeholder="Puesto" /></td>
                       <td className={TD}><input disabled={readOnly} value={row.name} onChange={(e) => set({ name: e.target.value })} aria-label="Nombre" className={IN} placeholder="—" /></td>
                       <td className={TD}>
-                        <select disabled={readOnly} value={`${row.regime}:${row.grupoAuto ? "auto" : row.grupo}`}
-                          onChange={(e) => { const [rg, g] = e.target.value.split(":"); set({ regime: rg as PersonnelRow["regime"], ...(g === "auto" ? { grupoAuto: true } : { grupoAuto: false, grupo: Number(g) }) }); }}
-                          aria-label="Régimen y grupo de cotización" title={`${row.regime === "artista" ? "Artistas" : "Régimen General"}, grupo ${r?.grupo ?? row.grupo}${row.grupoAuto ? " (deducido del puesto)" : ""}`} className={`${IN} cursor-pointer appearance-none`}>
-                          {(["artista", "general"] as const).map((rg) => [
-                            <option key={`${rg}auto`} value={`${rg}:auto`}>{rg === "artista" ? "Art." : "Gral."} auto {guessGrupo(row.description, grupoRules)}</option>,
-                            ...Array.from({ length: 11 }, (_, i) => <option key={`${rg}${i}`} value={`${rg}:${i + 1}`}>{rg === "artista" ? "Art." : "Gral."} {i + 1}</option>),
-                          ])}
-                        </select>
+                        <SlateSelect variant="cell" disabled={readOnly} value={`${row.regime}:${row.grupoAuto ? "auto" : row.grupo}`} minWidth={200}
+                          onChange={(v) => { if (!v) return; const [rg, g] = v.split(":"); set({ regime: rg as PersonnelRow["regime"], ...(g === "auto" ? { grupoAuto: true } : { grupoAuto: false, grupo: Number(g) }) }); }}
+                          ariaLabel="Régimen y grupo de cotización"
+                          options={(["artista", "general"] as const).flatMap((rg) => [
+                            { value: `${rg}:auto`, label: `${rg === "artista" ? "Art." : "Gral."} ${guessGrupo(row.description, grupoRules)} auto`, hint: rg === "artista" ? "Artistas" : "General" },
+                            ...Array.from({ length: 11 }, (_, i) => ({ value: `${rg}:${i + 1}`, label: `${rg === "artista" ? "Art." : "Gral."} ${i + 1}` })),
+                          ])} />
                       </td>
                       <td className={TD}>
-                        <select disabled={readOnly || row.mode === "daily"} value={row.rateType} onChange={(e) => set({ rateType: e.target.value as RateType })} aria-label="Tarifa por" className={`${IN} cursor-pointer appearance-none`}>
-                          {(Object.keys(RATE_LABEL) as RateType[]).map((k) => <option key={k} value={k}>{RATE_LABEL[k]}</option>)}
-                        </select>
+                        <SlateSelect variant="cell" disabled={readOnly || row.mode === "daily"} value={row.rateType} onChange={(v) => v && set({ rateType: v as RateType })} ariaLabel="Tarifa por" minWidth={140}
+                          options={(Object.keys(RATE_LABEL) as RateType[]).map((k) => ({ value: k, label: RATE_LABEL[k] }))} />
                       </td>
                       <td className={TD}><ExprInput value={row.rate} onChange={(v) => set({ rate: v })} values={values} onCreateGlobal={onCreateGlobal} disabled={readOnly} ariaLabel="Tarifa" className={EXPR} /></td>
                       <td className={TD}>

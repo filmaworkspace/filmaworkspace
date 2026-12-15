@@ -4,6 +4,7 @@
 // cumple se queda el importe) y la diferencia con lo que ya hay antes de
 // enviar.
 
+import { SlateSelect } from "@/components/slate/SlateSelect";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Plus, Send, Trash2 } from "lucide-react";
 import { PHASES, PHASE_SHORT, type ExtraConcept, type PersonnelRow } from "@/lib/slate/personnel";
@@ -81,13 +82,11 @@ export default function SendPanel({ rules, onRules, concepts, rows, plan, diff, 
           <p className="text-[12px] font-semibold text-slate-900">Reglas de destino</p>
           <span className="text-[11.5px] text-slate-500">De arriba abajo: cada importe va con la primera regla que cumple. Cuenta admite prefijos separados por coma y «!» para excluir.</span>
           {!locked && (
-            <select value="" onChange={(e) => {
-              const p = e.target.value as RoutePreset;
-              if (p && window.confirm(`¿Sustituir las reglas por «${PRESET_LABEL[p]}»?`)) onRules(presetRoutes(p));
-            }} className="ml-auto h-7 cursor-pointer border border-slate-300 bg-white px-2 text-[12px] text-slate-700" aria-label="Cargar plantilla de reglas">
-              <option value="">Cargar plantilla…</option>
-              {(Object.keys(PRESET_LABEL) as RoutePreset[]).map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
-            </select>
+            <div className="ml-auto">
+              <SlateSelect variant="field" value="" placeholder="Cargar plantilla" align="right" minWidth={220} ariaLabel="Cargar plantilla de reglas"
+                onChange={(v) => { const p = v as RoutePreset; if (p && window.confirm(`¿Sustituir las reglas por «${PRESET_LABEL[p]}»?`)) onRules(presetRoutes(p)); }}
+                options={(Object.keys(PRESET_LABEL) as RoutePreset[]).map((p) => ({ value: p, label: PRESET_LABEL[p] }))} />
+            </div>
           )}
         </div>
         <div className="overflow-x-auto border border-slate-300 bg-white">
@@ -125,19 +124,16 @@ export default function SendPanel({ rules, onRules, concepts, rows, plan, diff, 
                   <td className={TD}><input disabled={locked} value={r.account} onChange={(e) => set(r.id, { account: e.target.value })} placeholder="Todas" className={`${IN} font-mono`} aria-label="Cuenta" /></td>
                   <td className={TD}><input disabled={locked} value={r.group} onChange={(e) => set(r.id, { group: e.target.value })} placeholder="Todos" className={IN} aria-label="Grupo" /></td>
                   <td className={TD}>
-                    <select disabled={locked} value={r.regime} onChange={(e) => set(r.id, { regime: e.target.value as RouteRule["regime"] })} className={`${IN} cursor-pointer`} aria-label="Régimen">
-                      <option value="">Todos</option><option value="artista">Artistas</option><option value="general">General</option>
-                    </select>
+                    <SlateSelect variant="cell" disabled={locked} value={r.regime || "*"} onChange={(v) => set(r.id, { regime: (v === "*" ? "" : v) as RouteRule["regime"] })} ariaLabel="Régimen" minWidth={140}
+                      options={[{ value: "*", label: "Todos" }, { value: "artista", label: "Artistas" }, { value: "general", label: "General" }]} />
                   </td>
                   <td className={TD}>
-                    <select disabled={locked} value={r.phase} onChange={(e) => set(r.id, { phase: e.target.value as RouteRule["phase"] })} className={`${IN} cursor-pointer`} aria-label="Fase">
-                      <option value="">Todas</option>{PHASES.map((p) => <option key={p} value={p}>{PHASE_SHORT[p]}</option>)}
-                    </select>
+                    <SlateSelect variant="cell" disabled={locked} value={r.phase || "*"} onChange={(v) => set(r.id, { phase: (v === "*" ? "" : v) as RouteRule["phase"] })} ariaLabel="Fase" minWidth={140}
+                      options={[{ value: "*", label: "Todas" }, ...PHASES.map((p) => ({ value: p, label: PHASE_SHORT[p] }))]} />
                   </td>
                   <td className={TD}>
-                    <select disabled={locked} value={r.target} onChange={(e) => set(r.id, { target: e.target.value as RouteTarget })} className={`${IN} cursor-pointer`} aria-label="Destino">
-                      {(Object.keys(TARGET_LABEL) as RouteTarget[]).map((t) => <option key={t} value={t}>{TARGET_LABEL[t]}</option>)}
-                    </select>
+                    <SlateSelect variant="cell" disabled={locked} value={r.target} onChange={(v) => v && set(r.id, { target: v as RouteTarget })} ariaLabel="Destino" minWidth={200}
+                      options={(Object.keys(TARGET_LABEL) as RouteTarget[]).map((t) => ({ value: t, label: TARGET_LABEL[t] }))} />
                   </td>
                   <td className={TD}>
                     {r.target === "row" || r.target === "fringe"
