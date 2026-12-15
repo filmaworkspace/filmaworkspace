@@ -8,7 +8,8 @@
 import { addDoc, collection, doc, getDoc, increment, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { BudgetingAccount, BudgetingDetailLine, BudgetingFringe, BudgetingSubchapter } from "@/lib/budgeting";
-import { accountOf, chapterOf, type PlannedLine, type SsTemplate } from "@/lib/slate/personnel";
+import { accountOf, chapterOf } from "@/lib/slate/personnel";
+import type { PlannedLine } from "@/lib/slate/personnelRoutes";
 
 export interface BudgetStructure {
   chapters: BudgetingAccount[];
@@ -54,15 +55,27 @@ export function computeSendDiff(plan: PlannedLine[], s: BudgetStructure): DiffIt
   for (const p of plan) codeCount.set(p.code, (codeCount.get(p.code) || 0) + 1);
   const adopted = new Set<string>();
   const out: DiffItem[] = [];
+  // Líneas enviadas con una clave que ya no existe (se cambiaron las reglas):
+  // si el código coincide con una sola línea del plan, se reutilizan.
+  const planKeys = new Set(plan.map((p) => p.key));
+  const orphansByCode = new Map<string, string[]>();
+  for (const [key, have] of linked) if (!planKeys.has(key)) orphansByCode.set(have.line.code, [...(orphansByCode.get(have.line.code) || []), key]);
+  const rekeyed = new Set<string>();
 
   for (const p of plan) {
-    const have = linked.get(p.key);
+    let have = linked.get(p.key);
+    if (!have) {
+      // Con varias líneas del plan en el mismo código, solo si coincide la descripción.
+      const unique = codeCount.get(p.code) === 1;
+      const orphan = (orphansByCode.get(p.code) || []).find((k) => !rekeyed.has(k) && (unique || linked.get(k)!.line.description === p.description));
+      if (orphan) { rekeyed.add(orphan); have = linked.get(orphan); }
+    }
     if (have) {
       const l = have.line;
       const detached = l.personnelSent != null && !near(l.total, l.personnelSent);
       const wantFringe = p.fringePct != null ? personnelFringeId(p.fringePct) : null;
       const hasFringe = (l.fringeIds || []).find((id) => id.startsWith("pers_")) || null;
-      const same = near(l.total, p.total) && near(l.units, p.units) && near(l.rate, p.rate) && l.code === p.code && wantFringe === hasFringe;
+      const same = l.personnelKey === p.key && near(l.total, p.total) && near(l.units, p.units) && near(l.rate, p.rate) && l.code === p.code && wantFringe === hasFringe;
       out.push({ key: p.key, status: detached ? "detached" : same ? "same" : "update", code: p.code, description: p.description, before: l.total || 0, after: p.total, planned: p, chapterId: have.chapterId, subId: have.subId, line: l });
       continue;
     }
@@ -87,7 +100,7 @@ export function computeSendDiff(plan: PlannedLine[], s: BudgetStructure): DiffIt
   }
   const planned = new Set(plan.map((p) => p.key));
   for (const [key, have] of linked) {
-    if (planned.has(key)) continue;
+    if (planned.has(key) || rekeyed.has(key)) continue;
     out.push({ key, status: "remove", code: have.line.code, description: have.line.description, before: have.line.total || 0, after: 0, chapterId: have.chapterId, subId: have.subId, line: have.line });
   }
   return out.sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true }) || a.key.localeCompare(b.key));
@@ -96,10 +109,10 @@ export function computeSendDiff(plan: PlannedLine[], s: BudgetStructure): DiffIt
 /** Cambios que faltan por enviar (sin contar las desvinculadas, que no se tocan). */
 export const pendingCount = (diff: DiffItem[]) => diff.filter((d) => d.status !== "same" && d.status !== "detached").length;
 
-const CHAPTER_LABEL: Record<string, string> = { ss: "Seguros y cargas sociales", overtime: "Personal técnico", dietas: "Dietas y comidas", comidasPrep: "Dietas y comidas", comidasPost: "Dietas y comidas", kmCoche: "Transportes", salary: "Personal" };
-const SUB_LABEL: Record<string, string> = { ss: "Cargas sociales", overtime: "Horas extra", dietas: "Dietas", comidasPrep: "Comidas", comidasPost: "Comidas", kmCoche: "Desplazamientos", salary: "Personal" };
+const CHAPTER_LABEL: Record<string, string> = { ss: "Seguros y cargas sociales", ss_overtime: "Seguros y cargas sociales", overtime: "Personal técnico", salary: "Personal" };
+const SUB_LABEL: Record<string, string> = { ss: "Cargas sociales", ss_overtime: "Cargas sociales", overtime: "Horas extra", salary: "Personal" };
 
-export async function applySend(draftId: string, diff: DiffItem[], opts: { relink: Set<string>; template: SsTemplate; fringes: BudgetingFringe[]; structure: BudgetStructure }): Promise<number> {
+export async function applySend(draftId: string, diff: DiffItem[], opts: { relink: Set<string>; fringes: BudgetingFringe[]; structure: BudgetStructure }): Promise<number> {
   const base = `budgetingDrafts/${draftId}/accounts`;
   const chapterIds = new Map(opts.structure.chapters.map((c) => [c.code, c.id]));
   const subIds = new Map<string, { chapterId: string; subId: string }>();
@@ -109,7 +122,7 @@ export async function applySend(draftId: string, diff: DiffItem[], opts: { relin
 
   // Fringes de SS efectiva (plantilla «fringes»).
   const wanted = new Map<string, number>();
-  if (opts.template === "fringes") for (const d of diff) if (d.planned?.fringePct != null) wanted.set(personnelFringeId(d.planned.fringePct), d.planned.fringePct);
+  for (const d of diff) if (d.planned?.fringePct != null) wanted.set(personnelFringeId(d.planned.fringePct), d.planned.fringePct);
   const nextFringes: BudgetingFringe[] = [
     ...opts.fringes.filter((f) => !f.fromPersonnel),
     ...[...wanted].sort((a, b) => a[1] - b[1]).map(([id, pct]) => ({ id, code: `SS${pct.toFixed(2)}`, label: `Seguridad Social efectiva ${pct.toLocaleString("es-ES", { minimumFractionDigits: 2 })} %`, type: "percent" as const, percent: pct, scope: "subchapter" as const, fromPersonnel: true })),
@@ -117,7 +130,7 @@ export async function applySend(draftId: string, diff: DiffItem[], opts: { relin
   const fringesChanged = JSON.stringify(nextFringes) !== JSON.stringify(opts.fringes);
   if (fringesChanged) await updateDoc(doc(db, "budgetingDrafts", draftId), { fringes: nextFringes, updatedAt: serverTimestamp() });
 
-  const ensureSub = async (code: string, concept: string): Promise<{ chapterId: string; subId: string }> => {
+  const ensureSub = async (code: string, concept: string, label: string): Promise<{ chapterId: string; subId: string }> => {
     const subCode = accountOf(code);
     const have = subIds.get(subCode);
     if (have) return have;
@@ -127,12 +140,12 @@ export async function applySend(draftId: string, diff: DiffItem[], opts: { relin
       // En su sitio por código: justo después del capítulo anterior.
       const prev = [...opts.structure.chapters].filter((c) => c.code.localeCompare(chCode, "es", { numeric: true }) < 0).sort((a, b) => (a.order || 0) - (b.order || 0)).at(-1);
       const order = prev ? (prev.order || 0) + 0.5 : ++chOrder;
-      const ref = await addDoc(collection(db, base), { code: chCode, description: CHAPTER_LABEL[concept] || `Capítulo ${chCode}`, category: null, createdAt: serverTimestamp(), order });
+      const ref = await addDoc(collection(db, base), { code: chCode, description: CHAPTER_LABEL[concept] || label || `Capítulo ${chCode}`, category: null, createdAt: serverTimestamp(), order });
       chapterId = ref.id;
       chapterIds.set(chCode, chapterId);
     }
     const subs = opts.structure.subsByChapter[chapterId] || [];
-    const ref = await addDoc(collection(db, `${base}/${chapterId}/subchapters`), { code: subCode, description: SUB_LABEL[concept] || "Personal", createdAt: serverTimestamp(), order: maxOrder(subs) + 1 });
+    const ref = await addDoc(collection(db, `${base}/${chapterId}/subchapters`), { code: subCode, description: SUB_LABEL[concept] || label || "Personal", createdAt: serverTimestamp(), order: maxOrder(subs) + 1 });
     const v = { chapterId, subId: ref.id };
     subIds.set(subCode, v);
     return v;
@@ -166,7 +179,7 @@ export async function applySend(draftId: string, diff: DiffItem[], opts: { relin
       }
     } else {
       const p = d.planned!;
-      const fringeId = p.fringePct != null && opts.template === "fringes" ? personnelFringeId(p.fringePct) : null;
+      const fringeId = p.fringePct != null ? personnelFringeId(p.fringePct) : null;
       const keepFringes = (d.line?.fringeIds || []).filter((id) => !id.startsWith("pers_"));
       const fields = {
         code: p.code, description: d.line && d.status === "adopt" ? d.line.description || p.description : p.description,
@@ -181,7 +194,7 @@ export async function applySend(draftId: string, diff: DiffItem[], opts: { relin
         route(d.line, p.total - (d.line.total || 0));
       } else {
         await flush();
-        const t = d.createSub || !d.subId || !d.chapterId ? await ensureSub(p.code, p.concept) : { chapterId: d.chapterId, subId: d.subId };
+        const t = d.createSub || !d.subId || !d.chapterId ? await ensureSub(p.code, p.concept, p.description) : { chapterId: d.chapterId, subId: d.subId };
         batch.set(doc(collection(db, `${base}/${t.chapterId}/subchapters/${t.subId}/detailLines`)), { ...fields, notes: "", routedTo: null, createdAt: serverTimestamp(), order: nextOrder(t.subId) });
       }
       pending++; written++;

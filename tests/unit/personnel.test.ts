@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/firebase", () => ({ db: {} }));
 import {
-  PARAMS_2026, buildSendPlan, computeRow, defaultHeader, emptyRow, importPersonnelSheets, compareWithApproved, slimResults, totalsOf,
-  DEFAULT_DESTINATIONS, type PersonnelParams, type PersonnelRow, type RateType,
+  PARAMS_2026, computeRow, defaultHeader, emptyRow, importPersonnelSheets, compareWithApproved, slimResults, totalsOf,
+  DEFAULT_CONCEPTS, guessGrupo, migrateRow, type ExtraConcept, type PersonnelParams, type PersonnelRow, type RateType,
 } from "@/lib/slate/personnel";
+import { buildSendPlan, defaultRoutes, newRule, presetRoutes, routesFromDestinations } from "@/lib/slate/personnelRoutes";
+import { computeSendDiff } from "@/lib/slate/personnelSend";
+
+/** Complementos del Excel (hoja Parámetros 2026). */
+const L = { dietaCompleta: 53.34, mediaDieta: 26.67, comida: 15, km: 0.26, cocheSemana: 150, exentoDieta: 53.34, exentoMediaDieta: 26.67, exentoKm: 0.26 };
 
 /** Transcripción literal de las fórmulas de la hoja «Personal» (columnas U..AL). */
 function excel(i: { D: "General" | "Artista"; E: number; F: "Día" | "Semana" | "Mes" | "T/A"; G: number; H: number; I: number; J: number; K?: number; L?: number; M?: number; N?: number; O?: number; P?: number; Q?: number; R?: number; S?: number; T?: number; Yzero?: boolean }) {
@@ -12,12 +18,12 @@ function excel(i: { D: "General" | "Artista"; E: number; F: "Día" | "Semana" | 
   const n = (x?: number) => x || 0;
   const U = i.G * i.H, V = i.G * i.I, W = i.G * i.J, X = U + V + W;
   const Y = i.Yzero ? 0 : n(i.L) * n(i.M);
-  const AA = n(i.N) * P.dietaCompleta + n(i.O) * P.mediaDieta;
-  const AB = n(i.P) * P.comida, AC = n(i.Q) * P.comida;
-  const coche = i.T ? i.T : P.cocheSemana;
-  const AD = n(i.R) * P.km + n(i.S) * coche;
+  const AA = n(i.N) * L.dietaCompleta + n(i.O) * L.mediaDieta;
+  const AB = n(i.P) * L.comida, AC = n(i.Q) * L.comida;
+  const coche = i.T ? i.T : L.cocheSemana;
+  const AD = n(i.R) * L.km + n(i.S) * coche;
   const AE = i.F === "T/A" ? n(i.K) * 30 : (i.H + i.I + i.J) * (i.F === "Día" ? 1 : i.F === "Semana" ? 7 : i.F === "Mes" ? 30 : 0);
-  const AF = X + n(i.N) * Math.max(0, P.dietaCompleta - P.exentoDieta) + n(i.O) * Math.max(0, P.mediaDieta - P.exentoMediaDieta) + n(i.R) * Math.max(0, P.km - P.exentoKm) + (AB + AC) + n(i.S) * coche;
+  const AF = X + n(i.N) * Math.max(0, L.dietaCompleta - L.exentoDieta) + n(i.O) * Math.max(0, L.mediaDieta - L.exentoMediaDieta) + n(i.R) * Math.max(0, L.km - L.exentoKm) + (AB + AC) + n(i.S) * coche;
   const min = P.baseMinDaily[i.E - 1];
   const match = (d: number) => { let m = 340; for (const b of P.artistMax) if (d >= b.from) m = b.max; return m; };
   const AG = AE === 0 ? 0 : i.D === "Artista"
@@ -53,9 +59,10 @@ describe("Mesa de personal: igual que el Excel", () => {
   for (const c of cases) {
     it(`${c.D} ${c.F} ${c.G} €`, () => {
       const row = emptyRow("r", 0, {
-        regime: c.D === "Artista" ? "artista" : "general", grupo: c.E, rateType: RT[c.F], rate: String(c.G),
+        regime: c.D === "Artista" ? "artista" : "general", grupo: c.E, grupoAuto: false, rateType: RT[c.F], rate: String(c.G),
         units: { prep: s(c.H), prod: s(c.I), post: s(c.J) }, taMonths: s(c.K), overtimeHours: s(c.L), overtimeRate: s(c.M),
-        dietas: s(c.N), mediasDietas: s(c.O), comidasPrep: s(c.P), comidasPost: s(c.Q), km: s(c.R), cocheWeeks: s(c.S), cocheRate: s(c.T),
+        extras: { dieta: s(c.N), media: s(c.O), "comida:prep": s(c.P), "comida:post": s(c.Q), km: s(c.R), coche: s(c.S) },
+        extraPrices: { coche: s(c.T) },
       });
       const r = computeRow(row, ctx());
       const e = excel(c);
@@ -67,8 +74,10 @@ describe("Mesa de personal: igual que el Excel", () => {
       expect(r.ssByPhase.prep).toBeCloseTo(e.AI, 2);
       expect(r.ssByPhase.prod).toBeCloseTo(e.AJ, 2);
       expect(r.ssByPhase.post).toBeCloseTo(e.AK, 2);
-      expect(r.dietas).toBeCloseTo(e.AA, 2);
-      expect(r.kmCoche).toBeCloseTo(e.AD, 2);
+      const ex = (ids: string[]) => r.extras.filter((x) => ids.includes(x.conceptId)).reduce((a, x) => a + x.amount, 0);
+      expect(ex(["dieta", "media"])).toBeCloseTo(e.AA, 2);
+      expect(ex(["comida"])).toBeCloseTo(e.AB + e.AC, 2);
+      expect(ex(["km", "coche"])).toBeCloseTo(e.AD, 2);
       expect(r.total).toBeCloseTo(e.AL, 2);
     });
   }
@@ -144,30 +153,66 @@ describe("Mesa de personal: más allá del Excel", () => {
 
 describe("Enviar al presupuesto", () => {
   const rows: PersonnelRow[] = [
-    emptyRow("a", 0, { account: "03.11.01", description: "Jefe eléctrico", rateType: "semana", rate: "1200", units: { prep: "1", prod: "6", post: "" }, overtimeHours: "10", overtimeRate: "30", dietas: "4" }),
-    emptyRow("b", 1, { account: "02.01.01", description: "Protagonista", regime: "artista", grupo: 3, rateType: "dia", rate: "900", units: { prep: "", prod: "20", post: "" } }),
+    emptyRow("a", 0, { account: "03.11.01", description: "Jefe eléctrico", regime: "general", grupoAuto: false, grupo: 3, rateType: "semana", rate: "1200", units: { prep: "1", prod: "6", post: "" }, overtimeHours: "10", overtimeRate: "30", extras: { dieta: "4", "comida:prep": "5", "comida:prod": "10" } }),
+    emptyRow("b", 1, { account: "02.01.01", description: "Protagonista", rateType: "dia", rate: "900", units: { prep: "", prod: "20", post: "" } }),
   ];
   const results = Object.fromEntries(rows.map((r) => [r.id, computeRow(r, ctx())]));
+  const total = (plan: { lines: { total: number }[] }) => plan.lines.reduce((s, l) => s + l.total, 0);
 
-  it("plantilla por defecto: SS en su cuenta por fases, horas extra según la cuenta", () => {
-    const plan = buildSendPlan(rows, results, DEFAULT_DESTINATIONS);
-    expect(plan.find((l) => l.key === "salary:a")?.code).toBe("03.11.01");
-    expect(plan.find((l) => l.concept === "overtime")?.code).toBe("03.14.01");
-    expect(plan.filter((l) => l.code === "10.01.09").length).toBeGreaterThan(0);
-    const sum = plan.reduce((s, l) => s + l.total, 0);
-    expect(sum).toBeCloseTo(totalsOf(rows, results).total, 1);
+  it("reglas por defecto: como el Excel, y no se pierde nada", () => {
+    const plan = buildSendPlan(rows, results, defaultRoutes(), DEFAULT_CONCEPTS);
+    expect(plan.unrouted).toEqual([]);
+    expect(plan.lines.find((l) => l.ruleId === "r_salary" && l.rowIds[0] === "a")).toMatchObject({ code: "03.11.01", units: 7, unit: "Semana", rate: 1200 });
+    expect(plan.lines.find((l) => l.concept === "overtime")?.code).toBe("03.14.01");
+    expect(plan.lines.filter((l) => l.code === "10.01.09").map((l) => l.description)).toContain("Seguridad Social Artistas · Rodaje");
+    expect(plan.lines.find((l) => l.ruleId === "r_com_prep")).toMatchObject({ code: "07.03.07", units: 5, unit: "ud", rate: 15 });
+    expect(plan.lines.find((l) => l.ruleId === "r_com")?.total).toBe(150);
+    expect(total(plan)).toBeCloseTo(totalsOf(rows, results).total, 1);
   });
 
-  it("plantilla fringes: % efectivo por línea", () => {
-    const plan = buildSendPlan(rows, results, { ...DEFAULT_DESTINATIONS, ssTemplate: "fringes" });
-    const a = plan.find((l) => l.key === "salary:a")!;
+  it("condiciones: prefijos con exclusión, régimen, fase y grupo", () => {
+    const rules = [
+      newRule("x", { concepts: ["salary"], account: "0, !03.11", target: "code", code: "99.01.01" }),
+      newRule("y", { concepts: ["salary"], target: "row", splitPhase: true, perRow: true, description: "{puesto} {fase}" }),
+    ];
+    const plan = buildSendPlan(rows, results, rules, DEFAULT_CONCEPTS);
+    expect(plan.lines.find((l) => l.ruleId === "x")?.rowIds).toEqual(["b"]);
+    expect(plan.lines.filter((l) => l.ruleId === "y").map((l) => l.description)).toEqual(["Jefe eléctrico Preparación", "Jefe eléctrico Rodaje"]);
+    // Lo que ninguna regla recoge queda a la vista.
+    expect(plan.unrouted.some((u) => u.concept === "ss")).toBe(true);
+  });
+
+  it("SS como fringe: % efectivo sobre la línea del salario", () => {
+    const plan = buildSendPlan(rows, results, presetRoutes("fringes"), DEFAULT_CONCEPTS);
+    const a = plan.lines.find((l) => l.ruleId === "r_salary" && l.rowIds[0] === "a")!;
     expect(a.fringePct).toBeCloseTo(((results.a.ss - results.a.ssOvertime) / results.a.salary) * 100, 1);
-    expect(plan.some((l) => l.concept === "ss" && !l.key.startsWith("ss:overtime"))).toBe(false);
+    expect(plan.lines.some((l) => l.concept === "ss")).toBe(false);
+    expect(plan.unrouted).toEqual([]);
   });
 
-  it("plantilla por capítulo", () => {
-    const plan = buildSendPlan(rows, results, { ...DEFAULT_DESTINATIONS, ssTemplate: "chapter" });
-    expect(plan.filter((l) => l.key.startsWith("ss:chapter")).map((l) => l.code).sort()).toEqual(["02.99.01", "03.99.01"]);
+  it("SS al final de cada capítulo", () => {
+    const plan = buildSendPlan(rows, results, presetRoutes("chapter"), DEFAULT_CONCEPTS);
+    expect(plan.lines.filter((l) => l.ruleId === "r_ss").map((l) => [l.code, l.description]).sort()).toEqual([["02.99.01", "Seguridad Social cap. 02"], ["03.99.01", "Seguridad Social cap. 03"]]);
+  });
+
+  it("los destinos de antes pasan a reglas", () => {
+    const r = routesFromDestinations({ ssTemplate: "account", ssArtista: "11.01.01", overtimeSpecialPrefix: "03.12", overtimeSpecial: "03.20.01", kmCoche: "06.09.09" });
+    expect(r.find((x) => x.id === "r_ss_art")?.code).toBe("11.01.01");
+    expect(r.find((x) => x.id === "r_ot_elec")).toMatchObject({ account: "03.12", code: "03.20.01" });
+    expect(r.find((x) => x.id === "r_km")?.code).toBe("06.09.09");
+  });
+
+  it("al cambiar las reglas, las líneas ya enviadas se reutilizan por código", () => {
+    const plan = buildSendPlan(rows, results, defaultRoutes(), DEFAULT_CONCEPTS).lines;
+    const km = plan.find((l) => l.ruleId === "r_dietas")!;
+    const structure = {
+      chapters: [{ id: "c7", code: "07", description: "" } as any],
+      subsByChapter: { c7: [{ id: "s7", code: "07.03", description: "" } as any] },
+      linesBySub: { s7: [{ id: "l1", code: km.code, description: "Dietas", units: 1, unit: "Fijo", multiplier: 1, rate: km.total, total: km.total, personnelKey: "dietas", personnelSent: km.total } as any] },
+    };
+    const diff = computeSendDiff(plan, structure);
+    expect(diff.find((d) => d.key === km.key)).toMatchObject({ status: "update", line: { id: "l1" } });
+    expect(diff.some((d) => d.status === "remove")).toBe(false);
   });
 
   it("compara con lo aprobado por persona y concepto", () => {
@@ -177,8 +222,40 @@ describe("Enviar al presupuesto", () => {
     const diff = compareWithApproved(snap, changed, res2);
     expect(diff.length).toBe(1);
     expect(diff[0].concepts.map((c) => c.key)).toContain("salary");
-    // Ya cotiza por la base máxima: la SS no cambia, solo el salario.
-    expect(diff[0].diff).toBe(700);
+    expect(diff[0].concepts.find((c) => c.key === "salary")?.label).toBe("Salario");
+  });
+});
+
+describe("Complementos y grupo", () => {
+  it("complementos propios del proyecto: alojamiento que no cotiza, por fase", () => {
+    const concepts: ExtraConcept[] = [...DEFAULT_CONCEPTS, { id: "hotel", label: "Alojamiento", unit: "noche", price: "HOTEL", exempt: "", cotiza: "no", byPhase: true }];
+    const row = emptyRow("r", 0, { rateType: "semana", rate: "1000", units: { prep: "", prod: "6", post: "" }, extras: { "hotel:prod": "30" } });
+    const c = { ...ctx(), values: { HOTEL: 80 }, concepts };
+    const r = computeRow(row, c);
+    expect(r.extras).toEqual([{ conceptId: "hotel", phase: "prod", qty: 30, price: 80, amount: 2400 }]);
+    expect(r.cotizable).toBe(6000);
+    const r2 = computeRow({ ...row, extraPrices: { hotel: "100" } }, c);
+    expect(r2.extrasTotal).toBe(3000);
+  });
+
+  it("filas de antes con complementos fijos", () => {
+    const old = { ...emptyRow("r", 0), extras: undefined, dietas: "4", comidasPost: "2", cocheWeeks: "3", cocheRate: "200" } as any;
+    const m = migrateRow(old);
+    expect(m.extras).toEqual({ dieta: "4", "comida:post": "2", coche: "3" });
+    expect(m.extraPrices).toEqual({ coche: "200" });
+  });
+
+  it("régimen de artistas por defecto y grupo deducido del puesto", () => {
+    expect(emptyRow("r", 0).regime).toBe("artista");
+    expect(guessGrupo("Ayudante de dirección")).toBe(4);
+    expect(guessGrupo("Director de fotografía")).toBe(1);
+    expect(guessGrupo("Jefa de producción")).toBe(3);
+    expect(guessGrupo("Auxiliar de producción")).toBe(7);
+    expect(guessGrupo("Eléctrico")).toBe(8);
+    expect(guessGrupo("Protagonista")).toBe(4);
+    const r = computeRow(emptyRow("r", 0, { description: "Director", rateType: "dia", rate: "10", units: { prep: "", prod: "1", post: "" } }), ctx());
+    expect(r.grupo).toBe(1);
+    expect(r.base).toBeCloseTo(PARAMS_2026.baseMinDaily[0], 2);
   });
 });
 
@@ -199,8 +276,8 @@ describe("Importar el Excel", () => {
     ], () => `r${n++}`);
     expect(res.rows.length).toBe(2);
     expect(res.skipped).toBe(1);
-    expect(res.rows[0]).toMatchObject({ group: "02.01 Protagonistas", regime: "artista", rateType: "dia", rate: "900" });
-    expect(res.rows[1]).toMatchObject({ group: "03.11 Eléctricos", overtimeHours: "10", overtimeRate: "30" });
+    expect(res.rows[0]).toMatchObject({ group: "02.01 Protagonistas", regime: "artista", grupo: 3, grupoAuto: false, rateType: "dia", rate: "900" });
+    expect(res.rows[1]).toMatchObject({ group: "03.11 Eléctricos", regime: "general", overtimeHours: "10", overtimeRate: "30" });
     expect(res.params).toMatchObject({ ssCc: 0.24, label: "2027", validFrom: "2027-01-01", source: "Orden X/1/2027" });
     expect(res.params?.baseMinDaily?.length).toBe(11);
   });

@@ -8,8 +8,8 @@ import { AlertTriangle, Copy, Plus, Trash2, X } from "lucide-react";
 import { Checkbox, Segmented } from "@/components/ds";
 import { SlateSelect } from "@/components/slate/SlateSelect";
 import {
-  MODE_LABEL, PHASES, PHASE_LABEL, RATE_LABEL, eur, relSpan,
-  type Phase, type PersonnelHeader, type PersonnelRow, type RateType, type RowMode, type RowResult,
+  MODE_LABEL, PHASES, PHASE_LABEL, PHASE_SHORT, RATE_LABEL, eur, extraKey, guessGrupo, relSpan,
+  type ExtraConcept, type GrupoRule, type Phase, type PersonnelHeader, type PersonnelRow, type RateType, type RowMode, type RowResult,
 } from "@/lib/slate/personnel";
 import { BOX, ExprInput, LABEL } from "./parts";
 
@@ -17,8 +17,8 @@ const FIELD = "h-8 rounded-md border border-slate-200 bg-white hover:bg-white";
 const newId = () => Math.random().toString(36).slice(2, 10);
 const fmtD = (s: string) => s.split("-").reverse().join("/");
 
-export default function RowPanel({ row, result, header, values, readOnly, onChange, onClose, onCreateGlobal, onDelete, onDuplicate }: {
-  row: PersonnelRow; result?: RowResult; header: PersonnelHeader; values: Record<string, number>; readOnly: boolean;
+export default function RowPanel({ row, result, header, values, concepts, grupoRules, readOnly, onChange, onClose, onCreateGlobal, onDelete, onDuplicate }: {
+  row: PersonnelRow; result?: RowResult; header: PersonnelHeader; values: Record<string, number>; concepts: ExtraConcept[]; grupoRules: GrupoRule[]; readOnly: boolean;
   onChange: (patch: Partial<PersonnelRow>) => void; onClose: () => void; onCreateGlobal: (code: string) => void;
   onDelete: () => void; onDuplicate: () => void;
 }) {
@@ -84,10 +84,11 @@ export default function RowPanel({ row, result, header, values, readOnly, onChan
             <label><span className={LABEL}>Nombre</span><input disabled={readOnly} value={row.name} onChange={(e) => onChange({ name: e.target.value })} className={BOX} /></label>
             <label><span className={LABEL}>Cuenta</span><input disabled={readOnly} value={row.account} onChange={(e) => onChange({ account: e.target.value })} placeholder="02.01.01" className={`${BOX} font-mono`} /></label>
             <label><span className={LABEL}>Régimen</span>
-              <Segmented value={row.regime} onChange={(v) => !readOnly && onChange({ regime: v as PersonnelRow["regime"] })} options={[{ value: "general", label: "General" }, { value: "artista", label: "Artista" }]} />
+              <Segmented value={row.regime} onChange={(v) => !readOnly && onChange({ regime: v as PersonnelRow["regime"] })} options={[{ value: "artista", label: "Artistas" }, { value: "general", label: "General" }]} />
             </label>
             <label><span className={LABEL}>Grupo de cotización</span>
-              <select disabled={readOnly} value={row.grupo} onChange={(e) => onChange({ grupo: Number(e.target.value) })} className={BOX}>
+              <select disabled={readOnly} value={row.grupoAuto ? "auto" : String(row.grupo)} onChange={(e) => onChange(e.target.value === "auto" ? { grupoAuto: true } : { grupoAuto: false, grupo: Number(e.target.value) })} className={BOX}>
+                <option value="auto">Automático ({guessGrupo(row.description, grupoRules)})</option>
                 {Array.from({ length: 11 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
               </select>
             </label>
@@ -101,7 +102,7 @@ export default function RowPanel({ row, result, header, values, readOnly, onChan
 
           <section>
             <p className="mb-2 text-[12px] font-semibold text-slate-900">Cuándo</p>
-            <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
+            <div className="mb-3 flex flex-wrap gap-1 bg-slate-100 p-0.5">
               {(Object.keys(MODE_LABEL) as RowMode[]).map((m) => (
                 <button key={m} disabled={readOnly} onClick={() => onChange({ mode: m, ...(m === "daily" ? { rateType: "dia" as RateType } : {}) })}
                   className={`flex-1 rounded-md px-2 py-1 text-[12px] font-medium transition-colors ${row.mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{MODE_LABEL[m]}</button>
@@ -128,7 +129,7 @@ export default function RowPanel({ row, result, header, values, readOnly, onChan
                   const sp = relSpan(s, header, values);
                   const set = (patch: Partial<typeof s>) => onChange({ rel: (row.rel || []).map((x, j) => (j === i ? { ...x, ...patch } : x)) });
                   return (
-                    <div key={s.id} className="rounded-lg border border-slate-200 p-2.5">
+                    <div key={s.id} className="border border-slate-200 p-2.5">
                       <div className="flex items-end gap-2">
                         <label className="flex-1"><span className={LABEL}>Fase</span>
                           <select disabled={readOnly} value={s.phase} onChange={(e) => set({ phase: e.target.value as Phase })} className={BOX}>
@@ -195,30 +196,51 @@ export default function RowPanel({ row, result, header, values, readOnly, onChan
           </section>
 
           <section>
-            <p className="mb-2 text-[12px] font-semibold text-slate-900">Complementos</p>
+            <p className="mb-2 text-[12px] font-semibold text-slate-900">Horas extra</p>
             <div className="grid grid-cols-2 gap-3">
-              {X_("overtimeHours", "Horas extra")}
-              {X_("overtimeRate", "€ por hora extra")}
-              {X_("dietas", "Dietas completas (días)")}
-              {X_("mediasDietas", "Medias dietas (días)")}
-              {X_("comidasPrep", "Comidas en preparación")}
-              {X_("comidasPost", "Comidas en postproducción")}
-              {X_("km", "Kilómetros")}
-              {X_("cocheWeeks", "Coche (semanas)")}
-              {X_("cocheRate", "Coche € por semana", "Parámetros")}
+              {X_("overtimeHours", "Horas")}
+              {X_("overtimeRate", "€ por hora")}
+            </div>
+          </section>
+
+          <section>
+            <p className="mb-2 text-[12px] font-semibold text-slate-900">Complementos</p>
+            {concepts.length === 0 && <p className="text-[12px] text-slate-500">El proyecto no tiene complementos. Se definen en Parámetros.</p>}
+            <div className="border border-slate-200">
+              {concepts.map((c) => {
+                const set = (k: string, v: string) => onChange({ extras: { ...(row.extras || {}), [k]: v } });
+                return (
+                  <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-100 px-2.5 py-1.5 last:border-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] font-medium text-slate-800">{c.label}</p>
+                      <p className="text-[10.5px] text-slate-400">{c.unit}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {(c.byPhase ? PHASES : [null]).map((ph) => (
+                        <div key={ph || "-"} className="w-[62px]" title={ph ? PHASE_LABEL[ph] : undefined}>
+                          {ph && <span className="block text-center text-[9.5px] font-semibold text-slate-400">{PHASE_SHORT[ph]}</span>}
+                          <ExprInput value={row.extras?.[extraKey(c.id, ph)] || ""} onChange={(v) => set(extraKey(c.id, ph), v)} values={values} onCreateGlobal={onCreateGlobal} disabled={readOnly} className="h-7 rounded-none border border-slate-200 bg-white" ariaLabel={`${c.label}${ph ? ` ${PHASE_SHORT[ph]}` : ""}`} />
+                        </div>
+                      ))}
+                      <div className="w-[70px]" title="Precio propio para esta persona">
+                        {c.byPhase && <span className="block text-center text-[9.5px] font-semibold text-slate-400">€/{c.unit}</span>}
+                        <ExprInput value={row.extraPrices?.[c.id] || ""} onChange={(v) => onChange({ extraPrices: { ...(row.extraPrices || {}), [c.id]: v } })} values={values} onCreateGlobal={onCreateGlobal} disabled={readOnly} placeholder={c.price} className="h-7 rounded-none border border-dashed border-slate-200 bg-white" ariaLabel={`Precio ${c.label}`} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
           {result && (
-            <section className="rounded-xl bg-[#F7F7F6] p-4 text-[12.5px]">
+            <section className="border border-slate-200 bg-[#F7F7F6] p-4 text-[12.5px]">
               {result.errors.map((e) => <p key={e} className="mb-1 text-red-600">{e}</p>)}
               {[
                 ["Salario", result.salary, result.explain.salary],
                 ["Horas extra", result.overtime, result.explain.overtime],
                 ["Seguridad Social", result.ss, result.explain.ss],
-                ["Dietas", result.dietas, result.explain.dietas],
-                ["Comidas", result.comidasPrep + result.comidasPost, result.explain.comidas],
-                ["Km y coche", result.kmCoche, result.explain.kmCoche],
+                ["Complementos", result.extrasTotal, result.explain.extras || []],
               ].filter(([, v]) => v).map(([label, v, ex]) => (
                 <div key={label as string} className="mb-2">
                   <div className="flex justify-between"><span className="text-slate-600">{label as string}</span><span className="tabular-nums font-medium text-slate-900">{eur(v as number)}</span></div>
@@ -226,7 +248,7 @@ export default function RowPanel({ row, result, header, values, readOnly, onChan
                 </div>
               ))}
               <div className="mt-3 flex justify-between border-t border-slate-200 pt-2 text-[13px] font-semibold"><span>Total</span><span className="tabular-nums">{eur(result.total)}</span></div>
-              <p className="mt-1 text-[11.5px] text-slate-500">Base de cotización {eur(result.base)} · {Math.round(result.days * 100) / 100} días de alta{result.contracts > 1 ? ` · ${result.contracts} contratos` : ""}</p>
+              <p className="mt-1 text-[11.5px] text-slate-500">Grupo {result.grupo}{row.grupoAuto ? " (automático)" : ""} · Base de cotización {eur(result.base)} · {Math.round(result.days * 100) / 100} días de alta{result.contracts > 1 ? ` · ${result.contracts} contratos` : ""}</p>
               {result.warnings.map((w) => (
                 <p key={w.text} className="mt-2 flex items-start gap-1.5 text-[11.5px] text-[#B4561B]"><AlertTriangle size={12} className="mt-0.5 flex-shrink-0" /> {w.text}</p>
               ))}

@@ -3,8 +3,8 @@
 // ─── Slate › Presupuesto › Mesa de personal ─────────────────────────────────
 // Tablero de trabajo opcional para presupuestar el personal: tarifas, fechas
 // (o sin fechas), Seguridad Social con los parámetros de cada año, horas
-// extra, dietas y desplazamientos. Lo calculado se envía después a las
-// cuentas que use este presupuesto. Se guarda en
+// extra y los complementos del proyecto. Lo calculado se envía después a las
+// cuentas que use este presupuesto con reglas de destino. Se guarda en
 // budgetingDrafts/{id}/personnel/main.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,25 +23,31 @@ import {
   resolveGlobals, type BudgetingAccount, type BudgetingDetailLine, type BudgetingDraft, type BudgetingGlobal, type BudgetingSubchapter,
 } from "@/lib/budgeting";
 import {
-  CONCEPT_LABEL, DEFAULT_DESTINATIONS, PARAMS_2026, PHASES, PHASE_LABEL, buildSendPlan, compareWithApproved, computeAll, defaultHeader,
-  emptyRow, importPersonnelSheets, num, paramsAt, paramsDiff, slimResults, totalsOf,
-  type ApprovedSnapshot, type PersonnelDestinations, type PersonnelHeader, type PersonnelParams, type PersonnelRow,
+  DEFAULT_CONCEPTS, DEFAULT_GRUPO_RULES, PARAMS_2026, PHASES, PHASE_LABEL, compareWithApproved, computeAll, conceptsFromLegacyParams, defaultHeader,
+  emptyRow, importPersonnelSheets, migrateRow, num, paramsAt, paramsDiff, slimResults, totalsOf,
+  type ApprovedSnapshot, type ExtraConcept, type GrupoRule, type PersonnelHeader, type PersonnelParams, type PersonnelRow,
 } from "@/lib/slate/personnel";
+import { buildSendPlan, defaultRoutes, routesFromDestinations, type RouteRule } from "@/lib/slate/personnelRoutes";
 import { applySend, computeSendDiff, pendingCount, type BudgetStructure } from "@/lib/slate/personnelSend";
 import PersonnelTable from "@/components/slate/personnel/PersonnelTable";
 import PersonnelTimeline from "@/components/slate/personnel/PersonnelTimeline";
-import ParamsPanel from "@/components/slate/personnel/ParamsPanel";
+import ParamsPanel, { ConceptsEditor, GrupoRulesEditor } from "@/components/slate/personnel/ParamsPanel";
 import SendPanel from "@/components/slate/personnel/SendPanel";
 import RowPanel from "@/components/slate/personnel/RowPanel";
 import { BOX, ExprInput, LABEL, money0, signed0 } from "@/components/slate/personnel/parts";
 
-type Approved = ApprovedSnapshot & { locked: boolean };
+type Approved = ApprovedSnapshot & { locked: boolean; grupoRules?: GrupoRule[] };
 interface LockLog { action: "lock" | "unlock"; scenarioId: string; by: string; byName: string; at: string }
 interface PersonnelDoc {
   header: PersonnelHeader;
   rows: PersonnelRow[];
   params: PersonnelParams[];
-  destinations: PersonnelDestinations;
+  /** Complementos del proyecto. */
+  concepts: ExtraConcept[];
+  /** Tabla del grupo de cotización automático. */
+  grupoRules: GrupoRule[];
+  /** Reglas de destino al presupuesto. */
+  routes: RouteRule[];
   approved: Record<string, Approved>;
   lockLog: LockLog[];
 }
@@ -61,7 +67,10 @@ const BTN = "flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-2
 
 function freshDoc(year: number, lib: PersonnelParams[]): PersonnelDoc {
   const params = lib.length ? lib.map((p) => ({ ...p })) : [{ ...PARAMS_2026 }];
-  return { header: defaultHeader(year), rows: [], params, destinations: { ...DEFAULT_DESTINATIONS }, approved: {}, lockLog: [] };
+  return {
+    header: defaultHeader(year), rows: [], params, concepts: DEFAULT_CONCEPTS.map((c) => ({ ...c })),
+    grupoRules: DEFAULT_GRUPO_RULES.map((r) => ({ ...r })), routes: defaultRoutes(), approved: {}, lockLog: [],
+  };
 }
 
 export default function PersonalPage() {
@@ -86,12 +95,15 @@ export default function PersonalPage() {
     setExists(s.exists());
     if (!s.exists()) return;
     if (Date.now() < dirtyUntil.current) return;
-    const d = s.data() as Partial<PersonnelDoc>;
+    const d = s.data() as Partial<PersonnelDoc> & { destinations?: unknown };
+    // Documentos de antes: complementos fijos en parámetros y destinos por concepto.
     setData({
       header: d.header || defaultHeader(new Date().getFullYear()),
-      rows: d.rows || [],
+      rows: (d.rows || []).map(migrateRow),
       params: d.params?.length ? d.params : [{ ...PARAMS_2026 }],
-      destinations: { ...DEFAULT_DESTINATIONS, ...(d.destinations || {}) },
+      concepts: d.concepts || conceptsFromLegacyParams(d.params?.[0]),
+      grupoRules: d.grupoRules || DEFAULT_GRUPO_RULES.map((r) => ({ ...r })),
+      routes: d.routes || (d.destinations ? routesFromDestinations(d.destinations) : defaultRoutes()),
       approved: d.approved || {},
       lockLog: d.lockLog || [],
     });
@@ -150,13 +162,18 @@ export default function PersonalPage() {
   const approvedHere = data?.approved[view];
   const locked = !!approvedHere?.locked;
   const shown = locked && approvedHere
-    ? { rows: approvedHere.rows, header: approvedHere.header, params: approvedHere.params, values: approvedHere.values }
-    : data ? { rows: data.rows, header: data.header, params: data.params, values: valuesFor(view) } : null;
-  const results = useMemo(() => (shown ? computeAll(shown.rows, { header: shown.header, params: shown.params, values: shown.values }) : {}),
-    [shown?.rows, shown?.header, shown?.params, JSON.stringify(shown?.values)]); // eslint-disable-line react-hooks/exhaustive-deps
+    ? {
+      rows: approvedHere.rows.map(migrateRow), header: approvedHere.header, params: approvedHere.params, values: approvedHere.values,
+      concepts: approvedHere.concepts || conceptsFromLegacyParams(approvedHere.params?.[0]), grupoRules: approvedHere.grupoRules || DEFAULT_GRUPO_RULES,
+    }
+    : data ? { rows: data.rows, header: data.header, params: data.params, values: valuesFor(view), concepts: data.concepts, grupoRules: data.grupoRules } : null;
+  const results = useMemo(() => (shown ? computeAll(shown.rows, { header: shown.header, params: shown.params, values: shown.values, concepts: shown.concepts, grupoRules: shown.grupoRules }) : {}),
+    [shown?.rows, shown?.header, shown?.params, shown?.concepts, shown?.grupoRules, JSON.stringify(shown?.values)]); // eslint-disable-line react-hooks/exhaustive-deps
   const totals = shown ? totalsOf(shown.rows, results) : null;
 
-  const plan = useMemo(() => (shown && data ? buildSendPlan(shown.rows, results, data.destinations) : []), [shown?.rows, results, data?.destinations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendPlan = useMemo(() => (shown && data ? buildSendPlan(shown.rows, results, data.routes, shown.concepts) : { lines: [], unrouted: [], byRule: {} }),
+    [shown?.rows, results, data?.routes, shown?.concepts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = sendPlan.lines;
   const diff = useMemo(() => computeSendDiff(plan, structure), [plan, structure]);
   const unsent = pendingCount(diff);
 
@@ -218,6 +235,7 @@ export default function PersonalPage() {
     const snap: Approved = {
       scenarioId: view, at: new Date().toISOString(), by: user.uid, byName: user.name, locked: true,
       header: data.header, rows: data.rows, params: data.params, values, results: slimResults(results), totals: totalsOf(data.rows, results),
+      concepts: data.concepts, grupoRules: data.grupoRules,
     };
     save({ ...data, approved: { ...data.approved, [view]: snap }, lockLog: [...data.lockLog, { action: "lock", scenarioId: view, by: user.uid, byName: user.name, at: snap.at }] }, true);
     setConfirm(null);
@@ -247,7 +265,7 @@ export default function PersonalPage() {
   const baseKey = approvedKeys.includes(cmpBase) ? cmpBase : approvedKeys.find((k) => data?.approved[k].locked) || approvedKeys[0] || "";
   const base = baseKey ? data?.approved[baseKey] : undefined;
   const comparing = !!base && !(locked && baseKey === view);
-  const cmp = useMemo(() => (comparing && base && shown ? compareWithApproved(base, shown.rows, results) : []), [comparing, base, shown?.rows, results]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cmp = useMemo(() => (comparing && base && shown ? compareWithApproved(base, shown.rows, results, shown.concepts) : []), [comparing, base, shown?.rows, results, shown?.concepts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Enviar ─────────────────────────────────────────────────────────────
   const [sending, setSending] = useState(false);
@@ -256,7 +274,7 @@ export default function PersonalPage() {
     setSending(true);
     try {
       await flush();
-      const n = await applySend(draftId, diff, { relink, template: data.destinations.ssTemplate, fringes: draft?.fringes || [], structure });
+      const n = await applySend(draftId, diff, { relink, fringes: draft?.fringes || [], structure });
       toast.success(n ? `Presupuesto actualizado (${n} ${n === 1 ? "cambio" : "cambios"})` : "No había nada que enviar");
     } catch {
       toast.error("No se ha podido enviar al presupuesto");
@@ -267,7 +285,7 @@ export default function PersonalPage() {
 
   // ── Importar Excel ─────────────────────────────────────────────────────
   const fileRef = useRef<HTMLInputElement>(null);
-  const [imp, setImp] = useState<{ rows: PersonnelRow[]; params?: Partial<PersonnelParams>; skipped: number; name: string } | null>(null);
+  const [imp, setImp] = useState<{ rows: PersonnelRow[]; params?: Partial<PersonnelParams>; concepts?: ExtraConcept[]; skipped: number; name: string } | null>(null);
   const [impReplace, setImpReplace] = useState(true);
   const [impParams, setImpParams] = useState(true);
   const readFile = async (f: File) => {
@@ -292,7 +310,8 @@ export default function PersonalPage() {
       const merged: PersonnelParams = { ...(paramsAt(params, imp.params.validFrom || `${label}-01-01`)), ...imp.params, id, label } as PersonnelParams;
       params = [...params.filter((p) => p.id !== id && p.validFrom !== merged.validFrom), merged];
     }
-    save({ ...baseDoc, rows, params }, true);
+    const concepts = impParams && imp.concepts ? imp.concepts : baseDoc.concepts;
+    save({ ...baseDoc, rows, params, concepts }, true);
     setImp(null);
     toast.success(`${imp.rows.length} filas importadas`);
   };
@@ -329,7 +348,7 @@ export default function PersonalPage() {
         <Link href={`/slate/${draftId}`} className="mb-3 inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"><ArrowLeft size={13} /> Presupuesto</Link>
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Mesa de personal</h1>
         <div className="mt-6 max-w-xl rounded-xl border border-slate-200 p-6">
-          <p className="text-[14px] text-slate-700">Un tablero para calcular salarios, Seguridad Social, horas extra, dietas y desplazamientos del equipo, con los parámetros de cotización de cada año. Lo que sale de aquí se envía a las cuentas del presupuesto que elijas.</p>
+          <p className="text-[14px] text-slate-700">Un tablero para calcular salarios, Seguridad Social, horas extra y complementos del equipo, con los parámetros de cotización de cada año. Lo que sale de aquí se envía a las cuentas del presupuesto que elijas.</p>
           <div className="mt-5 flex gap-2">
             <ModalPrimary onClick={start}>Empezar en blanco</ModalPrimary>
             <button onClick={() => fileRef.current?.click()} className={BTN}><FileUp size={14} /> Importar Excel</button>
@@ -373,7 +392,7 @@ export default function PersonalPage() {
       </div>
 
       {locked && approvedHere && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-[#F7F7F6] px-4 py-3 text-[12.5px] text-slate-700">
+        <div className="mb-4 flex flex-wrap items-center gap-3 border border-slate-300 bg-[#F7F7F6] px-4 py-3 text-[12.5px] text-slate-700">
           <Lock size={14} className="text-slate-500" />
           <span>Aprobado el {fmtAt(approvedHere.at)} por {approvedHere.byName}. Solo lectura: es una foto fija de filas, cabecera, parámetros y Globales.</span>
           <span className="ml-auto flex gap-2">
@@ -384,7 +403,7 @@ export default function PersonalPage() {
       )}
 
       {libNews.map((l) => (
-        <div key={l.id} className="mb-3 flex items-center gap-2 rounded-xl border border-[#F5D5BE] bg-[#FDF6F1] px-4 py-2.5 text-[12.5px] text-slate-700">
+        <div key={l.id} className="mb-3 flex items-center gap-2 border border-[#F5D5BE] bg-[#FDF6F1] px-4 py-2.5 text-[12.5px] text-slate-700">
           Hay parámetros {l.label}{l.provisional ? " (provisionales)" : ""} en Mi biblioteca:
           <button onClick={() => setDiffOf(l)} className="font-medium text-slate-900 underline-offset-2 hover:underline">ver diferencia</button>·
           <button disabled={locked} onClick={() => applyLib(l)} className="font-medium text-slate-900 underline-offset-2 hover:underline disabled:opacity-50">aplicar</button>
@@ -392,7 +411,7 @@ export default function PersonalPage() {
       ))}
 
       {comparing && base && (
-        <div className="mb-4 rounded-xl border border-slate-200">
+        <div className="mb-4 border border-slate-300">
           <button onClick={() => setCmpOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left text-[12.5px]">
             {cmpOpen ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
             <span className="text-slate-500">Aprobado{approvedKeys.length > 1 || baseKey !== view ? ` (${scenarioLabel(baseKey)})` : ""}</span>
@@ -422,7 +441,7 @@ export default function PersonalPage() {
                   </button>
                   {cmpExpanded === c.id && c.concepts.map((k) => (
                     <div key={k.key} className="flex items-center gap-3 pl-4 text-[12px] text-slate-500">
-                      <span className="flex-1">{CONCEPT_LABEL[k.key]}</span>
+                      <span className="flex-1">{k.label}</span>
                       <span className="w-28 text-right tabular-nums">{money0(k.a)}</span>
                       <span className="w-28 text-right tabular-nums">{money0(k.b)}</span>
                       <span className="w-24 text-right tabular-nums">{signed0(k.b - k.a)}</span>
@@ -436,7 +455,7 @@ export default function PersonalPage() {
       )}
 
       {(tab === "table" || tab === "timeline") && (
-        <div className="mb-4 rounded-xl border border-slate-200">
+        <div className="mb-4 border border-slate-300">
           <button onClick={() => setHeaderOpen((o) => !o)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12.5px] text-slate-600">
             {headerOpen ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
             <span className="font-medium text-slate-900">Cabecera</span>
@@ -488,7 +507,7 @@ export default function PersonalPage() {
 
       {tab === "table" && (
         shown.rows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 px-6 py-12 text-center">
+          <div className="border border-dashed border-slate-300 px-6 py-12 text-center">
             <p className="text-[13px] text-slate-600">Todavía no hay nadie en la mesa.</p>
             <div className="mt-4 flex justify-center gap-2">
               <ModalPrimary onClick={() => addRow("")}>Añadir fila</ModalPrimary>
@@ -496,7 +515,7 @@ export default function PersonalPage() {
             </div>
           </div>
         ) : (
-          <PersonnelTable rows={shown.rows} results={results} header={h} values={shown.values} readOnly={ro}
+          <PersonnelTable rows={shown.rows} results={results} header={h} values={shown.values} grupoRules={shown.grupoRules} readOnly={ro}
             onChange={patchRow} onOpen={(id) => setOpenRow(id)} onAdd={addRow} onCreateGlobal={askGlobal} />
         )
       )}
@@ -504,14 +523,21 @@ export default function PersonalPage() {
         <PersonnelTimeline rows={shown.rows} results={results} header={h} values={shown.values} readOnly={ro} onChange={patchRow} onOpen={(id) => setOpenRow(id)} />
       )}
       {tab === "params" && (
-        <ParamsPanel params={shown.params} library={library} readOnly={ro} onChange={(list) => save({ ...data, params: list })} onSaveToLibrary={saveToLibrary} />
+        <div className="space-y-10">
+          <ParamsPanel params={shown.params} library={library} readOnly={ro} onChange={(list) => save({ ...data, params: list })} onSaveToLibrary={saveToLibrary} />
+          <div className="space-y-8 border-t border-slate-200 pt-6">
+            <ConceptsEditor concepts={shown.concepts} readOnly={ro} onChange={(concepts) => save({ ...data, concepts })} />
+            <GrupoRulesEditor rules={shown.grupoRules} readOnly={ro} onChange={(grupoRules) => save({ ...data, grupoRules })} />
+          </div>
+        </div>
       )}
       {tab === "send" && (
-        <SendPanel dest={data.destinations} onDest={(patch) => save({ ...data, destinations: { ...data.destinations, ...patch } })} diff={diff} locked={locked} sending={sending} onSend={send} />
+        <SendPanel rules={data.routes} onRules={(routes) => save({ ...data, routes })} concepts={shown.concepts} rows={shown.rows}
+          plan={sendPlan} diff={diff} locked={locked} sending={sending} onSend={send} />
       )}
 
       {rowOpen && (
-        <RowPanel row={rowOpen} result={results[rowOpen.id]} header={h} values={shown.values} readOnly={ro}
+        <RowPanel row={rowOpen} result={results[rowOpen.id]} header={h} values={shown.values} concepts={shown.concepts} grupoRules={shown.grupoRules} readOnly={ro}
           onChange={(patch) => patchRow(rowOpen.id, patch)} onClose={() => setOpenRow(null)} onCreateGlobal={askGlobal}
           onDelete={() => { save({ ...data, rows: data.rows.filter((r) => r.id !== rowOpen.id) }); setOpenRow(null); }}
           onDuplicate={() => {

@@ -1,9 +1,9 @@
 /**
  * Mesa de personal (Slate › Presupuesto): tablero de trabajo opcional para
- * calcular salarios, Seguridad Social, horas extra, dietas y desplazamientos
- * del equipo, con los mismos cálculos que la hoja «Personal» y «Parámetros»
- * del Excel de presupuesto. Lo que sale de aquí luego se envía a las cuentas
- * que use cada presupuesto (ver buildSendPlan).
+ * calcular salarios, Seguridad Social, horas extra y complementos del
+ * equipo, con los mismos cálculos que la hoja «Personal» y «Parámetros» del
+ * Excel de presupuesto. Lo que sale de aquí luego se envía a las cuentas que
+ * use cada presupuesto con reglas de destino (ver personnelRoutes).
  *
  * Todo es puro: no toca Firestore. Los campos numéricos son texto para
  * admitir Globales y fórmulas (SEMANAS_RODAJE * 5).
@@ -48,16 +48,6 @@ export interface PersonnelParams {
   baseMinDaily: number[];
   /** Artistas: base máxima diaria según la retribución diaria. */
   artistMax: ArtistBand[];
-  dietaCompleta: number;
-  mediaDieta: number;
-  comida: number;
-  km: number;
-  cocheSemana: number;
-  exentoDieta: number;
-  exentoMediaDieta: number;
-  exentoKm: number;
-  comidasCotizan: boolean;
-  cocheCotiza: boolean;
 }
 
 export const PARAMS_2026: PersonnelParams = {
@@ -76,17 +66,70 @@ export const PARAMS_2026: PersonnelParams = {
   baseMaxMonthly: 5101.2,
   baseMinDaily: [66.31, 54.99, 47.84, 47.48, 47.48, 47.48, 47.48, 47.48, 47.48, 47.48, 47.48],
   artistMax: [{ from: 0, max: 340 }, { from: 577.01, max: 428 }, { from: 1038.01, max: 511 }, { from: 1737.01, max: 678.6 }],
-  dietaCompleta: 53.34,
-  mediaDieta: 26.67,
-  comida: 15,
-  km: 0.26,
-  cocheSemana: 150,
-  exentoDieta: 53.34,
-  exentoMediaDieta: 26.67,
-  exentoKm: 0.26,
-  comidasCotizan: true,
-  cocheCotiza: true,
 };
+
+// ─── Complementos del proyecto ──────────────────────────────────────────────
+// Cada proyecto define los suyos (dietas, comidas, kilometraje, coche,
+// alojamiento...): precio, si cotizan y si se cuentan por fase.
+
+/** si: cotiza todo · no: nada · exceso: solo lo que pasa del importe exento. */
+export type Cotiza = "si" | "no" | "exceso";
+export const COTIZA_LABEL: Record<Cotiza, string> = { si: "Cotiza", no: "No cotiza", exceso: "Cotiza el exceso" };
+
+export interface ExtraConcept {
+  id: string;
+  label: string;
+  /** Unidad de la cantidad: día, km, semana, ud. */
+  unit: string;
+  /** Precio por unidad (admite Globales). */
+  price: string;
+  /** Importe exento por unidad, solo con cotiza = exceso. */
+  exempt: string;
+  cotiza: Cotiza;
+  /** La cantidad se pide por fase (PREP, PROD, POST). */
+  byPhase: boolean;
+}
+
+export const DEFAULT_CONCEPTS: ExtraConcept[] = [
+  { id: "dieta", label: "Dieta completa", unit: "día", price: "53,34", exempt: "53,34", cotiza: "exceso", byPhase: false },
+  { id: "media", label: "Media dieta", unit: "día", price: "26,67", exempt: "26,67", cotiza: "exceso", byPhase: false },
+  { id: "comida", label: "Comida", unit: "ud", price: "15", exempt: "", cotiza: "si", byPhase: true },
+  { id: "km", label: "Kilometraje", unit: "km", price: "0,26", exempt: "0,26", cotiza: "exceso", byPhase: false },
+  { id: "coche", label: "Coche", unit: "semana", price: "150", exempt: "", cotiza: "si", byPhase: false },
+];
+
+/** Clave del campo de cantidad de un complemento en la fila. */
+export const extraKey = (id: string, phase?: Phase | null) => (phase ? `${id}:${phase}` : id);
+
+// ─── Grupo de cotización automático ─────────────────────────────────────────
+// El convenio no asigna grupos: son categorías de la Seguridad Social y solo
+// cambian el importe cuando la retribución diaria queda por debajo de la base
+// mínima. Al presupuestar se deduce del puesto con esta tabla orientativa.
+
+export interface GrupoRule { id: string; match: string; grupo: number }
+
+export const DEFAULT_GRUPO_RULES: GrupoRule[] = [
+  { id: "g10", match: "meritorio, runner, prácticas", grupo: 10 },
+  { id: "g7", match: "auxiliar, secretari", grupo: 7 },
+  { id: "g4", match: "ayudante, asistente", grupo: 4 },
+  { id: "g8", match: "conductor, chófer, eléctrico, maquinista, carpinter, pintor, peluquer, maquillador, sastr", grupo: 8 },
+  { id: "g3", match: "jefe, jefa, coordinador, supervisor, diseñador, montador, script, regidor", grupo: 3 },
+  { id: "g1", match: "director, directora, productor, productora, guionista, realizador", grupo: 1 },
+];
+/** Grupo si ningún puesto coincide (del 4 al 11 la base mínima es la misma). */
+export const GRUPO_FALLBACK = 4;
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Grupo deducido del puesto con la tabla (la primera regla que coincide). */
+export function guessGrupo(description: string, rules: GrupoRule[] = DEFAULT_GRUPO_RULES): number {
+  const d = plain(description || "");
+  if (d) for (const r of rules) {
+    const words = r.match.split(",").map((w) => plain(w.trim())).filter(Boolean);
+    if (words.some((w) => d.includes(w))) return r.grupo;
+  }
+  return GRUPO_FALLBACK;
+}
 
 export const ssRate = (p: PersonnelParams) => p.ssCc + p.ssMei + p.ssDesempleo + p.ssFogasa + p.ssFp + p.ssAtep;
 export const ssOvertimeRate = (p: PersonnelParams) => p.ssHeAdicional + p.ssDesempleo + p.ssFogasa + p.ssFp + p.ssAtep;
@@ -123,6 +166,8 @@ export interface PersonnelRow {
   name: string;
   regime: Regime;
   grupo: number;
+  /** Grupo deducido del puesto (tabla del proyecto); si no, `grupo`. */
+  grupoAuto?: boolean;
   rateType: RateType;
   rate: string;
   mode: RowMode;
@@ -142,14 +187,10 @@ export interface PersonnelRow {
   dailyPhase?: Phase;
   overtimeHours: string;
   overtimeRate: string;
-  dietas: string;
-  mediasDietas: string;
-  comidasPrep: string;
-  comidasPost: string;
-  km: string;
-  cocheWeeks: string;
-  /** Vacío = el €/semana de los parámetros. */
-  cocheRate: string;
+  /** Cantidad de cada complemento, por extraKey (id o id:fase). */
+  extras: Record<string, string>;
+  /** Precio propio de un complemento para esta persona (vacío = el del proyecto). */
+  extraPrices?: Record<string, string>;
   order: number;
 }
 
@@ -167,12 +208,40 @@ export interface PersonnelHeader {
 
 export function emptyRow(id: string, order: number, patch: Partial<PersonnelRow> = {}): PersonnelRow {
   return {
-    id, group: "", account: "", description: "", name: "", regime: "general", grupo: 1,
+    id, group: "", account: "", description: "", name: "", regime: "artista", grupo: GRUPO_FALLBACK, grupoAuto: true,
     rateType: "semana", rate: "", mode: "units", units: { prep: "", prod: "", post: "" }, taMonths: "",
     year: null, split: null, rel: [], tramos: [], jornadas: "", dailyGrouped: false, dailyPhase: "prod",
-    overtimeHours: "", overtimeRate: "", dietas: "", mediasDietas: "", comidasPrep: "", comidasPost: "",
-    km: "", cocheWeeks: "", cocheRate: "", order, ...patch,
+    overtimeHours: "", overtimeRate: "", extras: {}, extraPrices: {}, order, ...patch,
   };
+}
+
+/** Pasa una fila guardada con los complementos fijos de antes (dietas, comidas, km, coche) a los del proyecto. */
+export function migrateRow(raw: any): PersonnelRow {
+  if (raw && raw.extras && typeof raw.extras === "object") return raw as PersonnelRow;
+  const { dietas, mediasDietas, comidasPrep, comidasPost, km, cocheWeeks, cocheRate, ...rest } = raw || {};
+  const extras: Record<string, string> = {};
+  const put = (k: string, v: unknown) => { if (v != null && String(v).trim()) extras[k] = String(v); };
+  put("dieta", dietas); put("media", mediasDietas); put("comida:prep", comidasPrep); put("comida:post", comidasPost);
+  put("km", km); put("coche", cocheWeeks);
+  const extraPrices: Record<string, string> = {};
+  if (cocheRate != null && String(cocheRate).trim()) extraPrices.coche = String(cocheRate);
+  return { ...rest, extras, extraPrices } as PersonnelRow;
+}
+
+/** Complementos del proyecto a partir de unos parámetros antiguos que aún los llevaban. */
+export function conceptsFromLegacyParams(p: any): ExtraConcept[] {
+  if (!p) return DEFAULT_CONCEPTS.map((c) => ({ ...c }));
+  const t = (n: unknown, fb: string) => (typeof n === "number" ? String(n).replace(".", ",") : fb);
+  return DEFAULT_CONCEPTS.map((c) => {
+    switch (c.id) {
+      case "dieta": return { ...c, price: t(p.dietaCompleta, c.price), exempt: t(p.exentoDieta, c.exempt) };
+      case "media": return { ...c, price: t(p.mediaDieta, c.price), exempt: t(p.exentoMediaDieta, c.exempt) };
+      case "comida": return { ...c, price: t(p.comida, c.price), cotiza: p.comidasCotizan === false ? "no" : "si" };
+      case "km": return { ...c, price: t(p.km, c.price), exempt: t(p.exentoKm, c.exempt) };
+      case "coche": return { ...c, price: t(p.cocheSemana, c.price), cotiza: p.cocheCotiza === false ? "no" : "si" };
+      default: return { ...c };
+    }
+  });
 }
 
 export function defaultHeader(year: number): PersonnelHeader {
@@ -245,16 +314,19 @@ export interface YearBreak { year: number; days: number; salary: number; ss: num
 export type WarningKind = "short" | "capped" | "minimum" | "dieta";
 export interface RowWarning { kind: WarningKind; text: string; amount?: number }
 
+export interface ExtraAmount { conceptId: string; phase: Phase | null; qty: number; price: number; amount: number }
+
 export interface RowResult {
   id: string;
   salaryByPhase: Record<Phase, number>;
   salary: number;
   units: Record<Phase, number>;
   overtime: number;
-  dietas: number;
-  comidasPrep: number;
-  comidasPost: number;
-  kmCoche: number;
+  /** Complementos con cantidad, por concepto y fase. */
+  extras: ExtraAmount[];
+  extrasTotal: number;
+  /** Grupo de cotización usado (deducido o fijado). */
+  grupo: number;
   days: number;
   contracts: number;
   shortContracts: number;
@@ -277,7 +349,13 @@ export interface ComputeContext {
   header: PersonnelHeader;
   params: PersonnelParams[];
   values: Record<string, number>;
+  /** Complementos del proyecto (por defecto, los del Excel). */
+  concepts?: ExtraConcept[];
+  /** Tabla de grupo automático del proyecto. */
+  grupoRules?: GrupoRule[];
 }
+
+export const effectiveGrupo = (row: PersonnelRow, rules?: GrupoRule[]) => (row.grupoAuto ? guessGrupo(row.description, rules) : row.grupo || GRUPO_FALLBACK);
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export const eur = (n: number) => {
@@ -365,6 +443,7 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
     return r.value;
   };
   const rate = ev("Tarifa", row.rate);
+  const grupo = effectiveGrupo(row, ctx.grupoRules);
   const explain: Record<string, string[]> = {};
   const spans: RowResult["spans"] = [];
   let slices: Slice[] = [];
@@ -447,16 +526,29 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
   const otHours = ev("Horas extra", row.overtimeHours);
   const otRate = ev("€/hora extra", row.overtimeRate);
   const overtime = otHours * otRate;
-  const nD = ev("Dietas", row.dietas), nM = ev("Medias dietas", row.mediasDietas);
-  const nCP = ev("Comidas prep", row.comidasPrep), nCPo = ev("Comidas post", row.comidasPost);
-  const nKm = ev("Km", row.km), nCoche = ev("Coche (semanas)", row.cocheWeeks);
-  const cocheRate = row.cocheRate.trim() ? ev("Coche €/semana", row.cocheRate) : main.cocheSemana;
-  const dietas = nD * main.dietaCompleta + nM * main.mediaDieta;
-  const comidasPrep = nCP * main.comida;
-  const comidasPost = nCPo * main.comida;
-  const kmCoche = nKm * main.km + nCoche * cocheRate;
-  const excessDietas = nD * Math.max(0, main.dietaCompleta - main.exentoDieta) + nM * Math.max(0, main.mediaDieta - main.exentoMediaDieta) + nKm * Math.max(0, main.km - main.exentoKm);
-  const extrasCotizan = excessDietas + (main.comidasCotizan ? comidasPrep + comidasPost : 0) + (main.cocheCotiza ? nCoche * cocheRate : 0);
+
+  // Complementos del proyecto.
+  const extras: ExtraAmount[] = [];
+  let excessExtras = 0, extrasCotizan = 0;
+  const extraExplain: string[] = [];
+  for (const c of ctx.concepts || DEFAULT_CONCEPTS) {
+    const own = row.extraPrices?.[c.id];
+    let price: number | null = null;
+    for (const ph of c.byPhase ? PHASES : [null]) {
+      const qty = ev(c.byPhase ? `${c.label} ${PHASE_SHORT[ph!]}` : c.label, row.extras?.[extraKey(c.id, ph)]);
+      if (!qty) continue;
+      if (price === null) price = ev(`Precio de ${c.label}`, own && own.trim() ? own : c.price);
+      const amount = qty * price;
+      extras.push({ conceptId: c.id, phase: ph, qty, price, amount: r2(amount) });
+      if (c.cotiza === "si") extrasCotizan += amount;
+      else if (c.cotiza === "exceso") {
+        const ex = qty * Math.max(0, price - num(c.exempt, values).value);
+        excessExtras += ex; extrasCotizan += ex;
+      }
+      extraExplain.push(`${c.label}${ph ? ` ${PHASE_SHORT[ph]}` : ""}: ${n2(qty)} ${c.unit} × ${eur(price)} = ${eur(amount)}${c.cotiza === "no" ? " (no cotiza)" : ""}`);
+    }
+  }
+  const extrasTotal = extras.reduce((a, e) => a + e.amount, 0);
   const cotizable = salary + extrasCotizan;
 
   // Base de cotización por contrato y mes/año, con los parámetros de cada momento.
@@ -493,9 +585,9 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
       const daily = cAF / cDays;
       let unc = 0, cap = 0;
       const parts = [...buckets.values()].map((b) => {
-        const u = b.days * Math.max(minDaily(b.p, row.grupo), Math.min(daily, artistMaxDaily(b.p, daily)));
+        const u = b.days * Math.max(minDaily(b.p, grupo), Math.min(daily, artistMaxDaily(b.p, daily)));
         unc += u; cap += (b.p.baseMaxMonthly * b.days) / 30;
-        if (minDaily(b.p, row.grupo) > Math.min(daily, artistMaxDaily(b.p, daily))) minimumApplied = true;
+        if (minDaily(b.p, grupo) > Math.min(daily, artistMaxDaily(b.p, daily))) minimumApplied = true;
         return { b, u };
       });
       // MAX(1; días/30): un contrato corto puede llegar a la base máxima de un mes.
@@ -508,7 +600,7 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
       for (const { b, u } of parts) bBases.push({ b, base: u * f });
     } else {
       for (const b of buckets.values()) {
-        const min = minDaily(b.p, row.grupo) * b.days;
+        const min = minDaily(b.p, grupo) * b.days;
         const bb = Math.min(Math.max(b.af, min), baseMaxDaily(b.p) * b.days);
         if (min > b.af) minimumApplied = true;
         cBase += bb;
@@ -558,14 +650,14 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
     for (const p of PHASES) ssByPhase[p] = (ssNoOt * salaryByPhase[p]) / salary;
     ssByPhase.prod += ssOvertime;
   }
-  const total = salary + overtime + ss + dietas + comidasPrep + comidasPost + kmCoche;
+  const total = salary + overtime + ss + extrasTotal;
 
   // Avisos: solo si cambian el importe.
   const warnings: RowWarning[] = [];
   if (shortContracts) warnings.push({ kind: "short", amount: shortAmount, text: shortContracts === 1 ? `Contrato de menos de 30 días: +${eur(shortAmount)}` : `${shortContracts} contratos de menos de 30 días: +${eur(shortAmount)}` });
   if (uncappedTotal - base > 0.5 && !minimumApplied) warnings.push({ kind: "capped", amount: (uncappedTotal - base) * ssRate(main), text: `Base topada: cotiza ${eur(base)} de ${eur(uncappedTotal)}` });
-  if (minimumApplied && base - uncappedTotal > 0.5) warnings.push({ kind: "minimum", amount: (base - uncappedTotal) * ssRate(main), text: `Base mínima del grupo ${row.grupo}: cotiza ${eur(base)} aunque cobra ${eur(uncappedTotal)}` });
-  if (excessDietas > 0.005) warnings.push({ kind: "dieta", amount: excessDietas, text: `Dietas o km por encima de lo exento: cotizan ${eur(excessDietas)}` });
+  if (minimumApplied && base - uncappedTotal > 0.5) warnings.push({ kind: "minimum", amount: (base - uncappedTotal) * ssRate(main), text: `Base mínima del grupo ${grupo}: cotiza ${eur(base)} aunque cobra ${eur(uncappedTotal)}` });
+  if (excessExtras > 0.005) warnings.push({ kind: "dieta", amount: excessExtras, text: `Complementos por encima de lo exento: cotizan ${eur(excessExtras)}` });
 
   // Explicaciones.
   const rl = RATE_LABEL[row.rateType];
@@ -580,8 +672,8 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
   explain.base = [
     `Remuneración cotizable ${eur(cotizable)}${extrasCotizan ? ` (salario + ${eur(extrasCotizan)} de complementos que cotizan)` : ""}`,
     row.regime === "artista"
-      ? `Artista: por día, entre la mínima del grupo ${row.grupo} (${eur(minDaily(main, row.grupo))}) y la máxima según retribución; tope ${eur(main.baseMaxMonthly)} al mes`
-      : `General: entre la mínima del grupo ${row.grupo} (${eur(minDaily(main, row.grupo))}/día) y la máxima (${eur(baseMaxDaily(main))}/día)`,
+      ? `Artista: por día, entre la mínima del grupo ${grupo} (${eur(minDaily(main, grupo))}) y la máxima según retribución; tope ${eur(main.baseMaxMonthly)} al mes`
+      : `General: entre la mínima del grupo ${grupo} (${eur(minDaily(main, grupo))}/día) y la máxima (${eur(baseMaxDaily(main))}/día)`,
     `Base ${eur(base)}`,
   ];
   explain.ss = [
@@ -589,10 +681,8 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
     `Base × ${n2(ssRate(main) * 100)} %${shortAmount ? ` + ${eur(shortAmount)} por contrato corto` : ""}${ssOvertime ? ` + horas extra × ${n2(ssOvertimeRate(main) * 100)} %` : ""}`,
   ];
   explain.overtime = overtime ? [`${n2(otHours)} h × ${eur(otRate)}`] : [];
-  explain.dietas = dietas ? [`${n2(nD)} × ${eur(main.dietaCompleta)}${nM ? ` + ${n2(nM)} medias × ${eur(main.mediaDieta)}` : ""}`] : [];
-  explain.comidas = comidasPrep + comidasPost ? [`(${n2(nCP)} prep + ${n2(nCPo)} post) × ${eur(main.comida)}`] : [];
-  explain.kmCoche = kmCoche ? [`${n2(nKm)} km × ${eur(main.km)}${nCoche ? ` + ${n2(nCoche)} semanas × ${eur(cocheRate)}` : ""}`] : [];
-  explain.total = ["Salario + horas extra + Seguridad Social + dietas + comidas + km y coche"];
+  explain.extras = extraExplain;
+  explain.total = ["Salario + horas extra + Seguridad Social + complementos"];
 
   return {
     id: row.id,
@@ -600,10 +690,9 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
     salary: r2(salary),
     units: unitsByPhase,
     overtime: r2(overtime),
-    dietas: r2(dietas),
-    comidasPrep: r2(comidasPrep),
-    comidasPost: r2(comidasPost),
-    kmCoche: r2(kmCoche),
+    extras,
+    extrasTotal: r2(extrasTotal),
+    grupo,
     days: totalDays,
     contracts: contractCount,
     shortContracts,
@@ -623,18 +712,22 @@ export function computeRow(row: PersonnelRow, ctx: ComputeContext): RowResult {
 
 export interface Totals {
   salary: number; overtime: number; ss: number; ssGeneral: number; ssArtista: number;
-  dietas: number; comidasPrep: number; comidasPost: number; kmCoche: number; total: number;
+  extras: number; total: number;
+  /** Complementos por concepto. */
+  byExtra: Record<string, number>;
 }
 export function totalsOf(rows: PersonnelRow[], results: Record<string, RowResult>): Totals {
-  const t: Totals = { salary: 0, overtime: 0, ss: 0, ssGeneral: 0, ssArtista: 0, dietas: 0, comidasPrep: 0, comidasPost: 0, kmCoche: 0, total: 0 };
+  const t: Totals = { salary: 0, overtime: 0, ss: 0, ssGeneral: 0, ssArtista: 0, extras: 0, total: 0, byExtra: {} };
   for (const row of rows) {
     const r = results[row.id];
     if (!r) continue;
     t.salary += r.salary; t.overtime += r.overtime; t.ss += r.ss;
     if (row.regime === "artista") t.ssArtista += r.ss; else t.ssGeneral += r.ss;
-    t.dietas += r.dietas; t.comidasPrep += r.comidasPrep; t.comidasPost += r.comidasPost; t.kmCoche += r.kmCoche; t.total += r.total;
+    t.extras += r.extrasTotal; t.total += r.total;
+    for (const e of r.extras) t.byExtra[e.conceptId] = (t.byExtra[e.conceptId] || 0) + e.amount;
   }
-  for (const k of Object.keys(t) as (keyof Totals)[]) t[k] = r2(t[k]);
+  for (const k of ["salary", "overtime", "ss", "ssGeneral", "ssArtista", "extras", "total"] as const) t[k] = r2(t[k]);
+  for (const k of Object.keys(t.byExtra)) t.byExtra[k] = r2(t.byExtra[k]);
   return t;
 }
 
@@ -644,116 +737,10 @@ export function computeAll(rows: PersonnelRow[], ctx: ComputeContext): Record<st
   return out;
 }
 
-// ─── Envío al presupuesto ───────────────────────────────────────────────────
-
-export type SsTemplate = "account" | "fringes" | "chapter";
-export const SS_TEMPLATE_LABEL: Record<SsTemplate, string> = {
-  account: "En una cuenta, por fases",
-  fringes: "Como fringes en cada línea",
-  chapter: "Al final de cada capítulo",
-};
-
-export interface PersonnelDestinations {
-  ssGeneral: string;
-  ssArtista: string;
-  /** Horas extra de las cuentas que empiezan por este prefijo (eléctricos y maquinistas). */
-  overtimeSpecialPrefix: string;
-  overtimeSpecial: string;
-  overtimeOther: string;
-  dietas: string;
-  comidasPrep: string;
-  comidasPost: string;
-  kmCoche: string;
-  ssTemplate: SsTemplate;
-}
-
-export const DEFAULT_DESTINATIONS: PersonnelDestinations = {
-  ssGeneral: "10.01.08",
-  ssArtista: "10.01.09",
-  overtimeSpecialPrefix: "03.11",
-  overtimeSpecial: "03.14.01",
-  overtimeOther: "03.14.02",
-  dietas: "07.03.08",
-  comidasPrep: "07.03.07",
-  comidasPost: "07.03.08",
-  kmCoche: "06.02.03",
-  ssTemplate: "account",
-};
-
-export type SendConcept = "salary" | "ss" | "overtime" | "dietas" | "comidasPrep" | "comidasPost" | "kmCoche";
-
-/** Una línea que la mesa quiere tener en el presupuesto. */
-export interface PlannedLine {
-  /** Clave estable para reconocer la línea ya enviada. */
-  key: string;
-  concept: SendConcept;
-  /** Código de línea de destino ("02.01.01"); la cuenta es su prefijo. */
-  code: string;
-  description: string;
-  units: number;
-  unit: string;
-  rate: number;
-  total: number;
-  /** Solo plantilla «fringes»: porcentaje efectivo de SS sobre esta línea de salario. */
-  fringePct?: number;
-  /** Plantilla «al final de cada capítulo»: capítulo al que pertenece. */
-  chapterCode?: string;
-  rowIds: string[];
-}
+// ─── Códigos ─────────────────────────────────────────────────────────────────
 
 export const accountOf = (lineCode: string) => lineCode.split(".").slice(0, 2).join(".");
 export const chapterOf = (code: string) => code.split(".")[0];
-
-export function overtimeDestination(row: PersonnelRow, dest: PersonnelDestinations): string {
-  return dest.overtimeSpecialPrefix && row.account.startsWith(dest.overtimeSpecialPrefix) ? dest.overtimeSpecial : dest.overtimeOther;
-}
-
-export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowResult>, dest: PersonnelDestinations): PlannedLine[] {
-  const out: PlannedLine[] = [];
-  const agg = new Map<string, PlannedLine>();
-  const add = (key: string, concept: SendConcept, code: string, description: string, amount: number, rowId: string, extra: Partial<PlannedLine> = {}) => {
-    if (!code || Math.abs(amount) < 0.005) return;
-    const cur = agg.get(key);
-    if (cur) { cur.total = r2(cur.total + amount); cur.rate = cur.total; cur.rowIds.push(rowId); return; }
-    const l: PlannedLine = { key, concept, code, description, units: 1, unit: "Fijo", rate: r2(amount), total: r2(amount), rowIds: [rowId], ...extra };
-    agg.set(key, l); out.push(l);
-  };
-  for (const row of [...rows].sort((a, b) => a.order - b.order)) {
-    const r = results[row.id];
-    if (!r) continue;
-    const label = [row.description, row.name].filter(Boolean).join(" · ") || "Sin nombre";
-    if (r.salary && row.account) {
-      const u = r.units.prep + r.units.prod + r.units.post;
-      const isTa = row.rateType === "ta";
-      const units = isTa || !u ? 1 : r2(u);
-      out.push({
-        key: `salary:${row.id}`, concept: "salary", code: row.account, description: label,
-        units, unit: isTa || !u ? "Fijo" : RATE_LABEL[row.rateType], rate: r2(r.salary / units), total: r.salary, rowIds: [row.id],
-        fringePct: dest.ssTemplate === "fringes" && r.salary ? Math.round(((r.ss - r.ssOvertime) / r.salary) * 10000) / 100 : undefined,
-      });
-    }
-    // Seguridad Social según plantilla.
-    const ssCode = row.regime === "artista" ? dest.ssArtista : dest.ssGeneral;
-    const regimeLabel = row.regime === "artista" ? "Artistas" : "Régimen General";
-    if (dest.ssTemplate === "account") {
-      for (const p of PHASES) add(`ss:${row.regime}:${p}`, "ss", ssCode, `Seguridad Social ${regimeLabel} · ${PHASE_LABEL[p]}`, r.ssByPhase[p] - (p === "prod" ? r.ssOvertime : 0), row.id);
-    } else if (dest.ssTemplate === "chapter") {
-      const ch = chapterOf(row.account || row.group);
-      add(`ss:chapter:${ch}`, "ss", `${ch}.99.01`, `Seguridad Social cap. ${ch}`, r.ss - r.ssOvertime, row.id, { chapterCode: ch });
-    }
-    // Horas extra (con su SS, que va con ellas como en el Excel en PROD).
-    if (r.overtime) {
-      const code = overtimeDestination(row, dest);
-      add(`overtime:${code}`, "overtime", code, code === dest.overtimeSpecial ? "Horas extra eléctricos y maquinistas" : "Horas extra", r.overtime, row.id);
-      add(`ss:overtime:${row.regime}`, "ss", ssCode, `Seguridad Social horas extra ${regimeLabel}`, r.ssOvertime, row.id);
-    }
-    add("dietas", "dietas", dest.dietas, "Dietas", r.dietas, row.id);
-    add("comidasPrep", "comidasPrep", dest.comidasPrep, "Comidas en preparación", r.comidasPrep, row.id);
-    add("comidasPost", "comidasPost", dest.comidasPost, "Comidas en postproducción", r.comidasPost, row.id);
-    add("kmCoche", "kmCoche", dest.kmCoche, "Kilometraje y coche", r.kmCoche, row.id);
-  }
-  return out;
-}
 
 // ─── Importar desde el Excel (hoja «Personal») ───────────────────────────────
 
@@ -772,7 +759,7 @@ const numText = (c: Cell | undefined) => {
   return s;
 };
 
-export interface ImportResult { rows: PersonnelRow[]; params?: Partial<PersonnelParams>; skipped: number }
+export interface ImportResult { rows: PersonnelRow[]; params?: Partial<PersonnelParams>; concepts?: ExtraConcept[]; skipped: number }
 
 /**
  * Lee las hojas «Personal» y (si está) «Parámetros» del Excel. Se importan
@@ -798,30 +785,37 @@ export function importPersonnelSheets(sheets: { name: string; rows: Cell[][] }[]
     if (!has && !includeEmpty) { skipped++; continue; }
     out.push(emptyRow(newId(), out.length, {
       group, account: a, description: b === "0" ? "" : b, name: cellStr(r[2]) === "0" ? "" : cellStr(r[2]),
-      regime: norm(cellStr(r[3])).startsWith("art") ? "artista" : "general",
-      grupo: Math.round(cellNum(r[4])) || 1,
+      // Casi todo el equipo de un rodaje cotiza como artista: general solo si lo pone.
+      regime: norm(cellStr(r[3])).startsWith("gen") ? "general" : "artista",
+      grupo: Math.round(cellNum(r[4])) || GRUPO_FALLBACK, grupoAuto: !Math.round(cellNum(r[4])),
       rateType, rate: numText(r[6]), mode: "units",
       units: { prep: numText(r[7]), prod: numText(r[8]), post: numText(r[9]) },
       taMonths: numText(r[10]), overtimeHours: numText(r[11]), overtimeRate: numText(r[12]),
-      dietas: numText(r[13]), mediasDietas: numText(r[14]), comidasPrep: numText(r[15]), comidasPost: numText(r[16]),
-      km: numText(r[17]), cocheWeeks: numText(r[18]), cocheRate: numText(r[19]),
+      extras: Object.fromEntries(([["dieta", 13], ["media", 14], ["comida:prep", 15], ["comida:post", 16], ["km", 17], ["coche", 18]] as const)
+        .map(([k, i]) => [k, numText(r[i])]).filter(([, v]) => v)),
+      extraPrices: numText(r[19]) ? { coche: numText(r[19]) } : {},
     }));
   }
   // Parámetros: por texto de la etiqueta, para no depender de la fila exacta.
   const ps = sheets.find((s) => norm(s.name).startsWith("parametro"));
   let params: Partial<PersonnelParams> | undefined;
+  let concepts: ExtraConcept[] | undefined;
   if (ps) {
     params = {};
+    const legacy: Record<string, unknown> = {};
     const find = (re: RegExp) => { const row = ps.rows.find((r) => r && re.test(norm(cellStr(r[0])))); return row ? row[1] : undefined; };
     const set = <K extends keyof PersonnelParams>(k: K, re: RegExp) => { const v = find(re); if (typeof v === "number") (params as any)[k] = v; };
     set("ssCc", /^contingencias comunes/); set("ssMei", /^mei/); set("ssDesempleo", /^desempleo/); set("ssFogasa", /^fogasa/);
     set("ssFp", /^formacion/); set("ssAtep", /^at\/ep/); set("ssHeAdicional", /^horas extra \(/); set("shortContract", /menos de 30/);
-    set("baseMaxMonthly", /^base maxima mensual/); set("dietaCompleta", /^dieta completa/); set("mediaDieta", /^media dieta/);
-    set("comida", /^comida/); set("km", /^kilometraje/); set("cocheSemana", /^coche/);
-    set("exentoDieta", /^exento: dieta con/); set("exentoMediaDieta", /^exento: dieta sin/); set("exentoKm", /^exento: kilom/);
+    set("baseMaxMonthly", /^base maxima mensual/);
+    // Precios de complementos: pasan a los del proyecto.
+    const lg = (k: string, re: RegExp) => { const v = find(re); if (typeof v === "number") legacy[k] = v; };
+    lg("dietaCompleta", /^dieta completa/); lg("mediaDieta", /^media dieta/); lg("comida", /^comida/); lg("km", /^kilometraje/);
+    lg("cocheSemana", /^coche/); lg("exentoDieta", /^exento: dieta con/); lg("exentoMediaDieta", /^exento: dieta sin/); lg("exentoKm", /^exento: kilom/);
     const yn = (re: RegExp) => { const v = find(re); return typeof v === "string" ? norm(v).startsWith("s") : undefined; };
-    const cc = yn(/cotizan las comidas/); if (cc !== undefined) params.comidasCotizan = cc;
-    const co = yn(/cotiza el coche/); if (co !== undefined) params.cocheCotiza = co;
+    const cc = yn(/cotizan las comidas/); if (cc !== undefined) legacy.comidasCotizan = cc;
+    const co = yn(/cotiza el coche/); if (co !== undefined) legacy.cocheCotiza = co;
+    if (Object.keys(legacy).length) concepts = conceptsFromLegacyParams(legacy);
     const gi = ps.rows.findIndex((r) => r && norm(cellStr(r[0])) === "grupo");
     if (gi >= 0) {
       const mins: number[] = [];
@@ -840,7 +834,7 @@ export function importPersonnelSheets(sheets: { name: string; rows: Cell[][] }[]
     const src = title && cellStr(title[0]).match(/\(([^)]+)\)/);
     if (src) params.source = src[1];
   }
-  return { rows: out, params, skipped };
+  return { rows: out, params, concepts, skipped };
 }
 
 // ─── Comparar con lo aprobado ────────────────────────────────────────────────
@@ -854,20 +848,35 @@ export interface ApprovedSnapshot {
   rows: PersonnelRow[];
   params: PersonnelParams[];
   values: Record<string, number>;
-  results: Record<string, Pick<RowResult, "salary" | "overtime" | "ss" | "dietas" | "comidasPrep" | "comidasPost" | "kmCoche" | "total">>;
+  results: Record<string, SlimResult>;
   totals: Totals;
+  concepts?: ExtraConcept[];
 }
 
-export interface CompareRow { id: string; label: string; a: number; b: number; diff: number; concepts: { key: keyof Totals; a: number; b: number }[] }
+/** Lo que se guarda por persona en una foto aprobada. */
+export interface SlimResult { salary: number; overtime: number; ss: number; total: number; extras?: Record<string, number>;
+  /** Fotos anteriores a los complementos del proyecto. */
+  dietas?: number; comidasPrep?: number; comidasPost?: number; kmCoche?: number }
 
-const CONCEPT_KEYS: (keyof Totals)[] = ["salary", "overtime", "ss", "dietas", "comidasPrep", "comidasPost", "kmCoche"];
-export const CONCEPT_LABEL: Partial<Record<keyof Totals, string>> = {
-  salary: "Salario", overtime: "Horas extra", ss: "Seguridad Social", dietas: "Dietas",
-  comidasPrep: "Comidas prep", comidasPost: "Comidas post", kmCoche: "Km y coche",
-};
+export interface CompareRow { id: string; label: string; a: number; b: number; diff: number; concepts: { key: string; label: string; a: number; b: number }[] }
+
+export const CONCEPT_LABEL: Record<string, string> = { salary: "Salario", overtime: "Horas extra", ss: "Seguridad Social" };
+
+/** Importes por concepto de un resultado (completo o reducido): salary, overtime, ss y x:<complemento>. */
+function conceptAmounts(r: SlimResult | RowResult | undefined): Record<string, number> {
+  if (!r) return {};
+  const out: Record<string, number> = { salary: r.salary || 0, overtime: r.overtime || 0, ss: r.ss || 0 };
+  if ("extrasTotal" in r) for (const e of r.extras) out[`x:${e.conceptId}`] = (out[`x:${e.conceptId}`] || 0) + e.amount;
+  else if (r.extras) for (const [k, v] of Object.entries(r.extras)) out[`x:${k}`] = v;
+  else {
+    const legacy: [string, number | undefined][] = [["x:dieta", r.dietas], ["x:comida", (r.comidasPrep || 0) + (r.comidasPost || 0)], ["x:km", r.kmCoche]];
+    for (const [k, v] of legacy) if (v) out[k] = v;
+  }
+  return out;
+}
 
 /** Diferencias por persona y concepto entre lo aprobado (a) y lo actual (b). */
-export function compareWithApproved(approved: ApprovedSnapshot, rows: PersonnelRow[], results: Record<string, RowResult>): CompareRow[] {
+export function compareWithApproved(approved: ApprovedSnapshot, rows: PersonnelRow[], results: Record<string, RowResult>, conceptList?: ExtraConcept[]): CompareRow[] {
   const ids = new Set([...approved.rows.map((r) => r.id), ...rows.map((r) => r.id)]);
   const out: CompareRow[] = [];
   for (const id of ids) {
@@ -875,7 +884,11 @@ export function compareWithApproved(approved: ApprovedSnapshot, rows: PersonnelR
     const rb = results[id];
     const row = rows.find((r) => r.id === id) || approved.rows.find((r) => r.id === id);
     const label = row ? [row.description, row.name].filter(Boolean).join(" · ") || "Sin nombre" : id;
-    const concepts = CONCEPT_KEYS.map((k) => ({ key: k, a: (ra as any)?.[k] || 0, b: (rb as any)?.[k] || 0 })).filter((c) => Math.abs(c.a - c.b) >= 0.005);
+    const ca = conceptAmounts(ra), cb = conceptAmounts(rb);
+    const labels = new Map([...(approved.concepts || []), ...(conceptList || [])].map((c) => [`x:${c.id}`, c.label]));
+    const concepts = [...new Set([...Object.keys(ca), ...Object.keys(cb)])]
+      .map((k) => ({ key: k, label: CONCEPT_LABEL[k] || labels.get(k) || k.replace(/^x:/, ""), a: ca[k] || 0, b: cb[k] || 0 }))
+      .filter((c) => Math.abs(c.a - c.b) >= 0.005);
     const a = ra?.total || 0, b = rb?.total || 0;
     if (Math.abs(a - b) >= 0.005 || concepts.length) out.push({ id, label, a, b, diff: r2(b - a), concepts });
   }
@@ -885,7 +898,11 @@ export function compareWithApproved(approved: ApprovedSnapshot, rows: PersonnelR
 /** Resultados reducidos para guardar en una foto aprobada. */
 export function slimResults(results: Record<string, RowResult>): ApprovedSnapshot["results"] {
   const out: ApprovedSnapshot["results"] = {};
-  for (const [id, r] of Object.entries(results)) out[id] = { salary: r.salary, overtime: r.overtime, ss: r.ss, dietas: r.dietas, comidasPrep: r.comidasPrep, comidasPost: r.comidasPost, kmCoche: r.kmCoche, total: r.total };
+  for (const [id, r] of Object.entries(results)) {
+    const extras: Record<string, number> = {};
+    for (const e of r.extras) extras[e.conceptId] = r2((extras[e.conceptId] || 0) + e.amount);
+    out[id] = { salary: r.salary, overtime: r.overtime, ss: r.ss, total: r.total, extras };
+  }
   return out;
 }
 
@@ -899,10 +916,6 @@ export function paramsDiff(a: PersonnelParams, b: PersonnelParams): { label: str
     ["Contrato < 30 días", (p) => eur(p.shortContract)], ["Base máxima mensual", (p) => eur(p.baseMaxMonthly)],
     ...Array.from({ length: 11 }, (_, i) => [`Base mínima grupo ${i + 1}`, (p: PersonnelParams) => eur(p.baseMinDaily[i] || 0)] as [string, (p: PersonnelParams) => string]),
     ["Franjas de artistas", (p) => p.artistMax.map((b) => `${n2(b.from)}→${n2(b.max)}`).join(" · ")],
-    ["Dieta completa", (p) => eur(p.dietaCompleta)], ["Media dieta", (p) => eur(p.mediaDieta)], ["Comida", (p) => eur(p.comida)],
-    ["Km", (p) => eur(p.km)], ["Coche por semana", (p) => eur(p.cocheSemana)], ["Exento dieta", (p) => eur(p.exentoDieta)],
-    ["Exento media dieta", (p) => eur(p.exentoMediaDieta)], ["Exento km", (p) => eur(p.exentoKm)],
-    ["Cotizan las comidas", (p) => (p.comidasCotizan ? "Sí" : "No")], ["Cotiza el coche", (p) => (p.cocheCotiza ? "Sí" : "No")],
   ];
   return fields.map(([label, f]) => ({ label, a: f(a), b: f(b) })).filter((x) => x.a !== x.b);
 }

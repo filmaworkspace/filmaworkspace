@@ -91,7 +91,7 @@ export default function PersonnelTimeline({ rows, results, header, values, readO
 
   return (
     <div className="space-y-6">
-      <div ref={ref} className="overflow-hidden rounded-xl border border-slate-200">
+      <div ref={ref} className="overflow-hidden border border-slate-300">
         {!from ? (
           <p className="px-4 py-10 text-center text-[13px] text-slate-500">Nadie tiene fechas todavía. Pon fechas exactas a una fila o una fecha de inicio a las fases en la cabecera.</p>
         ) : (

@@ -19,7 +19,7 @@ import {
 // ─── Icons ───────────────────────────────────────────────────────────────────
 import {
   AlertCircle, BookmarkPlus, Check, ChevronRight, Copy,
-  Download, FileText, GitCompare, Link2, Sparkles, History, MoreHorizontal, Plus, Search, Trash2, UsersRound, X,
+  ChevronDown, Download, FileText, GitCompare, Link2, History, Upload, Plus, Search, Trash2, UsersRound, X,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -30,13 +30,13 @@ import {
   CELL_INPUT, DEFAULT_FRINGE_VISIBILITY, DEFAULT_TEXT_LINE_COLOR, DEFAULT_UNITS, normalizeExportConfig, categoriesEnabled, clearBudgetingClipboard, computeFringeAmountForLine, computeLineTotalForScenario, effectiveLineUnits, focusBudgetingRowField, getBudgetingClipboard, groupFringeSumsByFolder, orderAfter, resolveCategories, resolveGlobals, setBudgetingClipboard, fmtCurrency, ICON_BTN_LIGHT, sortByOrder, subchapterTotal,
 } from "@/lib/budgeting";
 import { useSlateItems } from "@/lib/slate/production";
-import { buildFwbFromDraft, downloadFwb } from "@/lib/budgetingExport";
+import { buildFwbFromDraft, downloadFwb, parseFwbText, type FwbFile } from "@/lib/budgetingExport";
 import { downloadBudgetExcel, downloadBudgetPdf } from "@/lib/budgetingReports";
 import BudgetingColumnsMenu from "@/components/BudgetingColumnsMenu";
 import BudgetingFringeLineRow from "@/components/BudgetingFringeLineRow";
 import BudgetingRowContextMenu, { BudgetingRowContextMenuState } from "@/components/BudgetingRowContextMenu";
 import BudgetShareModal from "@/components/slate/BudgetShareModal";
-import BudgetPlanProposalsModal from "@/components/slate/BudgetPlanProposalsModal";
+import { fwbSummary, importFwbIntoDraft, type FwbImportMode } from "@/lib/slate/fwbImport";
 import BudgetingPhantomRow from "@/components/BudgetingPhantomRow";
 import BudgetingDragHandle from "@/components/BudgetingDragHandle";
 import BudgetingFloatingMenu from "@/components/BudgetingFloatingMenu";
@@ -56,6 +56,11 @@ const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_236px_40px]";
 const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_456px_40px]";
 const META_BASE = "grid-cols-[110px_minmax(0,1fr)]";
 const META_CMP = "grid-cols-[110px_110px_110px_minmax(0,1fr)]";
+
+const HDR_BTN = "flex h-[32px] items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-700 hover:border-slate-300";
+const MENU_BOX = "absolute right-0 top-full z-30 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg";
+const MENU_LABEL = "px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400";
+const MENU_ITEM = "flex w-full items-center gap-2 px-3 py-1.5 text-[12px] text-slate-700 hover:bg-slate-50";
 
 /** Peso de un capítulo: porcentaje sobre el total y barra relativa al capítulo más grande. */
 function Weight({ pct, bar }: { pct: number; bar: number }) {
@@ -322,10 +327,19 @@ export default function BudgetingTopPage() {
   // principal de cierre de un presupuesto.
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [showPlanModal, setShowPlanModal] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+  const fwbInputRef = useRef<HTMLInputElement>(null);
+  const [fwbImport, setFwbImport] = useState<{ fwb: FwbFile; fileName: string } | null>(null);
+  const [fwbMode, setFwbMode] = useState<FwbImportMode>("append");
+  const [fwbBusy, setFwbBusy] = useState(false);
+  const [fwbError, setFwbError] = useState("");
   useEffect(() => {
-    const onClick = (e: MouseEvent) => { if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setMoreMenuOpen(false); };
+    const onClick = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setMoreMenuOpen(false);
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) setFileMenuOpen(false);
+    };
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
@@ -624,6 +638,34 @@ export default function BudgetingTopPage() {
     const { draftName, ...rest } = reportParams();
     const fwb = buildFwbFromDraft({ name: draftName, ...rest });
     downloadFwb(fwb, draft.name.replace(/[^\w\-]+/g, "_"));
+  };
+  const handlePickFwb = async (file: File) => {
+    setFwbError("");
+    try {
+      const fwb = parseFwbText(await file.text());
+      setFwbMode(chapters.length ? "append" : "replace");
+      setFwbImport({ fwb, fileName: file.name });
+    } catch (e: any) {
+      setFwbImport(null);
+      setFwbError(e?.message || "No se pudo leer el archivo");
+    }
+  };
+  const handleImportFwb = async () => {
+    if (!fwbImport || !draft) return;
+    setFwbBusy(true);
+    setFwbError("");
+    try {
+      await importFwbIntoDraft(draftId, fwbImport.fwb, fwbMode, {
+        chapters: chapters.map((c) => ({ id: c.id, code: c.code })),
+        subsByChapter: Object.fromEntries(Object.entries(subchaptersByChapter).map(([k, v]) => [k, v.map((sc) => ({ id: sc.id, code: sc.code }))])),
+        categoryIds: cats.map((c) => c.id),
+      });
+      setFwbImport(null);
+    } catch (e: any) {
+      setFwbError(e?.message || "No se pudo importar");
+    } finally {
+      setFwbBusy(false);
+    }
   };
   const handleExportExcel = () => downloadBudgetExcel(reportParams());
   const handleExportPdf = (watermark?: string) => downloadBudgetPdf({ ...pdfReportParams(), watermark });
@@ -990,7 +1032,7 @@ export default function BudgetingTopPage() {
 
   const days = shootDays.length;
   const budgetFooter = (
-    <div className="rounded-b-xl border-t border-slate-200 bg-[#FAFAF9] py-1.5">
+    <div className="border-t border-slate-200 bg-[#FAFAF9] py-1.5">
       <div className={`grid ${cols} items-center pl-3 pr-3 py-1.5`}>
         <span /><span /><span />
         <span className="pl-2 text-xs font-semibold text-slate-900">{markups.length ? "Total costes" : "Total"}</span>
@@ -1068,48 +1110,71 @@ export default function BudgetingTopPage() {
               className="h-[34px] w-full rounded-lg border border-slate-200 pl-8 pr-2 text-[12.5px] text-slate-700 outline-none focus:border-[#E2762D]" />
           </div>
 
-          <Link href={`/slate/${draftId}/personal`} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
+          <Link href={`/slate/${draftId}/personal`} className={HDR_BTN}>
             <UsersRound size={14} /> Personal
           </Link>
-          <button onClick={() => setShowPlanModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
-            <Sparkles size={14} /> Desde el plan
-          </button>
-          <button onClick={() => setShowShareModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
-            <Link2 size={14} /> Enlace
-          </button>
-          <button onClick={() => setShowReportsModal(true)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-slate-700 hover:border-slate-300">
-            <FileText size={14} /> Reportes
-          </button>
-          <button onClick={handleExportFwb} title="Para importarlo en Accounting"
-            className="flex h-[34px] items-center gap-1.5 rounded-lg bg-[#121212] px-3 text-[12.5px] font-medium text-white hover:bg-black">
-            <Download size={14} /> Descargar .fwb
-          </button>
 
-          {/* "···": plantilla, versiones, duplicar */}
+          {/* Archivo: entrada/salida y compartir */}
+          <div ref={fileMenuRef} className="relative">
+            <button onClick={() => { setFileMenuOpen((o) => !o); setMoreMenuOpen(false); }} className={HDR_BTN} aria-haspopup="menu">
+              Archivo <ChevronDown size={13} className="text-slate-400" />
+            </button>
+            {fileMenuOpen && (
+              <div className={MENU_BOX}>
+                <p className={MENU_LABEL}>Importar</p>
+                <button onClick={() => { setFileMenuOpen(false); fwbInputRef.current?.click(); }} className={MENU_ITEM}>
+                  <Upload size={13} className="text-slate-400" /> Importar .fwb
+                </button>
+                <p className={MENU_LABEL}>Exportar</p>
+                <button onClick={() => { setFileMenuOpen(false); handleExportFwb(); }} className={MENU_ITEM}>
+                  <Download size={13} className="text-slate-400" /> Descargar .fwb
+                </button>
+                <button onClick={() => { setFileMenuOpen(false); setShowReportsModal(true); }} className={MENU_ITEM}>
+                  <FileText size={13} className="text-slate-400" /> Reportes PDF y Excel
+                </button>
+                <p className={MENU_LABEL}>Compartir</p>
+                <button onClick={() => { setFileMenuOpen(false); setShowShareModal(true); }} className={MENU_ITEM}>
+                  <Link2 size={13} className="text-slate-400" /> Enlace de lectura
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Versiones: copias, plantilla y duplicado */}
           <div ref={moreMenuRef} className="relative">
-            <button onClick={() => setMoreMenuOpen((o) => !o)} className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800" title="Más acciones" aria-label="Más acciones">
-              <MoreHorizontal size={15} />
+            <button onClick={() => { setMoreMenuOpen((o) => !o); setFileMenuOpen(false); }} className={HDR_BTN} aria-haspopup="menu">
+              Versiones <ChevronDown size={13} className="text-slate-400" />
             </button>
             {moreMenuOpen && (
-              <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
-                <button onClick={() => { setMoreMenuOpen(false); setShowSnapshotModal(true); }} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+              <div className={MENU_BOX}>
+                <p className={MENU_LABEL}>Versiones</p>
+                <button onClick={() => { setMoreMenuOpen(false); setShowSnapshotModal(true); }} className={MENU_ITEM}>
                   <Check size={13} className="text-slate-400" /> Guardar versión
                 </button>
-                <Link href="?library=versions" onClick={() => setMoreMenuOpen(false)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
-                  <History size={13} className="text-slate-400" /> Versiones
+                <Link href="?library=versions" onClick={() => setMoreMenuOpen(false)} className={MENU_ITEM}>
+                  <History size={13} className="text-slate-400" /> Ver versiones
                 </Link>
-                <button onClick={() => { setMoreMenuOpen(false); setTemplateError(""); setShowTemplateModal(true); }} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                <p className={MENU_LABEL}>Copias</p>
+                <button onClick={() => { setMoreMenuOpen(false); setTemplateError(""); setShowTemplateModal(true); }} className={MENU_ITEM}>
                   <BookmarkPlus size={13} className="text-slate-400" /> Guardar como plantilla
                 </button>
-                <div className="my-1 border-t border-slate-100" />
-                <button onClick={() => { setMoreMenuOpen(false); handleDuplicateDraft(); }} disabled={duplicating} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                <button onClick={() => { setMoreMenuOpen(false); handleDuplicateDraft(); }} disabled={duplicating} className={`${MENU_ITEM} disabled:opacity-50`}>
                   <Copy size={13} className="text-slate-400" /> {duplicating ? "Duplicando..." : "Duplicar presupuesto"}
                 </button>
               </div>
             )}
           </div>
+          <input ref={fwbInputRef} type="file" accept=".fwb,application/json" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) handlePickFwb(f); }} />
         </div>
       </div>
+
+      {fwbError && !fwbImport && (
+        <div className="mb-3 flex items-center gap-2 text-[12px] text-red-600">
+          <AlertCircle size={13} /> {fwbError}
+          <button onClick={() => setFwbError("")} className="text-slate-400 hover:text-slate-700"><X size={12} /></button>
+        </div>
+      )}
 
       {activeScenarioId && (
         <div className="mb-3 flex items-center gap-1.5 text-[12px] font-medium text-[#E2762D]">
@@ -1118,8 +1183,8 @@ export default function BudgetingTopPage() {
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200">
-        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#FAFAF9] rounded-t-xl`}>
+      <div className="border border-slate-300">
+        <div className={`grid ${cols} gap-0 pl-3 pr-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-[#FAFAF9]`}>
           <span></span>
           <span className="!border-l-0"></span>
           <span className="flex items-center py-2 pl-2">Código</span>
@@ -1339,7 +1404,35 @@ export default function BudgetingTopPage() {
         )}
       </SlateModal>
 
-      {draft && <BudgetPlanProposalsModal draftId={draftId} draft={draft} chapters={chapters} subchaptersByChapter={subchaptersByChapter} open={showPlanModal} onClose={() => setShowPlanModal(false)} />}
+      {fwbImport && (() => {
+        const sum = fwbSummary(fwbImport.fwb);
+        return (
+          <SlateModal open onClose={() => !fwbBusy && setFwbImport(null)} title="Importar .fwb"
+            footer={<>
+              <button onClick={() => setFwbImport(null)} disabled={fwbBusy} className={HDR_BTN}>Cancelar</button>
+              <ModalPrimary onClick={handleImportFwb} loading={fwbBusy}>{fwbMode === "replace" ? "Reemplazar" : "Importar"}</ModalPrimary>
+            </>}>
+            <p className="text-[12.5px] text-slate-600">
+              <span className="font-medium text-slate-900">{fwbImport.fileName}</span> · {sum.chapters} capítulos · {sum.subs} partidas · {sum.lines} líneas · {fmt(sum.total)}
+            </p>
+            <div className="mt-4 space-y-2">
+              {([
+                ["append", "Añadir al presupuesto", "Se funde por código: capítulos y partidas que ya existen reciben las líneas al final."],
+                ["replace", "Reemplazar presupuesto", "Se borran los capítulos, partidas y líneas actuales y queda solo lo del archivo."],
+              ] as const).map(([v, t, d]) => (
+                <label key={v} className={`flex cursor-pointer gap-2.5 border px-3 py-2.5 ${fwbMode === v ? "border-slate-900" : "border-slate-200 hover:border-slate-300"}`}>
+                  <input type="radio" checked={fwbMode === v} onChange={() => setFwbMode(v)} className="mt-0.5 accent-slate-900" />
+                  <span>
+                    <span className="block text-[12.5px] font-medium text-slate-900">{t}</span>
+                    <span className="block text-[11.5px] text-slate-500">{d}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {fwbError && <p className="mt-3 text-[12px] text-red-600">{fwbError}</p>}
+          </SlateModal>
+        );
+      })()}
       <BudgetShareModal draftId={draftId} open={showShareModal} onClose={() => setShowShareModal(false)} />
       <BudgetingReportsModal
         open={showReportsModal}

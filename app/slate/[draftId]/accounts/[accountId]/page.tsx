@@ -616,7 +616,7 @@ export default function BudgetingChapterPage() {
       </div>
 
       {/* Subcapítulos */}
-      <div className="border border-slate-200 rounded-2xl overflow-hidden">
+      <div className="border border-slate-300 overflow-hidden">
         <div className={`grid ${cols} gap-0 px-3 border-b border-slate-200 divide-x divide-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400 bg-slate-50/60`}>
           <span></span>
           <span className="!border-l-0"></span>

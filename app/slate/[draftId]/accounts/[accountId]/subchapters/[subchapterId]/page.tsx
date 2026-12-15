@@ -412,7 +412,7 @@ function DetailSidebar({
 
             <div>
               <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wide mb-1.5">Campos fijos</p>
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+              <div className="border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                 {FIXED_DETAIL_FIELDS.map((f) => (
                   <div key={f.key} className="flex items-center gap-2.5 px-3 py-2">
                     <f.icon size={13} className="text-slate-400 flex-shrink-0" />
@@ -425,7 +425,7 @@ function DetailSidebar({
 
             <div>
               <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wide mb-1.5">Campos opcionales</p>
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+              <div className="border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                 <OptionalFieldRow icon={MessageSquare} label="Comentario" visible={columnsConfig.showComment} onToggle={() => onChangeColumns({ showComment: !columnsConfig.showComment })} />
                 <OptionalFieldRow icon={Tag} label="Etiquetas" visible={columnsConfig.showTags} onToggle={() => onChangeColumns({ showTags: !columnsConfig.showTags })} />
                 <OptionalFieldRow icon={Percent} label="Cargas sociales" visible={showFringes} onToggle={() => onToggleShowFringes(!showFringes)} />
@@ -458,7 +458,7 @@ function DetailSidebar({
                 </button>
               ))}
             </div>
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 overflow-hidden">
               <OptionalFieldRow icon={List} label="Filas alternas sombreadas" visible={!!columnsConfig.zebra} onToggle={() => onChangeColumns({ zebra: !columnsConfig.zebra })} />
             </div>
           </div>
@@ -1728,7 +1728,7 @@ export default function BudgetingSubchapterPage() {
       </div>
 
       {/* Detail lines */}
-      <div className="border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
+      <div className="border border-slate-300 overflow-hidden overflow-x-auto">
         <div className="min-w-[720px]">
           <div className="grid gap-0 divide-x divide-slate-200 px-4 border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400 bg-slate-50/60" style={{ gridTemplateColumns: template }}>
             <span />

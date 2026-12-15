@@ -1,13 +1,15 @@
 "use client";
 
-// Parámetros de cotización por año. Cada versión vale desde una fecha y puede
-// ser provisional mientras no se publique la orden. Las versiones viven en Mi
-// biblioteca y cada presupuesto guarda su propia copia.
+// Parámetros de cotización por año (versionados, con copia en Mi biblioteca)
+// y, del proyecto, los complementos y la tabla de grupo de cotización.
 
 import { useEffect, useState } from "react";
 import { BookmarkPlus, Plus, Trash2 } from "lucide-react";
 import { Checkbox } from "@/components/ds";
-import { ssOvertimeRate, ssRate, type PersonnelParams } from "@/lib/slate/personnel";
+import {
+  COTIZA_LABEL, DEFAULT_GRUPO_RULES, GRUPO_FALLBACK, ssOvertimeRate, ssRate,
+  type Cotiza, type ExtraConcept, type GrupoRule, type PersonnelParams,
+} from "@/lib/slate/personnel";
 import { BOX, LABEL } from "./parts";
 
 function NumField({ value, onChange, pct, disabled, label, suffix }: { value: number; onChange: (n: number) => void; pct?: boolean; disabled?: boolean; label: string; suffix?: string }) {
@@ -29,6 +31,90 @@ function NumField({ value, onChange, pct, disabled, label, suffix }: { value: nu
         <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11.5px] text-slate-400">{pct ? "%" : suffix ?? "€"}</span>
       </span>
     </label>
+  );
+}
+
+const GTH = "h-7 border-b border-r border-slate-300 bg-[#F3F3F1] px-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 last:border-r-0";
+const GTD = "h-7 border-b border-r border-slate-200 p-0 last:border-r-0";
+const GIN = "h-7 w-full rounded-none bg-transparent px-2 text-[12px] text-slate-900 placeholder:text-slate-300 focus:bg-white focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[#E2762D]/60";
+const uid = () => Math.random().toString(36).slice(2, 8);
+
+/** Complementos del proyecto: nombre, unidad, precio, si cotizan y si van por fase. */
+export function ConceptsEditor({ concepts, readOnly, onChange }: { concepts: ExtraConcept[]; readOnly: boolean; onChange: (c: ExtraConcept[]) => void }) {
+  const set = (id: string, patch: Partial<ExtraConcept>) => onChange(concepts.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  return (
+    <section>
+      <p className="mb-1 text-[12px] font-semibold text-slate-900">Complementos del proyecto</p>
+      <p className="mb-2 text-[11.5px] text-slate-500">Cada proyecto los suyos. El precio admite Globales; cada persona puede tener el suyo propio en su ficha.</p>
+      <div className="overflow-x-auto border border-slate-300">
+        <table className="w-full min-w-[720px] table-fixed border-collapse">
+          <thead><tr>
+            <th className={GTH}>Concepto</th><th className={`${GTH} w-[80px]`}>Unidad</th><th className={`${GTH} w-[100px] text-right`}>Precio</th>
+            <th className={`${GTH} w-[150px]`}>Cotización</th><th className={`${GTH} w-[100px] text-right`}>Exento</th><th className={`${GTH} w-[80px]`}>Por fase</th><th className={`${GTH} w-[32px]`} />
+          </tr></thead>
+          <tbody>
+            {concepts.map((c) => (
+              <tr key={c.id}>
+                <td className={GTD}><input disabled={readOnly} value={c.label} onChange={(e) => set(c.id, { label: e.target.value })} className={GIN} aria-label="Concepto" /></td>
+                <td className={GTD}><input disabled={readOnly} value={c.unit} onChange={(e) => set(c.id, { unit: e.target.value })} className={GIN} aria-label="Unidad" /></td>
+                <td className={GTD}><input disabled={readOnly} value={c.price} onChange={(e) => set(c.id, { price: e.target.value })} className={`${GIN} text-right tabular-nums`} aria-label="Precio" /></td>
+                <td className={GTD}>
+                  <select disabled={readOnly} value={c.cotiza} onChange={(e) => set(c.id, { cotiza: e.target.value as Cotiza })} className={`${GIN} cursor-pointer`} aria-label="Cotización">
+                    {(Object.keys(COTIZA_LABEL) as Cotiza[]).map((k) => <option key={k} value={k}>{COTIZA_LABEL[k]}</option>)}
+                  </select>
+                </td>
+                <td className={GTD}><input disabled={readOnly || c.cotiza !== "exceso"} value={c.cotiza === "exceso" ? c.exempt : ""} onChange={(e) => set(c.id, { exempt: e.target.value })} placeholder={c.cotiza === "exceso" ? "0" : "·"} className={`${GIN} text-right tabular-nums`} aria-label="Exento" /></td>
+                <td className={`${GTD} text-center`}><input type="checkbox" disabled={readOnly} checked={c.byPhase} onChange={(e) => set(c.id, { byPhase: e.target.checked })} className="accent-slate-900" aria-label="Por fase" /></td>
+                <td className={`${GTD} text-center`}>{!readOnly && <button onClick={() => onChange(concepts.filter((x) => x.id !== c.id))} aria-label="Quitar" className="text-slate-300 hover:text-red-600"><Trash2 size={13} /></button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!readOnly && (
+        <button onClick={() => onChange([...concepts, { id: `c_${uid()}`, label: "Nuevo complemento", unit: "ud", price: "", exempt: "", cotiza: "si", byPhase: false }])}
+          className="mt-1.5 flex items-center gap-1 text-[12px] font-medium text-slate-600 hover:text-slate-900"><Plus size={13} /> Complemento</button>
+      )}
+    </section>
+  );
+}
+
+/** Tabla del grupo de cotización automático: palabras del puesto → grupo. */
+export function GrupoRulesEditor({ rules, readOnly, onChange }: { rules: GrupoRule[]; readOnly: boolean; onChange: (r: GrupoRule[]) => void }) {
+  const set = (id: string, patch: Partial<GrupoRule>) => onChange(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  return (
+    <section>
+      <p className="mb-1 text-[12px] font-semibold text-slate-900">Grupo de cotización automático</p>
+      <p className="mb-2 max-w-3xl text-[11.5px] text-slate-500">
+        El convenio no fija grupos: son categorías de la Seguridad Social y solo cambian el importe cuando lo que cobra alguien al día queda por debajo de la base mínima del grupo.
+        Las filas en «auto» toman el grupo de la primera regla cuyo texto aparece en el puesto; si ninguna, el {GRUPO_FALLBACK} (del 4 al 11 la base mínima es la misma).
+      </p>
+      <div className="max-w-3xl border border-slate-300">
+        <table className="w-full table-fixed border-collapse">
+          <thead><tr><th className={`${GTH} w-[36px] text-center`}>#</th><th className={GTH}>El puesto contiene (separado por comas)</th><th className={`${GTH} w-[80px] text-right`}>Grupo</th><th className={`${GTH} w-[32px]`} /></tr></thead>
+          <tbody>
+            {rules.map((r, i) => (
+              <tr key={r.id}>
+                <td className={`${GTD} text-center text-[11px] tabular-nums text-slate-400`}>{i + 1}</td>
+                <td className={GTD}><input disabled={readOnly} value={r.match} onChange={(e) => set(r.id, { match: e.target.value })} className={GIN} aria-label="Palabras" /></td>
+                <td className={GTD}>
+                  <select disabled={readOnly} value={r.grupo} onChange={(e) => set(r.id, { grupo: Number(e.target.value) })} className={`${GIN} cursor-pointer text-right`} aria-label="Grupo">
+                    {Array.from({ length: 11 }, (_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
+                  </select>
+                </td>
+                <td className={`${GTD} text-center`}>{!readOnly && <button onClick={() => onChange(rules.filter((x) => x.id !== r.id))} aria-label="Quitar" className="text-slate-300 hover:text-red-600"><Trash2 size={13} /></button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!readOnly && (
+        <div className="mt-1.5 flex gap-4">
+          <button onClick={() => onChange([...rules, { id: `g_${uid()}`, match: "", grupo: GRUPO_FALLBACK }])} className="flex items-center gap-1 text-[12px] font-medium text-slate-600 hover:text-slate-900"><Plus size={13} /> Regla</button>
+          <button onClick={() => onChange(DEFAULT_GRUPO_RULES.map((r) => ({ ...r })))} className="text-[12px] font-medium text-slate-500 hover:text-slate-900">Restablecer tabla</button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -58,7 +144,7 @@ export default function ParamsPanel({ params, library, readOnly, onChange, onSav
       <div>
         <div className="space-y-1">
           {sorted.map((v) => (
-            <button key={v.id} onClick={() => setSel(v.id)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${v.id === p.id ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:bg-slate-50"}`}>
+            <button key={v.id} onClick={() => setSel(v.id)} className={`flex w-full items-center justify-between px-3 py-2 text-left text-[13px] transition-colors ${v.id === p.id ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:bg-slate-50"}`}>
               <span>{v.label}<span className="block text-[11px] font-normal text-slate-400">desde {v.validFrom.split("-").reverse().join("/")}</span></span>
               {v.provisional && <span className="rounded bg-[#FDF0E6] px-1.5 py-0.5 text-[10px] font-medium text-[#B4561B]">Provisional</span>}
             </button>
@@ -69,7 +155,7 @@ export default function ParamsPanel({ params, library, readOnly, onChange, onSav
           <div className="mt-5 border-t border-slate-100 pt-3">
             <p className="mb-1 px-3 text-[11px] font-medium text-slate-400">En Mi biblioteca</p>
             {fromLib.map((l) => (
-              <button key={l.id} onClick={() => { onChange([...params, l]); setSel(l.id); }} className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-[12.5px] text-slate-600 hover:bg-slate-50">
+              <button key={l.id} onClick={() => { onChange([...params, l]); setSel(l.id); }} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12.5px] text-slate-600 hover:bg-slate-50">
                 {l.label}{l.provisional ? " (provisional)" : ""} <Plus size={12} />
               </button>
             ))}
@@ -129,23 +215,6 @@ export default function ParamsPanel({ params, library, readOnly, onChange, onSav
           </div>
         </section>
 
-        <section>
-          <p className="mb-2 text-[12px] font-semibold text-slate-900">Complementos</p>
-          <div className="grid grid-cols-4 gap-3">
-            <NumField disabled={dis} label="Dieta completa (día)" value={p.dietaCompleta} onChange={(v) => set({ dietaCompleta: v })} />
-            <NumField disabled={dis} label="Media dieta (día)" value={p.mediaDieta} onChange={(v) => set({ mediaDieta: v })} />
-            <NumField disabled={dis} label="Comida prep / post" value={p.comida} onChange={(v) => set({ comida: v })} />
-            <NumField disabled={dis} label="Kilometraje (km)" value={p.km} onChange={(v) => set({ km: v })} />
-            <NumField disabled={dis} label="Coche (semana)" value={p.cocheSemana} onChange={(v) => set({ cocheSemana: v })} />
-            <NumField disabled={dis} label="Exento: dieta con pernocta" value={p.exentoDieta} onChange={(v) => set({ exentoDieta: v })} />
-            <NumField disabled={dis} label="Exento: dieta sin pernocta" value={p.exentoMediaDieta} onChange={(v) => set({ exentoMediaDieta: v })} />
-            <NumField disabled={dis} label="Exento: kilometraje" value={p.exentoKm} onChange={(v) => set({ exentoKm: v })} />
-          </div>
-          <div className="mt-3 flex gap-6">
-            <Checkbox checked={p.comidasCotizan} onChange={(v) => !dis && set({ comidasCotizan: v })} label="Las comidas cotizan" />
-            <Checkbox checked={p.cocheCotiza} onChange={(v) => !dis && set({ cocheCotiza: v })} label="El coche cotiza" />
-          </div>
-        </section>
       </div>
     </div>
   );
