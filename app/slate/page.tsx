@@ -190,6 +190,9 @@ export default function BudgetingHomePage() {
     await setDoc(doc(db, `userBudgetingDrafts/${user.uid}/drafts`, ref.id), {
       name, createdAt: now, updatedAt: now, status: "draft", sentToProjectName: null, ...indexFields(info),
     });
+    // `order` explícito: todo se crea en el mismo segundo y, sin él, el orden
+    // (que cae en createdAt) saldría revuelto respecto al archivo.
+    let order = 0;
     for (const block of fwb.categories) {
       for (const chapter of block.chapters) {
         const chapterRef = await addDoc(collection(db, `budgetingDrafts/${ref.id}/accounts`), {
@@ -197,17 +200,18 @@ export default function BudgetingHomePage() {
           description: chapter.description,
           category: fwb.categoriesEnabled ? block.id : null,
           createdAt: Timestamp.now(),
+          order: ++order,
         });
         for (const sub of chapter.subchapters || []) {
           const subRef = await addDoc(collection(db, `budgetingDrafts/${ref.id}/accounts/${chapterRef.id}/subchapters`), {
-            code: sub.code, description: sub.description, createdAt: Timestamp.now(),
+            code: sub.code, description: sub.description, createdAt: Timestamp.now(), order: ++order,
           });
           for (const line of sub.detailLines || []) {
             await addDoc(collection(db, `budgetingDrafts/${ref.id}/accounts/${chapterRef.id}/subchapters/${subRef.id}/detailLines`), {
               code: line.code, description: line.description, units: line.units, unit: line.unit || "",
               multiplier: line.multiplier, rate: line.rate, total: line.total,
               notes: line.notes || "", tags: line.tags || [],
-              createdAt: Timestamp.now(),
+              createdAt: Timestamp.now(), order: ++order,
             });
           }
         }
