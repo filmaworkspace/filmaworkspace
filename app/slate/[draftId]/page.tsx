@@ -52,10 +52,12 @@ type DeleteTarget = { chapterId: string; label: string };
 type DeleteTargets = DeleteTarget[];
 // Columnas del Top Sheet. La celda de importes agrupa peso, versión comparada,
 // diferencia y total; con comparación activa se ensancha.
-const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_130px_40px]";
-const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_350px_40px]";
+// La columna de importes mide lo que pide la cifra más larga (variable --amt,
+// fijada en la página), para que ningún importe ni símbolo se salga ni baje de línea.
+const COLS_BASE = "grid-cols-[20px_26px_100px_minmax(0,1fr)_var(--amt)_40px]";
+const COLS_CMP = "grid-cols-[20px_26px_100px_minmax(0,1fr)_calc(var(--amt)*3)_40px]";
 const META_BASE = "grid-cols-[minmax(0,1fr)]";
-const META_CMP = "grid-cols-[110px_110px_minmax(0,1fr)]";
+const META_CMP = "grid-cols-[var(--amt)_var(--amt)_minmax(0,1fr)]";
 
 const HDR_BTN = "flex h-[32px] items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-700 hover:border-slate-300";
 const MENU_BOX = "absolute right-0 top-full z-30 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg";
@@ -68,13 +70,13 @@ function MetaCell({ total, base, max, prev, fmt }: { total: number; base: number
   const diff = compare ? total - (prev || 0) : 0;
   return (
     <span className={`grid w-full ${compare ? META_CMP : META_BASE} items-center`}>
-      {compare && <span className="pr-2 text-right text-xs tabular-nums text-slate-400">{prev === null ? "Nuevo" : fmt(prev || 0)}</span>}
+      {compare && <span className="whitespace-nowrap pr-2 text-right text-xs tabular-nums text-slate-400">{prev === null ? "Nuevo" : fmt(prev || 0)}</span>}
       {compare && (
         <span className={`pr-2 text-right text-xs tabular-nums ${Math.abs(diff) < 0.005 ? "text-slate-300" : diff > 0 ? "text-[#C2410C]" : "text-sky-700"}`}>
           {Math.abs(diff) < 0.005 ? "=" : `${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))}`}
         </span>
       )}
-      <span className="pr-2 text-right text-xs font-medium tabular-nums text-slate-800">{fmt(total)}</span>
+      <span className="whitespace-nowrap pr-2 text-right text-xs font-medium tabular-nums text-slate-800">{fmt(total)}</span>
     </span>
   );
 }
@@ -120,7 +122,7 @@ function MarkupRow({ m, amount, fmt, cols, onChange, onDelete }: {
       <input value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => label.trim() && label.trim() !== m.label ? onChange({ label: label.trim() }) : setLabel(m.label)}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} aria-label="Nombre del recargo"
         className="w-full rounded bg-transparent px-2 py-1.5 text-xs text-slate-700 outline-none hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-[#E2762D]" />
-      <span className="pr-2 text-right text-xs tabular-nums text-slate-700">{fmt(amount)}</span>
+      <span className="whitespace-nowrap pr-2 text-right text-xs tabular-nums text-slate-700">{fmt(amount)}</span>
       <span className="flex items-center justify-end pl-2 opacity-0 transition-opacity group-hover:opacity-100">
         <button onClick={onDelete} className="rounded p-0.5 text-slate-300 transition-colors hover:text-red-500" title="Quitar recargo" aria-label="Quitar recargo"><Trash2 size={11} /></button>
       </span>
@@ -1023,7 +1025,7 @@ export default function BudgetingTopPage() {
       <div className={`grid ${cols} items-center pl-3 pr-3 py-1`}>
         <span /><span /><span />
         <span className="pl-2 text-xs font-semibold text-slate-900">{markups.length ? "Total costes" : "Total"}</span>
-        <span className="pr-2 text-right text-xs font-semibold tabular-nums text-slate-900">{fmt(grandTotal)}</span>
+        <span className="whitespace-nowrap pr-2 text-right text-xs font-semibold tabular-nums text-slate-900">{fmt(grandTotal)}</span>
         <span />
       </div>
       {withMarkups.rows.map((m) => (
@@ -1053,7 +1055,7 @@ export default function BudgetingTopPage() {
         <div className={`grid ${cols} items-center border-t border-slate-200 pl-3 pr-3 py-2.5`}>
           <span /><span /><span />
           <span className="pl-2 text-[13px] font-bold text-slate-900">Total presupuesto</span>
-          <span className="pr-2 text-right text-[13px] font-bold tabular-nums text-slate-900">{fmt(withMarkups.total)}</span>
+          <span className="whitespace-nowrap pr-2 text-right text-[13px] font-bold tabular-nums text-slate-900">{fmt(withMarkups.total)}</span>
           <span />
         </div>
       )}
@@ -1061,15 +1063,16 @@ export default function BudgetingTopPage() {
         <div className={`grid ${cols} items-center pl-3 pr-3 pb-1`}>
           <span /><span /><span />
           <Link href={`/slate/${draftId}/plan`} className="pl-2 text-[11.5px] text-slate-500 hover:text-[#E2762D]">Por día de rodaje · {days} {days === 1 ? "día" : "días"} en el plan</Link>
-          <span className="pr-2 text-right text-[11.5px] tabular-nums text-slate-500">{fmt(withMarkups.total / days)}</span>
+          <span className="whitespace-nowrap pr-2 text-right text-[11.5px] tabular-nums text-slate-500">{fmt(withMarkups.total / days)}</span>
           <span />
         </div>
       )}
     </div>
   );
 
+  const amtChars = Math.max(fmt(withMarkups.total).length, fmt(grandTotal).length, ...[...(prevTotals?.values() || [])].map((v) => fmt(v).length)) + 1;
   return (
-    <div className="w-full px-8 2xl:px-12 pb-20 pt-8">
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={{ ["--amt" as string]: `${Math.max(110, Math.ceil(amtChars * 7.4) + 18)}px` }}>
       {/* Cabecera como el resto de secciones de Slate */}
       <div className="mb-6 flex min-h-[36px] flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Presupuesto</h1>

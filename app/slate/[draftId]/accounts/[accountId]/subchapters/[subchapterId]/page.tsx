@@ -58,15 +58,20 @@ const toFields = (l: BudgetingDetailLine): LineFields => ({
  * del usuario) nunca se generaría el CSS y la fila se rompería. Por eso el
  * ancho va como `style={{ gridTemplateColumns }}` en vez de como clase.
  */
-function colTemplate(cfg: BudgetingDetailColumnsConfig): string {
+/** Ancho en px que necesita un importe de `chars` caracteres en text-xs, con el relleno de la celda. */
+const amountPx = (chars: number) => Math.ceil(chars * 7.6) + 22;
+
+function colTemplate(cfg: BudgetingDetailColumnsConfig, fit: { rate: number; total: number } = { rate: 0, total: 0 }): string {
   const w = DETAIL_STAT_COLUMN_PX[cfg.statColumnWidth];
   // Tarifa y Total llevan importes con decimales: van un poco más anchas que
-  // Cant./Unidad/X, y del mismo ancho entre sí.
-  const wide = w + 24;
+  // Cant./Unidad/X y crecen con el importe más largo de la página, para que
+  // ninguna cifra se salga de su columna ni se corte.
+  const rate = Math.max(w + 24, fit.rate);
+  const total = Math.max(w + 24, fit.total);
   // Descripción se lleva el espacio libre; Comentario y Etiquetas crecen
   // también, pero menos, para que el texto largo no quede encajonado.
-  const parts = ["20px", "76px", "minmax(220px,3fr)", `${w}px`, `${w}px`, `${w}px`, `${wide}px`, `${wide}px`];
-  if (cfg.showComment) parts.push("minmax(120px,1fr)");
+  const parts = ["20px", "76px", "minmax(220px,2.4fr)", `${w}px`, `${w}px`, `${w}px`, `${rate}px`, `${total}px`];
+  if (cfg.showComment) parts.push("minmax(140px,1fr)");
   if (cfg.showTags) parts.push("minmax(110px,0.8fr)");
   parts.push("84px");
   return parts.join(" ");
@@ -198,7 +203,8 @@ function SubchapterFringeRow({
       <span />
       <span />
       <span />
-      <span className="flex items-center justify-end text-xs font-semibold pl-2 pr-2 text-slate-500" title="Importe calculado a partir de las líneas: no se edita aquí">
+      <span />
+      <span className="flex items-center justify-end whitespace-nowrap tabular-nums text-xs font-semibold pl-2 pr-2 text-slate-500" title="Importe calculado a partir de las líneas: no se edita aquí">
         {fmtDecimal(amount)}
       </span>
       {columnsConfig.showComment && <span />}
@@ -248,7 +254,8 @@ function ReceivedTotalRow({
       <span />
       <span />
       <span />
-      <span className="flex items-center justify-end text-xs font-semibold pl-2 pr-2 text-slate-500" title="Importe calculado a partir de líneas redirigidas desde otras cuentas: no se edita aquí">
+      <span />
+      <span className="flex items-center justify-end whitespace-nowrap tabular-nums text-xs font-semibold pl-2 pr-2 text-slate-500" title="Importe calculado a partir de líneas redirigidas desde otras cuentas: no se edita aquí">
         {fmtDecimal(amount)}
       </span>
       {columnsConfig.showComment && <span />}
@@ -576,9 +583,13 @@ function DetailSidebar({
  */
 function displayFieldValue(raw: string, key: "units" | "multiplier" | "rate", focusedField: "units" | "multiplier" | "rate" | "unit" | null, globalValues: Record<string, number>): string {
   if (focusedField === key) return raw;
-  if (isPlainNumber(raw)) return raw;
+  // Fuera de edición los números van con el formato de la tabla: la tarifa
+  // con dos decimales y miles con punto, como el Total; cantidad y X sin
+  // decimales de relleno.
+  const show = (n: number) => (key === "rate" ? fmtDecimal(n) : n.toLocaleString("es-ES", { maximumFractionDigits: 2 }));
+  if (isPlainNumber(raw)) return show(Number(raw));
   const evaluated = evaluateFieldExpr(raw, globalValues);
-  return evaluated.error ? raw : fmtDecimal(evaluated.value);
+  return evaluated.error ? raw : show(evaluated.value);
 }
 
 /** Lo que cada fila sabe hacer desde el teclado (ver rowKeyDown). */
@@ -703,7 +714,7 @@ function LineFieldsGrid({
           globals={globals} title={currencyTag ? `Tarifa en ${currencyTag}` : "Número o fórmula con Globales"} className={`${CELL_INPUT} text-xs text-right pl-2 ${currencyTag ? "!pl-9" : ""}`} />
         {currencyTag && <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 rounded bg-slate-100 px-1 text-[9px] font-semibold text-slate-500">{currencyTag}</span>}
       </div>
-      <span className={`flex items-center justify-end text-xs font-semibold pl-2 pr-2 ${muted ? "text-slate-400 italic" : "text-slate-900"}`}>{fmtDecimal(totalPreview)}</span>
+      <span className={`flex items-center justify-end whitespace-nowrap tabular-nums text-xs font-semibold pl-2 pr-2 ${muted ? "text-slate-400 italic" : "text-slate-900"}`}>{fmtDecimal(totalPreview)}</span>
       {showComment && (
         <input value={fields.comment} onChange={(e) => onChange({ comment: e.target.value })} onBlur={onBlurAny} onKeyDown={handleKeyDown}
           className={`${CELL_INPUT} text-xs pl-2`} />
@@ -1026,11 +1037,19 @@ export default function BudgetingSubchapterPage() {
   const globalOptions = useMemo(() => globals.map((g) => ({ code: g.code, label: g.label })), [globals]);
   const globalResolution = useMemo(() => resolveGlobals(globals), [JSON.stringify(globals)]);
   const columnsConfig = draft?.detailColumnsConfig || DEFAULT_DETAIL_COLUMNS_CONFIG;
-  const template = colTemplate(columnsConfig);
   const fringeVisibility: BudgetingFringeVisibility = draft?.fringeVisibility || DEFAULT_FRINGE_VISIBILITY;
 
   const fringeExtras = computeFringeExtras(lines, fringes);
   const total = subchapter ? Math.round((subchapterTotal(subchapter, lines) + fringeExtras.subchapterScoped) * 100) / 100 : 0;
+  const template = colTemplate(columnsConfig, (() => {
+    let rate = 0, tot = fmtDecimal(total).length + 2; // + " €" del total de abajo
+    for (const l of lines) {
+      if (l.isTextLine || l.isSubtotal) continue;
+      rate = Math.max(rate, fmtDecimal(l.rate || 0).length + (l.currency ? 5 : 0));
+      tot = Math.max(tot, fmtDecimal(l.total || 0).length);
+    }
+    return { rate: amountPx(rate), total: amountPx(tot) };
+  })());
 
   // Cargas sociales con alcance de este subcapítulo: agrupadas por carpeta en
   // una sola línea de presupuesto (ver groupFringeSumsByFolder) si el toggle
@@ -1736,10 +1755,10 @@ export default function BudgetingSubchapterPage() {
             <span />
             <span className="flex items-center py-1.5 !border-l-0" title="Referencial: el código que se asigna en PO/facturas de Accounting es el del subcapítulo">ID</span>
             <span className="flex items-center py-1.5 pl-2">Descripción</span>
-            <span className="flex items-center justify-center py-1.5 pl-2">Cant.</span>
-            <span className="flex items-center justify-center py-1.5 pl-2">Unidad</span>
-            <span className="flex items-center justify-center py-1.5 pl-2">X</span>
-            <span className="flex items-center justify-center py-1.5 pl-2">Tarifa</span>
+            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">Cant.</span>
+            <span className="flex items-center py-1.5 pl-2">Unidad</span>
+            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">X</span>
+            <span className="flex items-center justify-end py-1.5 pl-2 pr-1.5">Tarifa</span>
             <span className="flex items-center justify-end py-1.5 pl-2 pr-2">Total</span>
             {columnsConfig.showComment && <span className="flex items-center py-1.5 pl-2">Comentario</span>}
             {columnsConfig.showTags && <span className="flex items-center py-1.5 pl-2">Etiquetas</span>}
@@ -1906,9 +1925,9 @@ export default function BudgetingSubchapterPage() {
           {(fringeExtras.subchapterScoped > 0 || fringeExtras.chapterScoped > 0 || fringeExtras.totalScoped > 0) && (
             <div className="px-4 py-1.5 border-t border-slate-100 space-y-0.5">
               {fringeExtras.subchapterScoped > 0 && !(fringeVisibility.detail && subchapterFringeBreakdown.length > 0) && (
-                <p className="text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Cargas sociales</span>
-                  <span className="text-slate-600 font-medium">{fmt(fringeExtras.subchapterScoped)}</span>
+                <p className="grid items-center text-[11px] text-slate-500" style={{ gridTemplateColumns: template }}>
+                  <span style={{ gridColumn: "1 / 8" }}>Cargas sociales</span>
+                  <span className="whitespace-nowrap pr-2 text-right font-medium tabular-nums text-slate-600" style={{ gridColumn: "8 / 9" }}>{fmt(fringeExtras.subchapterScoped)}</span>
                 </p>
               )}
               {fringeExtras.chapterScoped > 0 && (
@@ -1920,9 +1939,9 @@ export default function BudgetingSubchapterPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between px-4 py-1.5 border-t border-slate-300 bg-[#FAFAF9]">
-            <span className="text-xs font-bold" style={{ color: "#1D201F" }}>Total</span>
-            <span className="text-xs font-bold" style={{ color: "#1D201F" }}>{fmt(total)}</span>
+          <div className="grid items-center px-4 py-1.5 border-t border-slate-300 bg-[#FAFAF9]" style={{ gridTemplateColumns: template }}>
+            <span className="text-xs font-bold" style={{ gridColumn: "1 / 8", color: "#1D201F" }}>Total</span>
+            <span className="whitespace-nowrap pr-2 text-right text-xs font-bold tabular-nums" style={{ gridColumn: "8 / 9", color: "#1D201F" }}>{fmt(total)}</span>
           </div>
         </div>
       </div>

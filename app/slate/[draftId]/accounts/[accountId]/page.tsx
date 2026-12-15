@@ -37,7 +37,8 @@ type DeleteTarget = { subchapterId: string; label: string };
 // Array siempre (aunque sea de una sola Cuenta), para poder borrar toda la
 // selección múltiple de una vez, igual que copiar/cortar.
 type DeleteTargets = DeleteTarget[];
-const cols = "grid-cols-[20px_26px_100px_1fr_100px_40px]";
+// Importes: la columna mide lo que pide la cifra más larga (--amt, fijada en la página).
+const cols = "grid-cols-[20px_26px_100px_minmax(0,1fr)_var(--amt)_40px]";
 
 /** Todo lo que hace falta para recrear una Cuenta entera al copiarla/cortarla: sus líneas de Detalle. */
 interface SubLineClipboardData {
@@ -169,7 +170,7 @@ function SubRow({
           </BudgetingFloatingMenu>
         )}
       </div>
-      <span className="flex items-center justify-end text-xs font-medium text-slate-700 pr-2">{fmt(total)}</span>
+      <span className="flex items-center justify-end whitespace-nowrap tabular-nums text-xs font-medium text-slate-700 pr-2">{fmt(total)}</span>
       <span className="flex items-center justify-end pl-2 opacity-0 group-hover:opacity-100 transition-opacity">
         <button onClick={onDelete} className="p-0.5 text-slate-300 hover:text-red-500 rounded transition-colors" title="Borrar subcapítulo">
           <Trash2 size={11} />
@@ -582,7 +583,7 @@ export default function BudgetingChapterPage() {
   }
 
   return (
-    <div className="w-full px-8 2xl:px-12 pb-20 pt-8">
+    <div className="w-full px-8 2xl:px-12 pb-20 pt-8" style={{ ["--amt" as string]: `${Math.max(110, Math.ceil(fmt(chapterTotal).length * 7.4) + 18)}px` }}>
       {/* Breadcrumb: solo navegación de entrar/volver, sin categorías ni desplegables. A la
           derecha, un navegador para saltar directamente a otro Capítulo del presupuesto. */}
       <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
@@ -698,12 +699,12 @@ export default function BudgetingChapterPage() {
           </div>
         )}
 
-        <div className={`grid ${cols} gap-1 items-center px-3 py-1.5 border-t border-slate-300 bg-[#FAFAF9]`}>
+        <div className={`grid ${cols} gap-0 items-center px-3 py-1.5 border-t border-slate-300 bg-[#FAFAF9]`}>
           <span />
           <span />
           <span />
           <span className="text-xs font-bold pl-2" style={{ color: "#1D201F" }}>Total</span>
-          <span className="text-xs font-bold text-right pr-2" style={{ color: "#1D201F" }}>{fmt(chapterTotal)}</span>
+          <span className="whitespace-nowrap tabular-nums text-xs font-bold text-right pr-2" style={{ color: "#1D201F" }}>{fmt(chapterTotal)}</span>
           <span />
         </div>
       </div>
