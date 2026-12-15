@@ -1,7 +1,7 @@
 "use client";
 
 // ─── Ficha del proyecto en Slate ───────────────────────────────────────────────
-// Resumen del proyecto: portada con póster y logline, ficha técnica y, en
+// Resumen del proyecto: portada con póster, ficha técnica y, en
 // series, temporadas y capítulos. Se guarda sola al salir de cada campo. De
 // aquí salen el dossier y el archivo .slate.
 
@@ -122,14 +122,13 @@ export default function SlateFichaPage() {
   const series = isSeries(info.format);
   const greenlit = !!draft.sentToProjectId || info.stage === "greenlight";
   const stage: SlateStage = greenlit ? "greenlight" : info.stage;
-  const overline = [FORMAT_LABEL[info.format], info.genre].filter(Boolean).join(" · ");
+  const overline = FORMAT_LABEL[info.format];
   const metaLine = [
     series ? `${info.seasons.length} ${info.seasons.length === 1 ? "temporada" : "temporadas"}` : "",
     info.durationMin ? (series ? `${info.durationMin} min por capítulo` : fmtRuntime(info.durationMin)) : "",
   ].filter(Boolean);
 
   const tech: { label: string; key: keyof SlateInfo; placeholder?: string }[] = [
-    { label: "Género", key: "genre", placeholder: "Drama" },
     { label: "Idioma", key: "language" },
     { label: "País", key: "country" },
   ];
@@ -162,15 +161,12 @@ export default function SlateFichaPage() {
 
           <div className="min-w-0 flex-1 pb-1 text-white">
             <div className="mb-3 flex items-center gap-2.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75">{overline}</span>
+              <span className="text-[11px] font-semibold uppercase text-white/75">{overline}</span>
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md ${stage === "greenlight" ? "bg-white text-[#8A3C17]" : "bg-white/15 text-white"}`}>
                 {STAGE_LABEL[stage]}
               </span>
             </div>
             <h1 className="text-[44px] font-semibold leading-[1.05] tracking-tight">{draft.name}</h1>
-            <textarea rows={2} value={info.logline} onChange={(e) => edit({ logline: e.target.value })} onBlur={blur}
-              placeholder="Escribe la logline: la historia en una o dos frases" aria-label="Logline"
-              className="-mx-2 mt-3 block w-full max-w-2xl resize-none rounded-md bg-transparent px-2 py-1.5 text-[16px] leading-relaxed text-white/90 placeholder:text-white/45 transition-colors hover:bg-white/10 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-white/30" />
             {metaLine.length > 0 && <p className="mt-4 text-[13px] text-white/60">{metaLine.join("   ·   ")}</p>}
           </div>
 

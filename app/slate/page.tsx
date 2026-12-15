@@ -415,7 +415,6 @@ export default function BudgetingHomePage() {
 // ─── Tarjeta de proyecto: póster con fase, formato y cifras ───────────────────
 function PosterCard({ d, onDelete }: { d: BudgetingDraftIndex; onDelete: () => void }) {
   const stage = stageOf(d);
-  const meta = [d.format ? FORMAT_LABEL[d.format] : "Presupuesto", d.genre, d.episodes ? `${d.episodes} capítulos` : ""].filter(Boolean).join(" · ");
   const foot = d.shared
     ? `Compartido${d.sharedByName ? ` por ${d.sharedByName}` : ""}`
     : d.status === "sent" && d.sentToProjectName
@@ -432,23 +431,17 @@ function PosterCard({ d, onDelete }: { d: BudgetingDraftIndex; onDelete: () => v
           {d.posterUrl && <img src={d.posterUrl} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/20" />
           <div className="absolute inset-x-3.5 top-3 flex items-center justify-between gap-2">
-            <span className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-white/80">{d.format ? FORMAT_LABEL[d.format] : "Presupuesto"}</span>
+            <span className="truncate text-[10px] font-semibold uppercase text-white/80">{d.format ? FORMAT_LABEL[d.format] : "Presupuesto"}</span>
             <span className={`flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${stage === "greenlight" ? "bg-white text-[#8A3C17]" : "bg-white/15 text-white"}`}>
               {STAGE_LABEL[stage]}
             </span>
           </div>
           <div className="absolute inset-x-3.5 bottom-3.5">
             <p className="line-clamp-3 text-[19px] font-semibold leading-[1.15] tracking-tight text-white">{d.name}</p>
-            {d.logline && (
-              <p className="mt-0 max-h-0 overflow-hidden text-[12px] leading-snug text-white/85 opacity-0 transition-all duration-300 group-hover:mt-2 group-hover:max-h-24 group-hover:opacity-100">
-                <span className="line-clamp-4">{d.logline}</span>
-              </p>
-            )}
           </div>
         </div>
         <div className="mt-3 px-0.5">
-          <p className="truncate text-[12px] text-slate-500">{meta}</p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-400">{foot}</p>
+          <p className="truncate text-[12px] text-slate-500">{foot}</p>
         </div>
       </Link>
       <button
