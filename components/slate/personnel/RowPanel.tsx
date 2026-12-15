@@ -42,9 +42,9 @@ export default function RowPanel({ row, result, header, values, concepts, grupoR
   const yearBlock = (
     <div className="mt-3">
       <div className="flex items-end gap-2">
-        <label className="w-28">
+        <label className="w-44">
           <span className={LABEL}>Año</span>
-          <SlateSelect variant="field" value={String(row.year || "")} onChange={(v) => onChange({ year: v ? Number(v) : null })} ariaLabel="Año" placeholder={`${header.year} (cabecera)`} clearable
+          <SlateSelect variant="field" value={String(row.year || "")} onChange={(v) => onChange({ year: v ? Number(v) : null })} ariaLabel="Año" placeholder={`${header.year} (cabecera)`} clearable className="w-44" minWidth={176}
             options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         </label>
         {!readOnly && !(row.split || []).length && (
