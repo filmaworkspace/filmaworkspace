@@ -1,13 +1,15 @@
 /**
  * Mesa de personal › conceptos de envío y reglas.
  *
- * Dos piezas, como en una plataforma de presupuesto:
+ * El salario no se configura: va siempre a la cuenta de la ficha de cada
+ * persona, una línea por persona. El resto se reparte con dos piezas, como en
+ * una plataforma de presupuesto:
  *   - Conceptos de envío: las partidas que el presupuesto espera (p. ej.
  *     «SS ATL», «SS BTL», «Horas extra eléctricos»). Cada uno dice dónde se
  *     escribe (la línea de la propia fila, un código fijo, una línea al final
  *     del capítulo o de la cuenta de la fila, o como fringe sobre el salario)
  *     y cómo se agrupa (por fase, una línea por persona, descripción).
- *   - Reglas: qué importes de la mesa (salario, Seguridad Social, horas extra,
+ *   - Reglas: qué importes de la mesa (Seguridad Social, horas extra,
  *     SS de horas extra, complementos) van a cada concepto y cuándo (categoría
  *     del presupuesto, cuentas por prefijo con «!» para excluir, grupo,
  *     régimen, fase). De arriba abajo: la primera que cumple se queda el
@@ -30,7 +32,8 @@ export const TARGET_LABEL: Record<RouteTarget, string> = {
 };
 
 /** Importes base de la mesa; los complementos son x:<id>. «extras» recoge todos los complementos. */
-export const BASE_CONCEPTS = ["salary", "ss", "overtime", "ss_overtime"] as const;
+/** Lo que se reparte con reglas. El salario no: va siempre a la cuenta de la persona. */
+export const BASE_CONCEPTS = ["ss", "overtime", "ss_overtime"] as const;
 export const ROUTE_CONCEPT_LABEL: Record<string, string> = {
   salary: "Salario", ss: "Seguridad Social", overtime: "Horas extra", ss_overtime: "SS horas extra", extras: "Todos los complementos",
 };
@@ -51,7 +54,7 @@ export interface RouteBucket {
 export interface RouteRule {
   id: string;
   enabled: boolean;
-  /** salary, ss, overtime, ss_overtime, extras o x:<complemento>. */
+  /** ss, overtime, ss_overtime, extras o x:<complemento>. */
   concepts: string[];
   /** Categorías del presupuesto (ATL, BTL...) del capítulo de la fila. Vacío = todas. */
   categories: string[];
@@ -79,7 +82,6 @@ export function defaultRoutes(): Routing {
   const b = (id: string, label: string, patch: Partial<RouteBucket>) => newBucket(id, { label, ...patch });
   return {
     buckets: [
-      b("b_salary", "Salario de cada persona", { target: "row", perRow: true }),
       b("b_ss_art", "SS Artistas", { code: "10.01.09", splitPhase: true, description: "Seguridad Social Artistas · {fase}" }),
       b("b_ss_gen", "SS Régimen General", { code: "10.01.08", splitPhase: true, description: "Seguridad Social Régimen General · {fase}" }),
       b("b_ssot_art", "SS horas extra Artistas", { code: "10.01.09", description: "Seguridad Social horas extra Artistas" }),
@@ -92,7 +94,6 @@ export function defaultRoutes(): Routing {
       b("b_km", "Kilometraje y coche", { code: "06.02.03" }),
     ],
     rules: [
-      newRule("r_salary", { concepts: ["salary"], bucketId: "b_salary" }),
       newRule("r_ss_art", { concepts: ["ss"], regime: "artista", bucketId: "b_ss_art" }),
       newRule("r_ss_gen", { concepts: ["ss"], regime: "general", bucketId: "b_ss_gen" }),
       newRule("r_ssot_art", { concepts: ["ss_overtime"], regime: "artista", bucketId: "b_ssot_art" }),
@@ -127,8 +128,6 @@ export function presetRoutes(preset: RoutePreset, categories: RouteCategory[] = 
   const drop = preset === "atl_btl" ? ["ss", "ss_overtime"] : ["ss"];
   const keepR = base.rules.filter((r) => !r.concepts.some((c) => drop.includes(c)));
   const keepB = base.buckets.filter((b) => keepR.some((r) => r.bucketId === b.id));
-  const [salaryB, ...restB] = keepB;
-  const [salaryR, ...restR] = keepR;
   let ssB: RouteBucket[]; let ssR: RouteRule[];
   if (preset === "fringes") {
     ssB = [newBucket("b_ss", { label: "SS como fringe", target: "fringe" })];
@@ -147,7 +146,7 @@ export function presetRoutes(preset: RoutePreset, categories: RouteCategory[] = 
       newRule("r_ss_btl", { concepts: ["ss", "ss_overtime"], bucketId: "b_ss_btl" }),
     ];
   }
-  return { buckets: [salaryB, ...ssB, ...restB], rules: [salaryR, ...ssR, ...restR] };
+  return { buckets: [...ssB, ...keepB], rules: [...ssR, ...keepR] };
 }
 
 /**
@@ -158,14 +157,22 @@ export function presetRoutes(preset: RoutePreset, categories: RouteCategory[] = 
  */
 export function normalizeRouting(d: { routes?: unknown; buckets?: unknown; destinations?: unknown }): Routing {
   if (Array.isArray(d.buckets) && Array.isArray(d.routes)) {
-    return {
+    return withoutSalary({
       buckets: (d.buckets as RouteBucket[]).map((b) => newBucket(b.id, b)),
       rules: (d.routes as RouteRule[]).map((r) => newRule(r.id, { ...r, categories: Array.isArray(r.categories) ? r.categories : [] })),
-    };
+    });
   }
-  if (Array.isArray(d.routes)) return fromLegacyRules(d.routes as LegacyRule[]);
+  if (Array.isArray(d.routes)) return withoutSalary(fromLegacyRules(d.routes as LegacyRule[]));
   if (d.destinations) return routesFromDestinations(d.destinations);
   return defaultRoutes();
+}
+
+/** El salario ya no se reparte con reglas: se quita de las guardadas, con lo que solo servía para él. */
+function withoutSalary(r: Routing): Routing {
+  const rules = r.rules.map((x) => ({ ...x, concepts: x.concepts.filter((c) => c !== "salary") })).filter((x, i) => x.concepts.length || !r.rules[i].concepts.includes("salary"));
+  const before = new Set(r.rules.map((x) => x.bucketId));
+  const after = new Set(rules.map((x) => x.bucketId));
+  return { rules, buckets: r.buckets.filter((b) => !before.has(b.id) || after.has(b.id)) };
 }
 
 interface LegacyRule {
@@ -251,6 +258,7 @@ export function ruleMatches(rule: RouteRule, it: { row: PersonnelRow; concept: s
   if (!rule.enabled) return false;
   const c = it.concept;
   if (!(rule.concepts.includes(c) || (c.startsWith("x:") && rule.concepts.includes("extras")))) return false;
+  if (c === "salary") return false;
   if (rule.regime && it.row.regime !== rule.regime) return false;
   if (rule.phase && it.phase !== rule.phase) return false;
   if (rule.group.trim() && !plain(it.row.group || "").includes(plain(rule.group.trim()))) return false;
@@ -307,6 +315,10 @@ function itemsOf(row: PersonnelRow, r: RowResult, concepts: ExtraConcept[]): Ite
   return out;
 }
 
+/** Salario: una línea por persona en la cuenta de su ficha. Fijo, no configurable. */
+export const SALARY_BUCKET: RouteBucket = newBucket("b_salary", { label: "Salario", target: "row", perRow: true });
+const SALARY_RULE: RouteRule = newRule("salary", { concepts: ["salary"], bucketId: "b_salary" });
+
 export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowResult>, routing: Routing, concepts: ExtraConcept[], categoryOf?: CategoryOf): SendPlan {
   const { rules, buckets } = routing;
   type Acc = PlannedLine & { _unit: string | null; _qty: number };
@@ -322,9 +334,12 @@ export function buildSendPlan(rows: PersonnelRow[], results: Record<string, RowR
     if (!r) continue;
     for (const it of itemsOf(row, r, concepts)) {
       if (Math.abs(it.amount) < 0.005) continue;
-      const rule = rules.find((x) => ruleMatches(x, it, categoryOf));
+      // El salario no pasa por reglas: siempre a la cuenta de la ficha de la persona.
+      const isSalary = it.concept === "salary";
+      if (isSalary && !(row.account || "").trim()) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "La persona no tiene cuenta" }); continue; }
+      const rule = isSalary ? SALARY_RULE : rules.find((x) => ruleMatches(x, it, categoryOf));
       if (!rule) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "Ninguna regla lo recoge" }); continue; }
-      const bucket = buckets.find((b) => b.id === rule.bucketId);
+      const bucket = isSalary ? SALARY_BUCKET : buckets.find((b) => b.id === rule.bucketId);
       if (!bucket) { unrouted.push({ rowId: row.id, concept: it.concept, phase: it.phase, amount: it.amount, reason: "La regla no tiene concepto de envío" }); continue; }
       byRule[rule.id] = r2((byRule[rule.id] || 0) + it.amount);
       byBucket[bucket.id] = r2((byBucket[bucket.id] || 0) + it.amount);

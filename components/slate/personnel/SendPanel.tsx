@@ -113,7 +113,7 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-[12px] text-slate-500">Primero los <span className="font-medium text-slate-800">conceptos de envío</span> (las partidas que pide el presupuesto, p. ej. SS ATL y SS BTL); después las <span className="font-medium text-slate-800">reglas</span> que llevan cada importe a uno de ellos.</p>
+        <p className="text-[12px] text-slate-500">El salario va siempre a la cuenta de la ficha de cada persona. Para lo demás: los <span className="font-medium text-slate-800">conceptos de envío</span> (las partidas que pide el presupuesto, p. ej. SS ATL y SS BTL); después las <span className="font-medium text-slate-800">reglas</span> que llevan cada importe a uno de ellos.</p>
         {!locked && (
           <div className="ml-auto">
             <SlateSelect variant="field" value="" placeholder="Cargar plantilla" align="right" minWidth={240} ariaLabel="Cargar plantilla de envío"
@@ -140,7 +140,16 @@ export default function SendPanel({ routing, onRouting, categories, concepts, ro
               </tr>
             </thead>
             <tbody>
-              {buckets.length === 0 && <tr><td colSpan={8} className="px-3 py-4 text-center text-[12px] text-slate-500">Sin conceptos. Crea uno o carga una plantilla.</td></tr>}
+              <tr className="bg-[#FAFAF9]" title="El salario no se configura: va siempre a la cuenta de la ficha de cada persona">
+                <td className={`${TD} px-1.5 font-medium text-slate-900`}>Salario</td>
+                <td className={`${TD} px-1.5 text-slate-600`}>Cuenta de la persona</td>
+                <td className={`${TD} px-1.5 text-[11px] text-slate-400`}>De la ficha</td>
+                <td className={`${TD} text-center text-slate-300`}>·</td>
+                <td className={`${TD} text-center text-slate-500`}>✓</td>
+                <td className={`${TD} px-1.5 text-slate-500`}>Puesto · Nombre</td>
+                <td className={`${TD} whitespace-nowrap px-2 text-right tabular-nums text-slate-900`}>{plan.byBucket.b_salary ? money(plan.byBucket.b_salary) : "·"}</td>
+                <td className={TD} />
+              </tr>
               {buckets.map((b) => (
                 <tr key={b.id}>
                   <td className={TD}><input disabled={locked} value={b.label} onChange={(e) => setB(b.id, { label: e.target.value })} placeholder="SS ATL" className={`${IN} font-medium`} aria-label="Nombre del concepto" /></td>

@@ -162,7 +162,7 @@ describe("Enviar al presupuesto", () => {
   it("reglas por defecto: como el Excel, y no se pierde nada", () => {
     const plan = buildSendPlan(rows, results, defaultRoutes(), DEFAULT_CONCEPTS);
     expect(plan.unrouted).toEqual([]);
-    expect(plan.lines.find((l) => l.ruleId === "r_salary" && l.rowIds[0] === "a")).toMatchObject({ code: "03.11.01", units: 7, unit: "Semana", rate: 1200 });
+    expect(plan.lines.find((l) => l.ruleId === "salary" && l.rowIds[0] === "a")).toMatchObject({ code: "03.11.01", units: 7, unit: "Semana", rate: 1200 });
     expect(plan.lines.find((l) => l.concept === "overtime")?.code).toBe("03.14.01");
     expect(plan.lines.filter((l) => l.code === "10.01.09").map((l) => l.description)).toContain("Seguridad Social Artistas · Rodaje");
     expect(plan.lines.find((l) => l.ruleId === "r_com_prep")).toMatchObject({ code: "07.03.07", units: 5, unit: "ud", rate: 15 });
@@ -174,20 +174,33 @@ describe("Enviar al presupuesto", () => {
     const routing = {
       buckets: [newBucket("bx", { label: "Fijo", code: "99.01.01" }), newBucket("by", { target: "row", splitPhase: true, perRow: true, description: "{puesto} {fase}" })],
       rules: [
-        newRule("x", { concepts: ["salary"], account: "0, !03.11", bucketId: "bx" }),
-        newRule("y", { concepts: ["salary"], bucketId: "by" }),
+        newRule("x", { concepts: ["ss"], account: "0, !03.11", bucketId: "bx" }),
+        newRule("y", { concepts: ["ss"], bucketId: "by" }),
       ],
     };
     const plan = buildSendPlan(rows, results, routing, DEFAULT_CONCEPTS);
     expect(plan.lines.find((l) => l.ruleId === "x")?.rowIds).toEqual(["b"]);
     expect(plan.lines.filter((l) => l.ruleId === "y").map((l) => l.description)).toEqual(["Jefe eléctrico Preparación", "Jefe eléctrico Rodaje"]);
+    expect(plan.lines.filter((l) => l.concept === "salary").map((l) => l.code)).toEqual(["03.11.01", "02.01.01"]);
     // Lo que ninguna regla recoge queda a la vista.
-    expect(plan.unrouted.some((u) => u.concept === "ss")).toBe(true);
+    expect(plan.unrouted.some((u) => u.concept === "overtime")).toBe(true);
+  });
+
+  it("el salario va siempre a la cuenta de la persona, sin reglas", () => {
+    const plan = buildSendPlan(rows, results, { rules: [], buckets: [] }, DEFAULT_CONCEPTS);
+    expect(plan.lines.filter((l) => l.concept === "salary").map((l) => [l.code, l.rowIds.join()])).toEqual([["03.11.01", "a"], ["02.01.01", "b"]]);
+    const sinCuenta = [{ ...rows[1], account: "" }];
+    const p2 = buildSendPlan(sinCuenta, results, defaultRoutes(), DEFAULT_CONCEPTS);
+    expect(p2.unrouted.find((u) => u.concept === "salary")?.reason).toBe("La persona no tiene cuenta");
+    // Una regla guardada de antes con salario no lo desvía.
+    const old = normalizeRouting({ routes: [{ id: "r_x", concepts: ["salary"], target: "code", code: "99.99.99" }] });
+    expect(old.rules).toEqual([]);
+    expect(old.buckets).toEqual([]);
   });
 
   it("SS como fringe: % efectivo sobre la línea del salario", () => {
     const plan = buildSendPlan(rows, results, presetRoutes("fringes"), DEFAULT_CONCEPTS);
-    const a = plan.lines.find((l) => l.ruleId === "r_salary" && l.rowIds[0] === "a")!;
+    const a = plan.lines.find((l) => l.ruleId === "salary" && l.rowIds[0] === "a")!;
     expect(a.fringePct).toBeCloseTo(((results.a.ss - results.a.ssOvertime) / results.a.salary) * 100, 1);
     expect(plan.lines.some((l) => l.concept === "ss")).toBe(false);
     expect(plan.unrouted).toEqual([]);
@@ -228,9 +241,9 @@ describe("Enviar al presupuesto", () => {
       { id: "r_b", concepts: ["ss_overtime"], regime: "artista", target: "code", code: "10.01.09", splitPhase: true, description: "SS Artistas · {fase}" },
       { id: "r_c", concepts: ["salary"], target: "row", perRow: true },
     ] });
-    expect(r.buckets).toHaveLength(2);
+    expect(r.buckets).toHaveLength(1);
     expect(r.buckets[0]).toMatchObject({ label: "SS Artistas", code: "10.01.09", splitPhase: true });
-    expect(r.rules.map((x) => x.bucketId)).toEqual([r.buckets[0].id, r.buckets[0].id, r.buckets[1].id]);
+    expect(r.rules.map((x) => x.bucketId)).toEqual([r.buckets[0].id, r.buckets[0].id]);
   });
 
   it("al cambiar las reglas, las líneas ya enviadas se reutilizan por código", () => {
