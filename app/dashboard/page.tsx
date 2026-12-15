@@ -6,6 +6,7 @@ import { toast as appToast } from "@/lib/toast";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { inter } from "@/lib/fonts";
+import WelcomeScreen from "@/components/dashboard/WelcomeScreen";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { db, auth } from "@/lib/firebase";
@@ -504,11 +505,7 @@ export default function Dashboard() {
 
         {projects.length === 0 && invitations.length === 0 ? (
           /* Sin proyectos */
-          <div className="relative overflow-hidden rounded-2xl" style={{ background: coverGradient() }}>
-            <div className="flex aspect-[16/5] min-h-[220px] items-center justify-center text-center">
-              <p className="text-2xl font-semibold tracking-tight text-white">Aún no tienes proyectos activos</p>
-            </div>
-          </div>
+          <WelcomeScreen />
         ) : (
           <>
             {/* Barra de herramientas */}

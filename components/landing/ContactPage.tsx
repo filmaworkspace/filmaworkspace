@@ -37,9 +37,11 @@ export default function ContactPage() {
     <>
       <div className="lp"><LandingNav /></div>
 
-      <main id="contenido" className="relative overflow-hidden">
+      <div className="relative flex flex-1 flex-col overflow-hidden">
         <div aria-hidden="true" className="pointer-events-none absolute -left-40 top-40 h-[480px] w-[560px] rounded-full bg-[rgba(47,82,224,0.16)] blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-72 h-[420px] w-[480px] rounded-full bg-[rgba(226,118,45,0.12)] blur-3xl" />
+
+        <main id="contenido" className="relative flex-1">
 
         <div className="relative mx-auto grid max-w-[1100px] gap-12 px-5 pb-24 pt-20 sm:px-8 lg:grid-cols-[1fr_480px] lg:gap-20 lg:pt-28">
           <div className="lg:pt-6">
@@ -107,9 +109,10 @@ export default function ContactPage() {
             )}
           </div>
         </div>
-      </main>
+        </main>
 
-      <div className="lp"><LandingFooter /></div>
+        <div className="lp relative z-10" style={{ background: "transparent" }}><LandingFooter /></div>
+      </div>
     </>
   );
 }

@@ -5,7 +5,6 @@
 
 import { useEffect, useRef } from "react";
 import type React from "react";
-import Link from "next/link";
 import { LandingFooter, LandingNav } from "./Chrome";
 import "./landing.css";
 
@@ -29,7 +28,6 @@ export default function Landing() {
         <div className="wrap hero">
           <h1 className="rv">Toda la producción,<br /><span className="g">en un solo lugar.</span></h1>
           <p className="rv sub">Del primer plan de rodaje al último día de cierre.</p>
-          <div className="rv ctas"><Link className="btn lg blue" href="/contacto">Pedir una demo</Link></div>
         </div>
 
         <div className="stage" aria-hidden="true">
@@ -158,7 +156,6 @@ export default function Landing() {
             Tu próxima película empieza{" "}
             <span className="gg" style={{ backgroundImage: "linear-gradient(100deg,#2F52E0,#7B61FF,#E2762D,#2F52E0)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>aquí.</span>
           </h2>
-          <div className="rv ctas" style={{ marginTop: 36 }}><Link className="btn lg blue" href="/contacto">Pedir una demo</Link></div>
         </div>
       </main>
 
