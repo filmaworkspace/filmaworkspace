@@ -2,10 +2,11 @@
 
 // ─── Pantalla de bienvenida ──────────────────────────────────────────────────
 // Cuando alguien entra sin proyectos, el marco del dashboard hace de pantalla.
-// Tres planos en bucle: Filma Workspace › Accounting | Team › Slate (el fondo
+// Saludo y tres planos en bucle: Filma Workspace › Accounting | Team › Slate (el fondo
 // funde al naranja de Slate y aparece su logo).
 
 import { useEffect, useState } from "react";
+import { auth } from "@/lib/firebase";
 import { coverGradient } from "@/lib/projectCover";
 import SlateLogo from "@/components/slate/SlateLogo";
 
@@ -15,8 +16,9 @@ const SLATE_GRADIENT =
   "radial-gradient(70% 80% at 30% 30%, rgba(226,118,45,0.6) 0%, transparent 70%)," +
   "linear-gradient(160deg, #A8582A 0%, #874019 45%, #5C2A0F 100%)";
 
-type Phase = "workspace" | "envs" | "slate";
+type Phase = "hello" | "workspace" | "envs" | "slate";
 const PLAN: [Phase, number][] = [
+  ["hello", 2400],
   ["workspace", 3000],
   ["envs", 3400],
   ["slate", 4200],
@@ -24,10 +26,17 @@ const PLAN: [Phase, number][] = [
 
 export default function WelcomeScreen() {
   const [step, setStep] = useState(0);
+  const [first, setFirst] = useState("");
   const phase = PLAN[step][0];
 
   useEffect(() => {
-    const id = window.setTimeout(() => setStep((s) => (s + 1) % PLAN.length), PLAN[step][1]);
+    const name = auth.currentUser?.displayName?.trim() ?? "";
+    setFirst(name.split(/\s+/)[0] ?? "");
+  }, []);
+
+  // El saludo solo sale la primera vez; el bucle vuelve a Filma Workspace
+  useEffect(() => {
+    const id = window.setTimeout(() => setStep((s) => (s === PLAN.length - 1 ? 1 : s + 1)), PLAN[step][1]);
     return () => window.clearTimeout(id);
   }, [step]);
 
@@ -37,6 +46,10 @@ export default function WelcomeScreen() {
       <div className="absolute inset-0 transition-opacity duration-[1600ms] ease-in-out" style={{ background: SLATE_GRADIENT, opacity: phase === "slate" ? 1 : 0 }} />
 
       <div aria-hidden="true" className="relative grid aspect-[16/5] min-h-[220px] place-items-center px-6">
+        <Fade on={phase === "hello"}>
+          <span className="fw-type">{first ? `Hola, ${first}` : "Hola"}</span>
+        </Fade>
+
         <Fade on={phase === "workspace"}>
           <span className="fw-type">Filma Workspace</span>
         </Fade>
