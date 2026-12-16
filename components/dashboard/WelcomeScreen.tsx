@@ -2,12 +2,10 @@
 
 // ─── Pantalla de bienvenida ──────────────────────────────────────────────────
 // Cuando alguien entra sin proyectos, el marco del dashboard hace de pantalla.
-// Una sola línea tipográfica: "Filma" fijo y la palabra que cambia
-// (Workspace, Accounting, Team). Después el fondo funde al naranja de Slate y
-// aparece su logo. Sin más elementos.
+// Tres planos en bucle: Filma Workspace › Accounting | Team › Slate (el fondo
+// funde al naranja de Slate y aparece su logo).
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { auth } from "@/lib/firebase";
+import { useEffect, useState } from "react";
 import { coverGradient } from "@/lib/projectCover";
 import SlateLogo from "@/components/slate/SlateLogo";
 
@@ -17,31 +15,19 @@ const SLATE_GRADIENT =
   "radial-gradient(70% 80% at 30% 30%, rgba(226,118,45,0.6) 0%, transparent 70%)," +
   "linear-gradient(160deg, #A8582A 0%, #874019 45%, #5C2A0F 100%)";
 
-const WORDS = ["Workspace", "Accounting", "Team"];
-
-type Phase = "hello" | "ws" | "acc" | "team" | "slate";
+type Phase = "workspace" | "envs" | "slate";
 const PLAN: [Phase, number][] = [
-  ["hello", 2400],
-  ["ws", 2600],
-  ["acc", 2200],
-  ["team", 2200],
+  ["workspace", 3000],
+  ["envs", 3400],
   ["slate", 4200],
 ];
-const SLOT: Partial<Record<Phase, number>> = { ws: 0, acc: 1, team: 2 };
 
 export default function WelcomeScreen() {
   const [step, setStep] = useState(0);
-  const [first, setFirst] = useState("");
   const phase = PLAN[step][0];
-  const slot = SLOT[phase];
 
   useEffect(() => {
-    const name = auth.currentUser?.displayName?.trim() ?? "";
-    setFirst(name.split(/\s+/)[0] ?? "");
-  }, []);
-
-  useEffect(() => {
-    const id = window.setTimeout(() => setStep((s) => (s === PLAN.length - 1 ? 1 : s + 1)), PLAN[step][1]);
+    const id = window.setTimeout(() => setStep((s) => (s + 1) % PLAN.length), PLAN[step][1]);
     return () => window.clearTimeout(id);
   }, [step]);
 
@@ -51,17 +37,21 @@ export default function WelcomeScreen() {
       <div className="absolute inset-0 transition-opacity duration-[1600ms] ease-in-out" style={{ background: SLATE_GRADIENT, opacity: phase === "slate" ? 1 : 0 }} />
 
       <div aria-hidden="true" className="relative grid aspect-[16/5] min-h-[220px] place-items-center px-6">
-        <Layer on={phase === "hello"}>
-          <span className="fw-type">{first ? `Hola, ${first}` : "Hola"}</span>
-        </Layer>
+        <Fade on={phase === "workspace"}>
+          <span className="fw-type">Filma Workspace</span>
+        </Fade>
 
-        <Layer on={slot !== undefined}>
-          <FilmaLine slot={slot ?? 0} />
-        </Layer>
+        <Fade on={phase === "envs"}>
+          <span className="fw-type inline-flex items-center gap-[0.6em]">
+            <Fade on={phase === "envs"} inline>Accounting</Fade>
+            <span className="inline-block h-[0.9em] w-px bg-white/45" style={{ transform: phase === "envs" ? "scaleY(1)" : "scaleY(0)", transition: "transform 700ms cubic-bezier(0.2,0.7,0.2,1) 300ms" }} />
+            <Fade on={phase === "envs"} inline delay={350}>Team</Fade>
+          </span>
+        </Fade>
 
-        <Layer on={phase === "slate"} delay={500}>
+        <Fade on={phase === "slate"} delay={500}>
           <SlateLogo variant="full" color="#FFFFFF" tagColor="rgba(255,255,255,0.6)" className="h-11 w-auto sm:h-16" />
-        </Layer>
+        </Fade>
       </div>
 
       <style jsx>{`
@@ -81,11 +71,12 @@ export default function WelcomeScreen() {
   );
 }
 
-/** Capa centrada que aparece y desaparece con un desenfoque suave. */
-function Layer({ on, delay = 0, children }: { on: boolean; delay?: number; children: React.ReactNode }) {
+/** Aparece y desaparece con un desenfoque suave. */
+function Fade({ on, delay = 0, inline = false, children }: { on: boolean; delay?: number; inline?: boolean; children: React.ReactNode }) {
+  const Tag = inline ? "span" : "div";
   return (
-    <div
-      className="col-start-1 row-start-1"
+    <Tag
+      className={inline ? "inline-block" : "col-start-1 row-start-1"}
       style={{
         opacity: on ? 1 : 0,
         filter: on ? "blur(0)" : "blur(8px)",
@@ -93,47 +84,6 @@ function Layer({ on, delay = 0, children }: { on: boolean; delay?: number; child
       }}
     >
       {children}
-    </div>
-  );
-}
-
-/** "Filma" fijo y la palabra que cambia, con el conjunto siempre centrado. */
-function FilmaLine({ slot }: { slot: number }) {
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  const [widths, setWidths] = useState<number[]>([]);
-
-  useLayoutEffect(() => {
-    const read = () => setWidths(refs.current.map((el) => el?.offsetWidth ?? 0));
-    read();
-    document.fonts?.ready.then(read).catch(() => {});
-  }, []);
-
-  return (
-    <span className="fw-type inline-flex items-baseline">
-      <span>Filma</span>
-      <span
-        className="ml-[0.26em] inline-grid"
-        style={{ width: widths[slot] ? `${widths[slot]}px` : "auto", transition: "width 700ms cubic-bezier(0.65,0,0.35,1)" }}
-      >
-        {WORDS.map((w, i) => (
-          <span
-            key={w}
-            ref={(el) => { refs.current[i] = el; }}
-            className="justify-self-start"
-            style={{
-              gridArea: "1 / 1",
-              width: "max-content",
-              opacity: i === slot ? 1 : 0,
-              filter: i === slot ? "blur(0)" : "blur(6px)",
-              transform: i === slot ? "translateY(0)" : i < slot ? "translateY(-0.25em)" : "translateY(0.25em)",
-              transition: "opacity 600ms ease, filter 600ms ease, transform 700ms cubic-bezier(0.2,0.7,0.2,1)",
-              color: i === 0 ? "#fff" : "rgba(255,255,255,0.92)",
-            }}
-          >
-            {w}
-          </span>
-        ))}
-      </span>
-    </span>
+    </Tag>
   );
 }
