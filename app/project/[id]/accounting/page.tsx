@@ -600,7 +600,7 @@ export default function AccountingPanelPage() {
                         </span>
                       </div>
                     </div>
-                    <div className="flex flex-col border-t border-slate-100 pt-1.5">
+                    <div className="fw-scroll -mr-2 flex max-h-[300px] flex-col overflow-y-auto overscroll-contain border-t border-slate-100 pr-2 pt-1.5">
                       {budget.lines.map((l) => {
                         const p = pct(l.executed, l.budgeted);
                         const tone = p > 100 ? "over" : p >= 90 ? "warn" : "ok";
@@ -699,7 +699,8 @@ export default function AccountingPanelPage() {
                   <p className="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-[13px] text-slate-500">Nada vence esta semana</p>
                 ) : (
                   <div className="overflow-hidden rounded-lg border border-slate-200">
-                    {flow.due.slice(0, 6).map((inv) => {
+                    <div className="fw-scroll max-h-[240px] overflow-y-auto overscroll-contain">
+                    {flow.due.map((inv) => {
                       const late = !!inv.dueDate && inv.dueDate < today;
                       return (
                         <Link key={inv.id} href={`/project/${id}/accounting/invoices/${inv.id}`} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-slate-100 px-3.5 py-2.5 hover:bg-[#FAFAFA]">
@@ -709,7 +710,8 @@ export default function AccountingPanelPage() {
                         </Link>
                       );
                     })}
-                    <div className="flex justify-between bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-slate-600">
+                    </div>
+                    <div className="flex justify-between border-t border-slate-200 bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-slate-600">
                       <span>Total esta semana</span>
                       <span className="tabular-nums font-medium text-slate-900">{money(flow.dueTotal)}</span>
                     </div>
