@@ -1,7 +1,7 @@
 "use client";
 
 // ─── Framework ────────────────────────────────────────────────────────────────
-import { Button, Checkbox, EmptyState, Input, Modal, Page, PageHeader, PageLoading, Select, Spinner, buttonClass } from "@/components/ds";
+import { Button, EmptyState, Input, Modal, Page, PageHeader, PageLoading, Select, Spinner, buttonClass } from "@/components/ds";
 import SearchBar, { type SearchField } from "@/components/SearchBar";
 import { matchWords } from "@/lib/search";
 import { useCanSeeBudget } from "@/hooks/useCanSeeBudget";
@@ -58,6 +58,7 @@ import { strToU8, zipSync } from "fflate";
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { CostSettings, getCostSettings } from "@/lib/budgetRules";
 import { loadLedger } from "@/lib/ledgerClient";
+import { getInvoiceDisplayState, type InvoiceDisplayState } from "@/lib/invoiceHelpers";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -105,18 +106,48 @@ interface InvoiceBookFilters {
   includeCancelled: boolean;
 }
 
+// ─── Términos comunes ─────────────────────────────────────────────────────────
+// En todos los informes la imputación es una sola columna, "Cuenta": el código
+// de la línea de presupuesto a la que va el gasto.
+
+const lineCode = (x: any): string => x?.subAccountCode || x?.subaccountCode || x?.accountCode || "";
+/** Nuestro número de factura (FRA-0001, PRF-0001, FNZ-0001...), no el del proveedor. */
+const invoiceNo = (data: any): string => {
+  if (data.displayNumber) return data.displayNumber;
+  if (!data.number) return "";
+  const t = data.documentType || "invoice";
+  const prefix = t === "proforma" ? "PRF" : t === "budget" ? "PRS" : t === "guarantee" ? "FNZ" : "FRA";
+  return `${prefix}-${data.number}`;
+};
+const lineCodes = (items: any[]): string => [...new Set(items.map(lineCode).filter(Boolean))].join(", ");
+
+const PO_STATUS_LABEL: Record<string, string> = {
+  draft: "Borrador", pending: "Pendiente de aprobación", approved: "Aprobada", closed: "Cerrada",
+  cancelled: "Anulada", rejected: "Rechazada",
+};
+const poLabel = (status?: string) => PO_STATUS_LABEL[status || ""] || status || "";
+
+const INVOICE_STATE_LABEL: Record<InvoiceDisplayState, string> = {
+  draft: "Borrador", submitted: "Pendiente de aprobación", approved: "Aprobada", coded: "Codificada",
+  accounted: "Contabilizada", paid: "Pagada", overdue: "Vencida", cancelled: "Anulada", rejected: "Rechazada",
+  void: "Anulada", returned: "Devuelta", partial_return: "Devuelta en parte",
+};
+const invoiceLabel = (data: any) => {
+  const due = data.dueDate?.toDate ? data.dueDate.toDate() : data.dueDate ? new Date(data.dueDate) : null;
+  return INVOICE_STATE_LABEL[getInvoiceDisplayState({ ...data, dueDate: due })] || data.status || "";
+};
+
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
   budget: [
-    { id: "code", label: "Código", enabled: true, locked: true },
+    { id: "code", label: "Cuenta", enabled: true, locked: true },
     { id: "description", label: "Descripción", enabled: true },
-    { id: "type", label: "Tipo", enabled: true },
     { id: "budgeted", label: "Presupuestado", enabled: true },
     { id: "committed", label: "Comprometido", enabled: true },
     { id: "actual", label: "Realizado", enabled: true },
     { id: "available", label: "Disponible", enabled: true },
-    { id: "percentUsed", label: "% Utilizado", enabled: false },
+    { id: "percentUsed", label: "% utilizado", enabled: false },
   ],
   pos_list: [
     { id: "number", label: "Nº PO", enabled: true, locked: true },
@@ -137,13 +168,9 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "poNumber", label: "Nº PO", enabled: true, locked: true },
     { id: "poDescription", label: "Descripción PO", enabled: true },
     { id: "supplier", label: "Proveedor", enabled: true },
-    { id: "itemNumber", label: "Nº Ítem", enabled: true },
+    { id: "itemNumber", label: "Nº ítem", enabled: true },
     { id: "itemDescription", label: "Descripción ítem", enabled: true },
-    { id: "episode", label: "Capítulo", enabled: true },
-    { id: "accountCode", label: "Código cuenta", enabled: true },
-    { id: "accountDescription", label: "Cuenta", enabled: false },
-    { id: "subaccountCode", label: "Código subcuenta", enabled: true },
-    { id: "subaccountDescription", label: "Subcuenta", enabled: false },
+    { id: "accountCode", label: "Cuenta", enabled: true },
     { id: "baseCommitted", label: "Base PO", enabled: true },
     { id: "totalCommitted", label: "Total PO", enabled: true },
     { id: "baseInvoiced", label: "Base realizado", enabled: true },
@@ -151,19 +178,18 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "totalAvailable", label: "Total comprometido", enabled: true },
     { id: "poStatus", label: "Estado PO", enabled: true },
     { id: "isOpen", label: "Abierta/Cerrada", enabled: true },
-    { id: "itemClosed", label: "Item cerrado", enabled: false },
+    { id: "itemClosed", label: "Ítem cerrado", enabled: false },
     { id: "taxRate", label: "% IVA", enabled: false },
     { id: "irpfRate", label: "% IRPF", enabled: false },
   ],
   invoices: [
-    { id: "number", label: "Nº Factura", enabled: true, locked: true },
-    { id: "supplierNumber", label: "Nº Factura proveedor", enabled: true },
+    { id: "number", label: "Nº factura", enabled: true, locked: true },
+    { id: "supplierNumber", label: "Nº factura proveedor", enabled: true },
     { id: "supplier", label: "Proveedor", enabled: true },
-    { id: "supplierTaxId", label: "NIF Proveedor", enabled: false },
+    { id: "supplierTaxId", label: "NIF proveedor", enabled: false },
     { id: "description", label: "Descripción", enabled: true },
-    { id: "poNumber", label: "Nº PO asociada", enabled: true },
-    { id: "episode", label: "Capítulo", enabled: true },
-    { id: "accountCode", label: "Cuenta contable", enabled: true },
+    { id: "poNumber", label: "Nº PO", enabled: true },
+    { id: "accountCode", label: "Cuenta", enabled: true },
     { id: "baseAmount", label: "Base imponible", enabled: true },
     { id: "taxAmount", label: "IVA", enabled: true },
     { id: "irpfAmount", label: "IRPF", enabled: false },
@@ -177,16 +203,15 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "paidAt", label: "Fecha pago", enabled: false },
   ],
   invoices_items: [
-    { id: "number", label: "Nº Factura", enabled: true, locked: true },
+    { id: "number", label: "Nº factura", enabled: true, locked: true },
+    { id: "supplierNumber", label: "Nº factura proveedor", enabled: true },
     { id: "supplier", label: "Proveedor", enabled: true },
-    { id: "supplierTaxId", label: "NIF Proveedor", enabled: false },
+    { id: "supplierTaxId", label: "NIF proveedor", enabled: false },
     { id: "description", label: "Descripción factura", enabled: true },
     { id: "itemDescription", label: "Descripción ítem", enabled: true },
-    { id: "itemNumber", label: "Nº Ítem", enabled: true },
-    { id: "poNumber", label: "Nº PO asociada", enabled: true },
-    { id: "episode", label: "Capítulo", enabled: true },
-    { id: "accountCode", label: "Cuenta contable", enabled: true },
-    { id: "subaccountCode", label: "Subcuenta", enabled: false },
+    { id: "itemNumber", label: "Nº ítem", enabled: true },
+    { id: "poNumber", label: "Nº PO", enabled: true },
+    { id: "accountCode", label: "Cuenta", enabled: true },
     { id: "baseAmount", label: "Base imponible", enabled: true },
     { id: "taxRate", label: "% IVA", enabled: false },
     { id: "taxAmount", label: "IVA", enabled: true },
@@ -208,38 +233,38 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "address", label: "Dirección", enabled: false },
     { id: "city", label: "Ciudad", enabled: false },
     { id: "postalCode", label: "CP", enabled: false },
-    { id: "paymentMethod", label: "Método pago", enabled: true },
+    { id: "paymentMethod", label: "Forma de pago", enabled: true },
     { id: "iban", label: "IBAN", enabled: true },
-    { id: "paymentTerms", label: "Plazo pago", enabled: false },
+    { id: "paymentTerms", label: "Plazo de pago", enabled: false },
     { id: "totalPOs", label: "Total POs", enabled: false },
     { id: "totalInvoiced", label: "Total facturado", enabled: false },
   ],
   payments: [
-    { id: "invoiceNumber", label: "Nº Factura", enabled: true, locked: true },
-    { id: "supplierNumber", label: "Nº Factura proveedor", enabled: true },
+    { id: "invoiceNumber", label: "Nº factura", enabled: true, locked: true },
+    { id: "supplierNumber", label: "Nº factura proveedor", enabled: true },
     { id: "supplier", label: "Proveedor", enabled: true },
-    { id: "supplierTaxId", label: "NIF Proveedor", enabled: false },
+    { id: "supplierTaxId", label: "NIF proveedor", enabled: false },
     { id: "supplierIban", label: "IBAN", enabled: true },
     { id: "description", label: "Concepto", enabled: true },
     { id: "baseAmount", label: "Base imponible", enabled: true },
     { id: "totalAmount", label: "Total factura", enabled: true },
-    { id: "paymentMethod", label: "Método pago", enabled: true },
+    { id: "paymentMethod", label: "Forma de pago", enabled: true },
     { id: "dueDate", label: "Fecha pago estimada", enabled: true },
     { id: "paidAt", label: "Fecha pago real", enabled: true },
     { id: "status", label: "Estado", enabled: true },
     { id: "paidBy", label: "Pagado por", enabled: false },
-    { id: "accountingEntryNumber", label: "Nº Asiento", enabled: false },
+    { id: "accountingEntryNumber", label: "Nº asiento", enabled: false },
   ],
   box_cards: [
-    { id: "envelopeNumber", label: "Nº Sobre", enabled: true, locked: true },
+    { id: "envelopeNumber", label: "Nº sobre", enabled: true, locked: true },
     { id: "cardName", label: "Tarjeta", enabled: true },
-    { id: "expenseNumber", label: "Nº Gasto", enabled: true },
+    { id: "expenseNumber", label: "Nº gasto", enabled: true },
     { id: "type", label: "Tipo", enabled: true },
     { id: "date", label: "Fecha", enabled: true },
     { id: "supplier", label: "Proveedor", enabled: true },
     { id: "description", label: "Descripción", enabled: true },
     { id: "accountCode", label: "Cuenta", enabled: true },
-    { id: "baseAmount", label: "Base", enabled: true },
+    { id: "baseAmount", label: "Base imponible", enabled: true },
     { id: "vatRate", label: "% IVA", enabled: false },
     { id: "vatAmount", label: "IVA", enabled: true },
     { id: "irpfRate", label: "% IRPF", enabled: false },
@@ -250,7 +275,7 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "createdBy", label: "Registrado por", enabled: false },
   ],
   box_transfers: [
-    { id: "envelopeNumber", label: "Nº Sobre", enabled: true, locked: true },
+    { id: "envelopeNumber", label: "Nº sobre", enabled: true, locked: true },
     { id: "paymentDate", label: "Fecha pago", enabled: true },
     { id: "personName", label: "Persona", enabled: true },
     { id: "personDepartment", label: "Departamento", enabled: true },
@@ -260,14 +285,14 @@ const REPORT_COLUMNS: Record<ReportType, ReportColumn[]> = {
     { id: "supplier", label: "Proveedor", enabled: true },
     { id: "description", label: "Descripción", enabled: false },
     { id: "accountCode", label: "Cuenta", enabled: true },
-    { id: "baseAmount", label: "Base", enabled: true },
+    { id: "baseAmount", label: "Base imponible", enabled: true },
     { id: "vatRate", label: "% IVA", enabled: false },
     { id: "vatAmount", label: "IVA", enabled: true },
     { id: "irpfRate", label: "% IRPF", enabled: false },
     { id: "irpfAmount", label: "IRPF", enabled: false },
     { id: "totalAmount", label: "Total", enabled: true },
     { id: "status", label: "Estado sobre", enabled: true },
-    { id: "transferReference", label: "Ref. transferencia", enabled: true },
+    { id: "transferReference", label: "Referencia transferencia", enabled: true },
     { id: "transferredAt", label: "Fecha transferencia", enabled: false },
   ],
 };
@@ -499,9 +524,6 @@ export default function ReportsPage() {
   const [reportField, setReportField] = useState<"all" | "name" | "preset">("all");
   const [sectionFilter, setSectionFilter] = useState("all");
 
-  const [episodesEnabled, setEpisodesEnabled] = useState(false);
-  const [totalEpisodes, setTotalEpisodes] = useState(0);
-  const [splitByEpisode, setSplitByEpisode] = useState(false);
 
   const [costConfig, setCostConfig] = useState<CostSettings>({
     poCommitmentTrigger: "on_approve",
@@ -597,22 +619,6 @@ export default function ReportsPage() {
         transferExpenses: transferExpensesSnap.size,
       });
 
-      try {
-        const productionDoc = await getDoc(doc(db, `projects/${id}/config/production`));
-        if (productionDoc.exists()) {
-          const prodData = productionDoc.data();
-          if (prodData.projectType === "serie") {
-            setTotalEpisodes(prodData.episodes || 0);
-            const projectConfigDoc = await getDoc(doc(db, `projects/${id}/config/project`));
-            if (projectConfigDoc.exists()) {
-              const configData = projectConfigDoc.data();
-              setEpisodesEnabled(configData.enableEpisodes || false);
-            }
-          }
-        }
-      } catch (epErr) {
-        console.error("Error loading episodes config:", epErr);
-      }
 
       try {
         const loadedCostConfig = await getCostSettings(id);
@@ -810,7 +816,7 @@ export default function ReportsPage() {
           const budgeted = figures[subDoc.id] ?? subData.budgeted ?? 0, committed = cell.committed, actual = cell.actual + cell.box;
           accountBudgeted += budgeted; accountCommitted += committed; accountActual += actual;
           subRows.push({
-            code: subData.code, description: subData.description, type: "SUBCUENTA",
+            code: subData.code, description: subData.description,
             budgeted, committed, actual,
             available: budgeted - committed - actual,
             percentUsed: `${budgeted > 0 ? ((committed + actual) / budgeted * 100).toFixed(1) : "0"}%`,
@@ -818,7 +824,7 @@ export default function ReportsPage() {
         });
 
         const accountRow: any = {
-          code: accountData.code, description: accountData.description, type: "CUENTA",
+          code: accountData.code, description: accountData.description,
           budgeted: accountBudgeted, committed: accountCommitted, actual: accountActual,
           available: accountBudgeted - accountCommitted - accountActual,
           percentUsed: `${accountBudgeted > 0 ? ((accountCommitted + accountActual) / accountBudgeted * 100).toFixed(1) : "0"}%`,
@@ -843,7 +849,7 @@ export default function ReportsPage() {
           number: data.number || data.displayNumber || "", supplier: data.supplier || "",
           description: data.description || "", baseAmount: data.baseAmount || 0,
           taxAmount: data.taxAmount || 0, totalAmount: data.totalAmount || 0,
-          status: data.status || "", isOpen: data.isOpen !== false ? "Abierta" : "Cerrada",
+          status: poLabel(data.status), isOpen: data.isOpen !== false ? "Abierta" : "Cerrada",
           createdAt: formatDate(data.createdAt), createdBy: data.createdByName || "",
           approvedAt: formatDate(data.approvedAt), approvedBy: data.approvedByName || "",
           itemCount: (data.items || []).length,
@@ -884,46 +890,14 @@ export default function ReportsPage() {
           // Disponible = PO menos lo ya realizado, nunca negativo
           const baseAvailable = lineCommitted;
           const totalAvailable = baseAvailable + baseAvailable * (taxRate / 100) - baseAvailable * (irpfRate / 100);
-          const episodes = item.episodes || [];
-          const episodeAssignment = item.episodeAssignment || "general";
-
-          if (splitByEpisode && episodeAssignment === "specific" && episodes.length > 0) {
-            episodes.forEach((ep: any) => {
-              const rawEpBaseAmount = ep.amount || 0;
-              const epPercentage = rawBaseAmount > 0 ? rawEpBaseAmount / rawBaseAmount : 0;
-              const epBaseInvoiced = baseInvoiced * epPercentage;
-              const epBaseCommitted = rawEpBaseAmount;
-              const epTotalCommitted = epBaseCommitted + epBaseCommitted * (taxRate / 100) - epBaseCommitted * (irpfRate / 100);
-              const epBaseAvailable = lineCommitted * epPercentage;
-              const epTotalAvailable = epBaseAvailable + epBaseAvailable * (taxRate / 100) - epBaseAvailable * (irpfRate / 100);
-              dataRows.push(toXlsxRow(columns, {
-                poNumber: poData.number || poData.displayNumber || "", poDescription: poData.generalDescription || poData.description || "",
-                supplier: poData.supplier || "", itemNumber: index + 1, itemDescription: item.description || "",
-                episode: ep.episode.toString(), accountCode: item.accountCode || item.subAccountCode?.split(".")[0] || "",
-                accountDescription: item.accountDescription || "", subaccountCode: item.subAccountCode || item.subaccountCode || "",
-                subaccountDescription: item.subAccountDescription || item.subaccountDescription || "",
-                baseCommitted: epBaseCommitted, totalCommitted: epTotalCommitted, baseInvoiced: epBaseInvoiced,
-                baseAvailable: epBaseAvailable, totalAvailable: epTotalAvailable,
-                poStatus: poData.status || "", isOpen: poData.isOpen !== false ? "Abierta" : "Cerrada",
-                itemClosed: itemIsClosed ? "Sí" : "No", taxRate: `${taxRate}%`, irpfRate: `${irpfRate}%`,
-              }));
-            });
-          } else {
-            const episodeLabel = episodeAssignment === "general" ? "0"
-              : episodes.length === 1 ? episodes[0].episode.toString()
-              : episodes.length > 1 ? episodes.map((e: any) => e.episode).join(", ")
-              : "0";
-            dataRows.push(toXlsxRow(columns, {
-              poNumber: poData.number || poData.displayNumber || "", poDescription: poData.generalDescription || poData.description || "",
-              supplier: poData.supplier || "", itemNumber: index + 1, itemDescription: item.description || "",
-              episode: episodeLabel, accountCode: item.accountCode || item.subAccountCode?.split(".")[0] || "",
-              accountDescription: item.accountDescription || "", subaccountCode: item.subAccountCode || item.subaccountCode || "",
-              subaccountDescription: item.subAccountDescription || item.subaccountDescription || "",
-              baseCommitted, totalCommitted, baseInvoiced, baseAvailable, totalAvailable,
-              poStatus: poData.status || "", isOpen: poData.isOpen !== false ? "Abierta" : "Cerrada",
-              itemClosed: itemIsClosed ? "Sí" : "No", taxRate: `${taxRate}%`, irpfRate: `${irpfRate}%`,
-            }));
-          }
+          dataRows.push(toXlsxRow(columns, {
+            poNumber: poData.number || poData.displayNumber || "", poDescription: poData.generalDescription || poData.description || "",
+            supplier: poData.supplier || "", itemNumber: index + 1, itemDescription: item.description || "",
+            accountCode: lineCode(item),
+            baseCommitted, totalCommitted, baseInvoiced, baseAvailable, totalAvailable,
+            poStatus: poLabel(poData.status), isOpen: poData.isOpen !== false ? "Abierta" : "Cerrada",
+            itemClosed: itemIsClosed ? "Sí" : "No", taxRate: `${taxRate}%`, irpfRate: `${irpfRate}%`,
+          }));
         });
       }
       dl(columns, dataRows, makeTitle("pos_items"), `POs_Items_${projectName}_${getCurrentDate()}`);
@@ -939,21 +913,14 @@ export default function ReportsPage() {
       invoicesSnapshot.docs.forEach(docSnap => {
         const data = docSnap.data();
         const items = data.items || [];
-        const allEpisodes: number[] = [];
-        items.forEach((item: any) => {
-          if (item.episodeAssignment === "specific" && item.episodes)
-            item.episodes.forEach((ep: any) => { if (!allEpisodes.includes(ep.episode)) allEpisodes.push(ep.episode); });
-        });
-        allEpisodes.sort((a, b) => a - b);
         dataRows.push(toXlsxRow(columns, {
-          number: data.number || data.displayNumber || "", supplierNumber: data.supplierNumber || "",
+          number: invoiceNo(data), supplierNumber: data.supplierNumber || "",
           supplier: data.supplier || "", supplierTaxId: data.supplierTaxId || "", description: data.description || "",
           poNumber: data.poNumber || "",
-          episode: allEpisodes.length > 0 ? (allEpisodes.length === 1 ? allEpisodes[0].toString() : allEpisodes.join(", ")) : "0",
-          accountCode: items.length > 0 ? (items[0].subAccountCode || "") : "",
+          accountCode: lineCodes(items),
           baseAmount: data.baseAmount || 0, taxAmount: data.vatAmount || data.taxAmount || 0,
           irpfAmount: data.irpfAmount || 0, totalAmount: data.totalAmount || 0,
-          status: data.status || "", coded: data.codedAt ? "Sí" : "No", accounted: data.accounted ? "Sí" : "No",
+          status: invoiceLabel(data), coded: data.codedAt ? "Sí" : "No", accounted: data.accounted ? "Sí" : "No",
           invoiceDate: formatDate(data.invoiceDate), dueDate: formatDate(data.dueDate),
           createdAt: formatDate(data.createdAt), paidAt: formatDate(data.paidAt),
         }));
@@ -986,21 +953,14 @@ export default function ReportsPage() {
         }
 
         const items = data.items || [];
-        const allEpisodes: number[] = [];
-        items.forEach((item: any) => {
-          if (item.episodeAssignment === "specific" && item.episodes)
-            item.episodes.forEach((ep: any) => { if (!allEpisodes.includes(ep.episode)) allEpisodes.push(ep.episode); });
-        });
-        allEpisodes.sort((a, b) => a - b);
         dataRows.push(toXlsxRow(columns, {
-          number: data.number || data.displayNumber || "", supplierNumber: data.supplierNumber || "",
+          number: invoiceNo(data), supplierNumber: data.supplierNumber || "",
           supplier: data.supplier || "", supplierTaxId: data.supplierTaxId || "", description: data.description || "",
           poNumber: data.poNumber || "",
-          episode: allEpisodes.length > 0 ? (allEpisodes.length === 1 ? allEpisodes[0].toString() : allEpisodes.join(", ")) : "0",
-          accountCode: items.length > 0 ? (items[0].subAccountCode || "") : "",
+          accountCode: lineCodes(items),
           baseAmount: data.baseAmount || 0, taxAmount: data.vatAmount || data.taxAmount || 0,
           irpfAmount: data.irpfAmount || 0, totalAmount: data.totalAmount || 0,
-          status: data.status || "", coded: data.codedAt ? "Sí" : "No", accounted: data.accounted ? "Sí" : "No",
+          status: invoiceLabel(data), coded: data.codedAt ? "Sí" : "No", accounted: data.accounted ? "Sí" : "No",
           invoiceDate: formatDate(data.invoiceDate), dueDate: formatDate(data.dueDate),
           createdAt: formatDate(data.createdAt), paidAt: formatDate(data.paidAt),
         }));
@@ -1038,37 +998,32 @@ export default function ReportsPage() {
         const items = data.items || [];
         if (items.length === 0) {
           dataRows.push(toXlsxRow(columns, {
-            number: data.number || data.displayNumber || "", supplier: data.supplier || "",
+            number: invoiceNo(data), supplierNumber: data.supplierNumber || "", supplier: data.supplier || "",
             supplierTaxId: data.supplierTaxId || "", description: data.description || "",
-            itemDescription: "", itemNumber: "", poNumber: data.poNumber || "", episode: "",
-            accountCode: "", subaccountCode: "",
+            itemDescription: "", itemNumber: "", poNumber: data.poNumber || "",
+            accountCode: "",
             baseAmount: data.baseAmount || 0, taxRate: "", taxAmount: data.vatAmount || 0,
             irpfRate: "", irpfAmount: data.irpfAmount || 0, totalAmount: data.totalAmount || 0,
-            status: data.status || "", invoiceDate: formatDate(data.invoiceDate),
+            status: invoiceLabel(data), invoiceDate: formatDate(data.invoiceDate),
             dueDate: formatDate(data.dueDate), paidAt: formatDate(data.paidAt),
           }));
         } else {
           items.forEach((item: any, idx: number) => {
-            const episodes = item.episodes || [];
-            const episodeLabel = item.episodeAssignment === "general" ? "0"
-              : episodes.length === 1 ? episodes[0].episode.toString()
-              : episodes.map((e: any) => e.episode).join(", ") || "0";
             const taxRate = item.vatRate || item.taxRate || 0;
             const irpfRate = item.irpfRate || 0;
             const base = item.baseAmount || 0;
             dataRows.push(toXlsxRow(columns, {
-              number: data.number || data.displayNumber || "", supplier: data.supplier || "",
+              number: invoiceNo(data), supplierNumber: data.supplierNumber || "", supplier: data.supplier || "",
               supplierTaxId: data.supplierTaxId || "", description: data.description || "",
               itemDescription: item.description || "", itemNumber: idx + 1,
-              poNumber: data.poNumber || "", episode: episodeLabel,
-              accountCode: item.subAccountCode?.split(".")[0] || item.accountCode || "",
-              subaccountCode: item.subAccountCode || item.subaccountCode || "",
+              poNumber: data.poNumber || "",
+              accountCode: lineCode(item),
               baseAmount: base, taxRate: taxRate ? `${taxRate}%` : "",
               taxAmount: base * (taxRate / 100),
               irpfRate: irpfRate ? `${irpfRate}%` : "",
               irpfAmount: base * (irpfRate / 100),
               totalAmount: base + base * (taxRate / 100) - base * (irpfRate / 100),
-              status: data.status || "", invoiceDate: formatDate(data.invoiceDate),
+              status: invoiceLabel(data), invoiceDate: formatDate(data.invoiceDate),
               dueDate: formatDate(data.dueDate), paidAt: formatDate(data.paidAt),
             }));
           });
@@ -1088,7 +1043,7 @@ export default function ReportsPage() {
         .forEach(docSnap => {
           const data = docSnap.data();
           dataRows.push(toXlsxRow(columns, {
-            invoiceNumber: data.number || data.displayNumber || "",
+            invoiceNumber: invoiceNo(data),
             supplierNumber: data.supplierNumber || "",
             supplier: data.supplier || "", supplierTaxId: data.supplierTaxId || "",
             supplierIban: data.supplierIban || "", description: data.description || "",
@@ -1124,7 +1079,7 @@ export default function ReportsPage() {
           date: exp.date ? (exp.date.toDate ? exp.date.toDate().toLocaleDateString("es-ES") : exp.date) : "",
           supplier: exp.supplier || "",
           description: exp.description || "",
-          accountCode: exp.subAccountCode || "",
+          accountCode: lineCode(exp),
           baseAmount: exp.baseAmount || 0,
           vatRate: 0,
           vatAmount: exp.vatAmount || 0,
@@ -1165,7 +1120,7 @@ export default function ReportsPage() {
             date: exp.date || "",
             supplier: exp.supplier || "",
             description: item.description || exp.description || "",
-            accountCode: item.subAccountCode || "",
+            accountCode: lineCode(item),
             baseAmount: item.baseAmount || 0,
             vatRate: item.vatRate || 0,
             vatAmount: item.vatAmount || exp.vatAmount || 0,
@@ -1277,9 +1232,6 @@ export default function ReportsPage() {
             {sections.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </Select>
         </div>
-        {episodesEnabled && totalEpisodes > 0 && (
-          <Checkbox label="Desglosar por capítulo" checked={splitByEpisode} onChange={setSplitByEpisode} />
-        )}
         </div>
       </div>
 
