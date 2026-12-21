@@ -25,10 +25,11 @@ import {
 } from "@/lib/payroll/model";
 import { downloadCuadro } from "@/lib/payroll/exportXlsx";
 import { DaysGrid, cellOf, type Brush, type CellChange } from "@/components/payroll/DaysGrid";
-import { PersonPanel, eur, labelOf } from "@/components/payroll/PersonPanel";
+import { eur, labelOf } from "@/components/payroll/PersonPanel";
+import { PersonSheet } from "@/components/payroll/PersonSheet";
 import { PayrollSettingsForm } from "@/components/payroll/PayrollSettingsForm";
 
-type View = "cuadro" | "dias" | "incidencias";
+type View = "personas" | "cuadro" | "dias" | "incidencias";
 const todayIso = () => { const d = new Date(); return iso(d.getFullYear(), d.getMonth(), d.getDate()); };
 const clean = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 const monthsBetween = (from: string, to: string) => {
@@ -73,7 +74,7 @@ export default function PayrollPage() {
 
   const now = new Date();
   const [key, setKey] = useState(runKey(now.getFullYear(), now.getMonth()));
-  const [view, setView] = useState<View>("cuadro");
+  const [view, setView] = useState<View>("personas");
   const [dept, setDept] = useState("");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -299,7 +300,8 @@ export default function PayrollPage() {
   if (denied) return <NoAccess backHref={`/project/${projectId}`} />;
 
   const { y, m0 } = parseRunKey(key);
-  const openLine = openId ? lines.find((l) => l.person.id === openId) : null;
+  const openLine = (openId && shown.find((l) => l.person.id === openId)) || shown[0] || null;
+  const openPerson = (id: string) => { setOpenId(id); setView("personas"); };
   const tableGroups: GroupId[] = ["dietas", "medios", "pluses", "complementos", "especie", "proyecto", "it"];
 
   return (
@@ -336,6 +338,7 @@ export default function PayrollPage() {
       {/* Barra de vista */}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Segmented value={view} onChange={setView} options={[
+          { value: "personas", label: "Personas" },
           { value: "cuadro", label: "Cuadro" },
           { value: "dias", label: "Días" },
           { value: "incidencias", label: issuesCount + warnCount ? `Incidencias · ${issuesCount + warnCount}` : "Incidencias" },
@@ -362,10 +365,21 @@ export default function PayrollPage() {
           <div className="rounded-lg border border-dashed border-slate-200 px-6 py-14 text-center text-[13px] text-slate-500">
             {lines.length === 0 ? "Nadie de alta este mes. Las altas se hacen desde Crew." : "Nadie coincide con el filtro"}
           </div>
+        ) : view === "personas" && openLine ? (
+          <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+            <PeopleList lines={shown} selected={openLine.person.id} onSelect={setOpenId} />
+            <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-5">
+              <PersonSheet key={openLine.person.id} line={openLine} runKey={key} run={run.people?.[openLine.person.id] || {}} settings={settings} days={days}
+                onRun={(patch) => setPersonRun(openLine.person.id, patch)}
+                onPerson={(patch) => void savePeople(openLine.person.id, patch)}
+                onCrew={(patch) => void saveCrew(openLine.person.id, patch)}
+                onCells={(c) => void commitCells(c)} />
+            </div>
+          </div>
         ) : view === "cuadro" ? (
           <Cuadro lines={shown} groups={tableGroups} settings={settings} expanded={expanded}
             onToggle={(g) => setExpanded((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
-            onOpen={setOpenId}
+            onOpen={openPerson}
             onEdit={(l, k, total) => {
               const manual = run.people?.[l.person.id]?.amounts?.[k] || 0;
               const computed = (l.amounts[k] || 0) - manual;
@@ -397,21 +411,14 @@ export default function PayrollPage() {
               </span>
             </div>
             <DaysGrid people={shown.map((l) => l.person)} days={days} range={range} active={groupWin} brush={brush} qty={qty} brushes={brushes}
-              onCommit={(c) => void commitCells(c)} onOpenPerson={setOpenId} />
+              onCommit={(c) => void commitCells(c)} onOpenPerson={openPerson} />
             <p className="mt-2 text-xs text-slate-500">Clic para poner o quitar, arrastra para varias celdas. Lo atenuado va en otra nómina; lo rayado queda fuera del alta.</p>
           </div>
         ) : (
-          <Incidencias lines={shown} windowWarnings={warnings} onOpen={setOpenId} />
+          <Incidencias lines={shown} windowWarnings={warnings} onOpen={openPerson} />
         )}
       </div>
 
-      {openLine && (
-        <PersonPanel line={openLine} runKey={key} run={run.people?.[openLine.person.id] || {}} settings={settings}
-          onClose={() => setOpenId(null)}
-          onRun={(patch) => setPersonRun(openLine.person.id, patch)}
-          onPerson={(patch) => void savePeople(openLine.person.id, patch)}
-          onCrew={(patch) => void saveCrew(openLine.person.id, patch)} />
-      )}
 
       <Modal open={showSettings} onClose={() => setShowSettings(false)} title="Ajustes de nóminas" width="max-w-4xl"
         footer={<><Button variant="ghost" onClick={() => setShowSettings(false)}>Cancelar</Button><Button variant="primary" onClick={saveSettings}>Guardar</Button></>}>
@@ -633,6 +640,43 @@ function Incidencias({ lines, windowWarnings, onOpen }: { lines: Line[]; windowW
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// ─── Lista de personas (vista Personas) ─────────────────────────────────────
+
+function PeopleList({ lines, selected, onSelect }: { lines: Line[]; selected: string; onSelect: (id: string) => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input,textarea,select,[contenteditable]") || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      const i = lines.findIndex((l) => l.person.id === selected);
+      const n = lines[Math.max(0, Math.min(lines.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (n) { e.preventDefault(); onSelect(n.person.id); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [lines, selected, onSelect]);
+  let dept: string | null = null;
+  return (
+    <div className="fw-scroll overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]">
+      {lines.map((l) => {
+        const head = l.person.department !== dept ? (l.person.department || "Sin departamento") : null;
+        dept = l.person.department;
+        const on = l.person.id === selected;
+        return (
+          <div key={l.person.id}>
+            {head && <p className="px-3 pb-1 pt-3 text-[11px] font-medium text-slate-400">{head}</p>}
+            <button onClick={() => onSelect(l.person.id)} aria-current={on || undefined}
+              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] ${on ? "bg-slate-100" : "hover:bg-slate-50"}`}>
+              <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${l.issues.length ? "bg-rose-500" : l.warnings.length ? "bg-amber-400" : "bg-transparent"}`} />
+              <span className={`min-w-0 flex-1 truncate ${on ? "font-medium text-slate-900" : "text-slate-700"}`}>{fullName(l.person) || "Sin nombre"}</span>
+              <span className="tabular-nums text-xs text-slate-500">{eur(l.totalGross)}</span>
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
