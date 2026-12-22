@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_HOURS, hhmm, parseHours, periodTotal, weeksIn, workedMinutes, isoWeek, monthsIn, type HoursForm } from "@/lib/horarioHours";
+import { DEFAULT_HOURS, festivoEstado, hhmm, parseHours, periodTotal, weeksIn, workedMinutes, isoWeek, monthsIn, type HoursForm } from "@/lib/horarioHours";
 
 const f = (date: string, entrada: string | null, salida: string | null, comida: number | null, extra: Partial<HoursForm> = {}): HoursForm =>
   ({ recipientUid: "a", recipientName: "Sara", date, entrada, salida, comida, submittedAt: 1, ...extra });
@@ -39,14 +39,13 @@ describe("horas del control horario", () => {
     expect(r.diff).toBe(4 * 60);
   });
 
-  it("los festivos no trabajados restan jornada; los trabajados no", () => {
-    const forms = [f("2026-12-07", "08:00", "18:00", 60), f("2026-12-08", "08:00", "18:00", 60)];
-    const fest = { "2026-12-08": {}, "2026-12-09": {} };
-    const r = periodTotal("a", "Sara", forms, "2026-12-07", "2026-12-13", DEFAULT_HOURS, fest);
-    // 8 trabajado (tiene horas), 9 no trabajado → referencia 4 días
-    expect(r.reference).toBe(4 * 9 * 60);
-    const r2 = periodTotal("a", "Sara", forms, "2026-12-07", "2026-12-13", DEFAULT_HOURS, { "2026-12-08": { a: "no_trabajado" } });
-    expect(r2.reference).toBe(4 * 9 * 60);
+  it("los festivos no cambian el cómputo", () => {
+    const forms = [f("2026-12-07", "08:00", "18:00", 60)];
+    const r = periodTotal("a", "Sara", forms, "2026-12-07", "2026-12-13", DEFAULT_HOURS);
+    expect(r.reference).toBe(45 * 60);
+    expect(festivoEstado({ "2026-12-08": {} }, "2026-12-08", "a")).toBe("no_trabajado");
+    expect(festivoEstado({ "2026-12-07": {} }, "2026-12-07", "a", forms[0])).toBe("trabajado");
+    expect(festivoEstado({ "2026-12-07": { a: "no_trabajado" } }, "2026-12-07", "a", forms[0])).toBe("no_trabajado");
   });
 
   it("parte semanas y meses", () => {

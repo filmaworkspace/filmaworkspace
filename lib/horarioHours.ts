@@ -6,8 +6,8 @@
 //
 // Referencia de un período = horas por día × días laborables del período
 // (lunes a viernes, o a sábado con semana de 6 días). Las ausencias de día
-// completo y los festivos no trabajados en un día laborable restan su jornada
-// de la referencia.
+// completo en un día laborable restan su jornada de la referencia. Los
+// festivos se señalan (trabajado o no) pero no cambian el cómputo.
 
 import { strToU8, zipSync } from "fflate";
 import { ausenciaTexto, type Ausencia } from "@/lib/ausencias";
@@ -128,7 +128,7 @@ export interface PeriodTotal {
 }
 
 /** Totales de una persona en un período (from..to, ambos incluidos). */
-export function periodTotal(uid: string, name: string, forms: HoursForm[], from: string, to: string, c: HoursConfig, festivos?: Festivos): PeriodTotal {
+export function periodTotal(uid: string, name: string, forms: HoursForm[], from: string, to: string, c: HoursConfig): PeriodTotal {
   let workdays = 0;
   for (let d = from; d <= to; d = addDays(d, 1)) if (isWorkday(d, c)) workdays++;
   let worked = 0, days = 0, absences = 0, pending = 0;
@@ -139,10 +139,6 @@ export function periodTotal(uid: string, name: string, forms: HoursForm[], from:
     if (fullDayAbsence(f)) { absences++; if (isWorkday(f.date, c)) off.add(f.date); continue; }
     const w = workedMinutes(f);
     if (w > 0) { worked += w; days++; }
-  }
-  for (const d of Object.keys(festivos || {})) {
-    if (d < from || d > to || !isWorkday(d, c)) continue;
-    if (festivoEstado(festivos, d, uid, mine.find((f) => f.date === d)) === "no_trabajado") off.add(d);
   }
   const reference = Math.max(0, workdays - off.size) * c.dayMinutes;
   return { uid, name, from, to, days, absences, pending, worked, reference, diff: worked - reference };
@@ -270,7 +266,7 @@ export function buildHoursWorkbook(forms: HoursForm[], people: ExportPerson[], f
       if (!forms.some((f) => f.recipientUid === p.uid && f.date >= from && f.date <= to)) continue;
       let sw = 0, sr = 0;
       for (const per of periods) {
-        const r = periodTotal(p.uid, p.name, forms, per.from, per.to, c, festivos);
+        const r = periodTotal(p.uid, p.name, forms, per.from, per.to, c);
         if (!r.days && !r.absences && !r.pending) continue;
         sw += r.worked; sr += r.reference;
         t.push([p.name, p.department, per.label, esDate(per.from), esDate(per.to), r.days, r.absences || "", r.pending || "", num(r.worked), num(r.reference), diffCell(r.diff)]);
@@ -278,7 +274,7 @@ export function buildHoursWorkbook(forms: HoursForm[], people: ExportPerson[], f
       if (periods.length > 1) t.push([{ v: `Total ${p.name}`, s: 2 }, "", "", "", "", "", "", "", { v: hhmm(sw), s: 2 }, { v: hhmm(sr), s: 2 }, diffCell(sw - sr)]);
     }
     t.push([]);
-    t.push([{ v: `Referencia: ${ref}. Las ausencias de día completo y los festivos no trabajados restan su jornada.`, s: 5 }]);
+    t.push([{ v: `Referencia: ${ref}. Las ausencias de día completo restan su jornada; los festivos solo se señalan.`, s: 5 }]);
     return { name, widths: [26, 18, 16, 11, 11, 7, 10, 10, 9, 11, 11], rows: t, freeze: true };
   };
 
