@@ -1,4 +1,5 @@
 "use client";
+import { ausenciaTexto, type Ausencia } from "@/lib/ausencias";
 import { PageHeader, Modal, Button } from "@/components/ds";
 import { errorText } from "@/lib/toast";
 import { toast as appToast } from "@/lib/toast";
@@ -97,6 +98,7 @@ interface FormResponse {
   salida:        string | null;
   comida:        string | null;
   observaciones: string;
+  ausencia?:     Ausencia | null;
 }
 
 interface Group {
@@ -498,7 +500,7 @@ export default function ControlHorarioPage() {
         return a.date.localeCompare(b.date);
       });
 
-      const header = ["Nombre", "Departamento", "Rol", "Fecha", "Jornada", "Entrada", "Salida", "Pausa (min)", "Observaciones", "Estado"];
+      const header = ["Nombre", "Departamento", "Rol", "Fecha", "Jornada", "Entrada", "Salida", "Pausa (min)", "Ausencia", "Observaciones", "Estado"];
       const rows = sorted.map((f) => {
         const cm = crewMap[f.recipientUid];
         return [
@@ -510,6 +512,7 @@ export default function ControlHorarioPage() {
           f.entrada  || "—",
           f.salida   || "—",
           f.comida   != null ? String(f.comida) : "—",
+          ausenciaTexto(f.ausencia),
           f.observaciones || "",
           f.submittedAt ? "Rellenado" : "Pendiente",
         ];
@@ -871,6 +874,11 @@ export default function ControlHorarioPage() {
                         </div>
                         {submitted && form ? (
                           <div className="flex items-center gap-1.5">
+                            {form.ausencia && (
+                              <span className="max-w-[180px] truncate text-xs px-2 py-0.5 rounded-lg font-medium bg-orange-50 text-orange-700" title={ausenciaTexto(form.ausencia)}>
+                                {form.ausencia.label}{form.ausencia.parcial ? " · parcial" : ""}
+                              </span>
+                            )}
                             <span className="text-xs px-2 py-0.5 rounded-lg font-medium" style={{ background: "#eaf3de", color: "#3b6d11" }}>
                               {formatTime(form.submittedAt)}
                             </span>
@@ -1310,6 +1318,12 @@ export default function ControlHorarioPage() {
         title={showFormDetail?.recipientName || "Parte"} subtitle={showFormDetail?.recipientRole}>
         {showFormDetail && (
             <div className="space-y-3">
+              {showFormDetail.ausencia && (
+                <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                  <span className="text-xs text-slate-500">Ausencia</span>
+                  <span className="text-[13px] font-semibold text-slate-900 text-right">{ausenciaTexto(showFormDetail.ausencia)}</span>
+                </div>
+              )}
               {[
                 { label: "Hora de entrada", value: showFormDetail.entrada ?? "—" },
                 { label: "Hora de salida",  value: showFormDetail.salida  ?? "—" },

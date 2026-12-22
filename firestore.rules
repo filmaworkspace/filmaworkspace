@@ -151,7 +151,7 @@ service cloud.firestore {
     // Lo único que puede escribir quien rellena un horario desde su enlace.
     function isHorarioSubmission() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(["entrada", "salida", "comida", "observaciones", "submittedAt"]);
+        .hasOnly(["entrada", "salida", "comida", "observaciones", "ausencia", "submittedAt"]);
     }
 
     function isSupportChatEnabled() {
