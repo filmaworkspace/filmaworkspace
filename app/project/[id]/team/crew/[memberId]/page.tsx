@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { confirmDialog, toast } from "@/lib/toast";
 import Link from "next/link";
 import { inter } from "@/lib/fonts";
-import { AnchoredPanel, Button, Modal } from "@/components/ds";
+import { Button, IconButton, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader } from "@/components/ds";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { auth, db, storage } from "@/lib/firebase";
@@ -39,6 +39,7 @@ import {
   Upload,
   X,
   QrCode,
+  MoreHorizontal,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
@@ -160,15 +161,15 @@ function Field({
     ? "•".repeat(Math.min(String(value).length, 16)) : undefined;
 
   return (
-    <div className={span === 2 ? "col-span-2" : ""}>
-      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
+    <div className={`min-w-0 ${span === 2 ? "col-span-2" : ""}`}>
+      <p className="mb-1 text-xs text-slate-500">{label}</p>
       {editing ? (
         <input type={type} value={value ?? ""} onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
           className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5 bg-white" />
       ) : (
         <div className="flex items-center gap-2">
-          <p className={`text-[13px] font-medium ${display ? "text-slate-900" : "text-slate-300"}`}>
+          <p className={`truncate text-[13px] ${display ? "text-slate-900" : "text-slate-300"}`}>
             {display ? (sensitive && !revealed ? masked : String(value)) : "—"}
           </p>
           {sensitive && display && (
@@ -185,13 +186,13 @@ function Field({
 // ─── SectionCard ─────────────────────────────────────────────────────────────
 
 function SectionCard({
-  title, editing, onEdit, children, action,
+  title, editing, onEdit, children, action, flush,
 }: {
-  title: string; editing: boolean; onEdit?: () => void; children: React.ReactNode; action?: React.ReactNode;
+  title: string; editing: boolean; onEdit?: () => void; children: React.ReactNode; action?: React.ReactNode; flush?: boolean;
 }) {
   return (
     <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-slate-100 bg-[#FAFAFA] flex items-center justify-between">
+      <div className="px-4 py-2.5 border-b border-slate-200 bg-[#FAFAFA] flex items-center justify-between">
         <p className="text-[13px] font-semibold text-slate-900">{title}</p>
         <div className="flex items-center gap-2">
           {action}
@@ -202,7 +203,7 @@ function SectionCard({
           )}
         </div>
       </div>
-      <div className="px-4 py-3.5">{children}</div>
+      <div className={flush ? "" : "px-4 py-3.5"}>{children}</div>
     </div>
   );
 }
@@ -569,6 +570,11 @@ export default function CrewMemberPage() {
     catch { return d; }
   };
 
+  const fmtShort = (d: string) => {
+    try { return new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(new Date(d.slice(0, 10) + "T12:00:00")).replace(".", ""); }
+    catch { return d; }
+  };
+
   const fmtTs = (d?: Date) => {
     if (!d) return "—";
     return new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -582,7 +588,7 @@ export default function CrewMemberPage() {
     return Math.round((filled / fields.length) * 100);
   })();
 
-  const docsUploaded = member ? Object.values(member.documents || {}).filter(Boolean).length : 0;
+  const docsUploaded = member ? REQUIRED_DOCS.filter((d) => member.documents?.[d.key]).length : 0;
 
   // ─────────────────────────────────────────────────────────────────────────────
   if (loading || userLoading) {
@@ -602,390 +608,210 @@ export default function CrewMemberPage() {
   const isCastOrSpec  = member.section === "cast" || member.section === "specialists";
 
   return (
-    <div className={`min-h-screen bg-white ${inter.className}`}>
-
-      {/* ── Top bar ────────────────────────────────────────────────────────── */}
-      <div className="mt-[60px]">
-        <div className="px-6 pt-8 sm:px-10">
-          <div className="flex min-h-[44px] items-center justify-between border-b border-slate-200 pb-4">
-            {/* Breadcrumb */}
-            <div className="flex items-center gap-2">
-              <Link href={`/project/${projectId}/team/crew`}
-                className="text-xl font-semibold tracking-tight text-slate-400 hover:text-slate-900 transition-colors">
-                Crew
-              </Link>
-              <span className="text-xl text-slate-300">/</span>
-              <span className="text-xl font-semibold tracking-tight text-slate-900">{member.name}</span>
-              {member.crewNumber && (
-                <span className="ml-1 font-mono text-xs text-slate-400">{member.crewNumber}</span>
-              )}
-            </div>
-
-            {/* Right */}
-            <div className="flex items-center gap-2">
-              {/* Completeness */}
-              <div className="flex items-center gap-2 px-1 py-1.5">
-                <div className="w-20 h-1 bg-[#F1F1F3] rounded-full overflow-hidden">
-                  <div className="h-full rounded-full transition-all"
-                    style={{ width: `${completeness}%`, backgroundColor: completeness >= 80 ? "#0F172A" : completeness >= 50 ? "#64748B" : "#D97706" }} />
-                </div>
-                <span className="text-xs text-slate-500 font-medium">{completeness}% completado</span>
-              </div>
-
-              {/* PDF download */}
-              <button onClick={downloadPdf} disabled={exportingPdf}
-                className="flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors">
-                {exportingPdf ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
-                <span className="inline">Ficha PDF</span>
+    <Page>
+      <PageHeader
+        title={
+          <span className="flex min-w-0 items-center gap-3">
+            <Link href={`/project/${projectId}/team/crew`} className="flex-shrink-0 text-slate-400 transition-colors hover:text-slate-900">Crew</Link>
+            <span className="flex-shrink-0 text-slate-300">/</span>
+            <span className="relative flex-shrink-0">
+              <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-md bg-slate-100 text-sm font-semibold text-slate-500">
+                {member.photoUrl ? <img src={member.photoUrl} alt="" className="h-full w-full object-cover" /> : member.name.charAt(0).toUpperCase()}
+              </span>
+              <button onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto} aria-label="Cambiar foto" title="Cambiar foto"
+                className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:text-slate-900 disabled:opacity-50">
+                {uploadingPhoto ? <RefreshCw size={10} className="animate-spin" /> : <Camera size={10} />}
               </button>
-
-              {/* Acreditación con QR */}
-              <button onClick={() => void downloadAccreditation(false)} disabled={accrBusy || member.status === "inactive"}
-                title={member.status === "inactive" ? "Solo para personas de alta" : "Tarjeta con foto y QR de verificación"}
-                className="flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors">
-                {accrBusy ? <RefreshCw size={14} className="animate-spin" /> : <QrCode size={14} />}
-                Acreditación
-              </button>
+              <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+            </span>
+            <span className="truncate">{member.name}</span>
+            {member.crewNumber && <span className="flex-shrink-0 font-mono text-xs font-normal text-slate-400">{member.crewNumber}</span>}
+          </span>
+        }
+        actions={<>
+          <Menu trigger={(toggle) => (
+            <button onClick={toggle}
+              className={`flex h-9 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-md border px-3 text-[13px] font-medium ${stConf.bg} ${stConf.text} border-slate-200`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${stConf.dot}`} />{stConf.label}<ChevronDown size={13} className="opacity-60" />
+            </button>
+          )}>
+            {(close) => (Object.entries(STATUS_MAP) as [CrewMember["status"], typeof STATUS_MAP.active][]).map(([key, conf]) => (
+              <MenuItem key={key} onClick={() => { close(); void handleStatusChange(key); }}>
+                <span className={`h-1.5 w-1.5 rounded-full ${conf.dot}`} />{conf.label}{member.status === key && <Check size={12} className="ml-auto" />}
+              </MenuItem>
+            ))}
+          </Menu>
+          <Menu trigger={(toggle) => <IconButton label="Más acciones" onClick={toggle}><MoreHorizontal size={16} /></IconButton>}>
+            {(close) => <>
+              <MenuItem onClick={() => { close(); void downloadPdf(); }}><Download size={14} />{exportingPdf ? "Generando ficha…" : "Ficha PDF"}</MenuItem>
+              <MenuItem onClick={() => { close(); if (member.status !== "inactive") void downloadAccreditation(false); }}><QrCode size={14} />{accrBusy ? "Generando…" : "Acreditación con QR"}</MenuItem>
               {member.accreditation?.token && member.status !== "inactive" && (
-                <button onClick={async () => { if (await confirmDialog({ title: "Reemitir acreditación", message: "El QR actual dejará de valer. Úsalo si la tarjeta se ha perdido.", confirmLabel: "Reemitir" })) void downloadAccreditation(true); }}
-                  disabled={accrBusy} className="text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline">Reemitir QR</button>
+                <MenuItem onClick={async () => { close(); if (await confirmDialog({ title: "Reemitir acreditación", message: "El QR actual dejará de valer. Úsalo si la tarjeta se ha perdido.", confirmLabel: "Reemitir" })) void downloadAccreditation(true); }}>
+                  <RefreshCw size={14} />Reemitir QR
+                </MenuItem>
               )}
+              {(member.approvalStatus === "draft" || member.approvalStatus === "rejected") && (
+                <><MenuSeparator /><MenuItem onClick={() => { close(); void submitForApproval(); }}><Send size={14} />Enviar para aprobación</MenuItem></>
+              )}
+            </>}
+          </Menu>
+          <Button variant="primary" onClick={() => setShowFormModal(true)} disabled={!member.email}>
+            {formSent ? <MailCheck size={14} /> : <Send size={14} />}
+            <span className="whitespace-nowrap">{formSent ? "Enviado" : member.formSentAt ? "Reenviar ficha" : "Enviar ficha de alta"}</span>
+          </Button>
+        </>}
+      />
 
-              {/* Approval status + send for approval */}
-              {member.approvalStatus && (() => {
-                const cfg = APPROVAL_CONFIG[member.approvalStatus];
-                return (
-                  <div className="flex items-center gap-2">
-                    <span className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${cfg.bg} ${cfg.text}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                      {cfg.label}
-                    </span>
-                    {(member.approvalStatus === "draft" || member.approvalStatus === "rejected") && (
-                      <button onClick={submitForApproval} disabled={submittingApproval}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-md border border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB] disabled:opacity-50 transition-colors">
-                        {submittingApproval ? <RefreshCw size={13} className="animate-spin" /> : <Send size={13} />}
-                        <span className="inline">Enviar para aprobación</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Send form */}
-              <button onClick={() => setShowFormModal(true)} disabled={!member.email}
-                className="flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title={!member.email ? "Añade un email para enviar el formulario" : "Enviar formulario de alta"}>
-                {formSent ? <MailCheck size={14} className="text-slate-900" /> : <Send size={14} />}
-                {formSent ? "Enviado" : <span className="inline">Enviar formulario</span>}
-              </button>
-
-              {/* Status dropdown */}
-              <div className="relative" ref={statusRef}>
-                <button onClick={() => setStatusOpen(!statusOpen)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium border transition-colors ${stConf.bg} ${stConf.text} ${sc.borderColor}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${stConf.dot}`} />
-                  {stConf.label}
-                  <ChevronDown size={12} className={`transition-transform ${statusOpen ? "rotate-180" : ""}`} />
-                </button>
-                {statusOpen && (
-                  <AnchoredPanel className="bg-white border border-slate-200 rounded-md shadow-lg py-1 w-36 overflow-hidden" align="right" gap={6}>
-                    {(Object.entries(STATUS_MAP) as [CrewMember["status"], typeof STATUS_MAP.active][]).map(([key, conf]) => (
-                      <button key={key} onClick={() => handleStatusChange(key)}
-                        className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 transition-colors ${member.status === key ? "bg-slate-50 font-semibold" : "text-slate-700 hover:bg-slate-50"}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${conf.dot}`} />
-                        {conf.label}
-                        {member.status === key && <Check size={11} className="ml-auto text-slate-900" />}
-                      </button>
-                    ))}
-                  </AnchoredPanel>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Resumen */}
+      <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-500">
+        <span className="font-medium text-slate-900">{member.role || "Sin cargo"}</span>
+        {member.department && <><span className="text-slate-300">·</span><span>{member.department}</span></>}
+        <span className="text-slate-300">·</span><span>{sc.label}</span>
+        {member.section === "cast" && member.character && <><span className="text-slate-300">·</span><span>{member.character}</span></>}
+        {member.artisticName && <><span className="text-slate-300">·</span><span>«{member.artisticName}»</span></>}
+        {member.company && <><span className="text-slate-300">·</span><span>{member.company}</span></>}
+        {member.approvalStatus && (() => { const cfg = APPROVAL_CONFIG[member.approvalStatus]; return (
+          <span className={`ml-1 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.text}`}><span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />{cfg.label}</span>
+        ); })()}
       </div>
 
-      {/* ── Content ──────────────────────────────────────────────────────────── */}
-      <div className="px-6 sm:px-10 pt-6 pb-10">
-        <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-
-          {/* ── LEFT ────────────────────────────────────────────────────────── */}
-          <div className="flex flex-col gap-6">
-
-            {/* Identity card */}
-            <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col items-center text-center">
-              {/* Photo */}
-              <div className="relative mb-4">
-                <div className="w-24 h-24 rounded-lg overflow-hidden bg-slate-100 flex items-center justify-center">
-                  {member.photoUrl
-                    ? <img src={member.photoUrl} alt={member.name} className="w-full h-full object-cover" />
-                    : <span className="text-3xl font-bold text-slate-400">{member.name.charAt(0).toUpperCase()}</span>
-                  }
-                </div>
-                <button onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto}
-                  className="absolute -bottom-1.5 -right-1.5 w-7 h-7 bg-white border border-slate-200 rounded-lg shadow-sm flex items-center justify-center hover:bg-slate-50 transition-colors disabled:opacity-50"
-                  title="Cambiar foto">
-                  {uploadingPhoto ? <RefreshCw size={12} className="text-slate-500 animate-spin" /> : <Camera size={12} className="text-slate-500" />}
-                </button>
-                <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-              </div>
-
-              <h1 className="text-lg font-bold text-slate-900 leading-tight">{member.name}</h1>
-              {member.artisticName && <p className="text-[13px] text-slate-400 italic mt-0.5">&quot;{member.artisticName}&quot;</p>}
-              <div className="mt-2">
-                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium ${sc.bgColor} ${sc.textColor}`}>
-                  {sc.label}
-                </span>
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-slate-100 w-full space-y-1 text-center">
-                <p className="text-[13px] font-semibold text-slate-900">{member.role}</p>
-                {member.department && <p className="text-xs text-slate-500">{member.department}</p>}
-                {member.company    && <p className="text-xs text-slate-400">{member.company}</p>}
-              </div>
-
-              {/* Remuneración resumida */}
-              {isTechnical && member.salaryAmount && (
-                <div className="mt-3 pt-3 border-t border-slate-100 w-full">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Salario {member.salaryType === "weekly" ? "semanal" : "mensual"}</span>
-                    <span className="font-semibold text-slate-900">{fmtCurrency(member.salaryAmount)}</span>
-                  </div>
+      <div className="mt-5 grid grid-cols-2 overflow-hidden rounded-lg border border-slate-200 lg:grid-cols-4">
+        {(() => {
+          const left = member.endDateApprox ? Math.round((new Date(member.endDateApprox + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000) : null;
+          const pay = isTechnical
+            ? (member.salaryAmount ? [fmtCurrency(member.salaryAmount), member.salaryType === "weekly" ? "a la semana" : "al mes"] : ["—", "Sin salario"])
+            : (member.salaryPerSession ? [fmtCurrency(member.salaryPerSession), `por sesión${member.sessions ? ` · ${member.sessions} sesiones` : ""}`] : ["—", "Sin salario"]);
+          const cells: { label: string; value: React.ReactNode; note: React.ReactNode; warn?: boolean }[] = [
+            { label: "Contrato", value: <span className="tabular-nums">{member.startDate ? fmtShort(member.startDate) : "—"} → {member.endDateApprox ? fmtShort(member.endDateApprox) : "—"}</span>,
+              note: left === null ? "Sin fecha de baja" : left < 0 ? `Terminó hace ${-left} días` : left === 0 ? "Termina hoy" : `Quedan ${left} días`, warn: left !== null && left >= 0 && left <= 14 },
+            { label: "Remuneración", value: <span className="tabular-nums">{pay[0]}</span>, note: pay[1] },
+            { label: "Documentos", value: <span className="tabular-nums">{docsUploaded} de {REQUIRED_DOCS.length}</span>, note: docsUploaded >= REQUIRED_DOCS.length ? "Completos" : `Faltan ${REQUIRED_DOCS.length - docsUploaded}`, warn: docsUploaded < REQUIRED_DOCS.length },
+            { label: "Ficha", value: <span className="tabular-nums">{completeness} %</span>,
+              note: member.formSentAt ? `Enviada el ${fmtTs(member.formSentAt)}` : "Sin enviar", warn: completeness < 100 && !member.formSentAt },
+          ];
+          return cells.map((c, i) => (
+            <div key={c.label} className={`min-w-0 px-4 py-3 ${i % 2 ? "border-l border-slate-200" : ""} ${i >= 2 ? "border-t border-slate-200 lg:border-t-0" : ""} ${i === 2 ? "lg:border-l" : ""}`}>
+              <p className="text-xs text-slate-500">{c.label}</p>
+              <p className="mt-1 truncate text-[15px] font-semibold text-slate-900">{c.value}</p>
+              <p className={`mt-0.5 truncate text-xs ${c.warn ? "text-amber-700" : "text-slate-400"}`}>{c.note}</p>
+              {c.label === "Ficha" && (
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full rounded-full bg-slate-900 transition-all" style={{ width: `${completeness}%` }} />
                 </div>
               )}
-              {isCastOrSpec && (member.sessions || member.salaryPerSession) && (
-                <div className="mt-3 pt-3 border-t border-slate-100 w-full space-y-1.5">
-                  {member.section === "cast" && member.character && (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Personaje</span>
-                      <span className="font-medium text-slate-900">{member.character}</span>
-                    </div>
-                  )}
-                  {member.sessions !== undefined && (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Sesiones</span>
-                      <span className="font-medium text-slate-700">{member.sessions}</span>
-                    </div>
-                  )}
-                  {member.salaryPerSession !== undefined && (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Salario / sesión</span>
-                      <span className="font-semibold text-slate-900">{fmtCurrency(member.salaryPerSession)}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Contacto rápido */}
-              <div className="mt-4 pt-4 border-t border-slate-100 w-full flex flex-col gap-2">
-                {member.email && (
-                  <a href={`mailto:${member.email}`} className="flex items-center gap-2 text-xs text-slate-600 hover:text-slate-900 justify-center">
-                    <Mail size={13} className="text-slate-400" />{member.email}
-                  </a>
-                )}
-                {member.phone && (
-                  <a href={`tel:${member.phone}`} className="flex items-center gap-2 text-xs text-slate-600 hover:text-slate-900 justify-center">
-                    <Phone size={13} className="text-slate-400" />{member.phone}
-                  </a>
-                )}
-              </div>
             </div>
+          ));
+        })()}
+      </div>
 
-            {/* Form status card */}
-            <div className={`border rounded-lg p-4 ${member.formSentAt ? "bg-emerald-50 border-emerald-200" : "bg-white border-slate-200"}`}>
-              <div className="flex items-center gap-3">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${member.formSentAt ? "bg-emerald-100" : "bg-slate-100"}`}>
-                  {member.formSentAt ? <MailCheck size={16} className="text-emerald-600" /> : <Mail size={16} className="text-slate-500" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className={`text-xs font-semibold ${member.formSentAt ? "text-emerald-800" : "text-slate-700"}`}>
-                    {member.formSentAt ? "Formulario enviado" : "Formulario pendiente"}
-                  </p>
-                  <p className={`text-xs mt-0.5 ${member.formSentAt ? "text-emerald-600" : "text-slate-400"}`}>
-                    {member.formSentAt ? fmtTs(member.formSentAt) : "No se ha enviado aún"}
-                  </p>
-                </div>
-                {member.formSentAt && (
-                  <button onClick={() => setShowFormModal(true)} className="text-xs text-emerald-600 hover:text-emerald-800 flex-shrink-0" title="Reenviar">
-                    <RefreshCw size={13} />
-                  </button>
-                )}
-              </div>
+      {/* ── Contenido ─────────────────────────────────────────────────────── */}
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <SectionCard title="Contacto" editing={isEdit("contact")} onEdit={() => startEdit("contact")}>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
+              <Field label="Email"    value={get("email")}   editing={isEdit("contact")} onChange={(v) => setField("email", v)}   placeholder="correo@ejemplo.com" />
+              <Field label="Teléfono" value={get("phone")}   editing={isEdit("contact")} onChange={(v) => setField("phone", v)}   placeholder="+34 600 000 000" />
+              <Field label="Domicilio" value={get("address")} editing={isEdit("contact")} onChange={(v) => setField("address", v)} placeholder="Calle, número, piso" />
+              <Field label="Municipio"     value={get("municipality")} editing={isEdit("contact")} onChange={(v) => setField("municipality", v)} placeholder="Ciudad" />
+              <Field label="Código postal" value={get("postalCode")}   editing={isEdit("contact")} onChange={(v) => setField("postalCode", v)}   placeholder="28001" />
             </div>
+            {isEdit("contact") && <div className="mt-4 border-t border-slate-100 pt-4"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
+          </SectionCard>
 
-            {/* Notes */}
-            {(member.notes || isEdit("notes")) && (
-              <SectionCard title="Notas" editing={isEdit("notes")} onEdit={() => startEdit("notes")}>
-                {isEdit("notes") ? (
-                  <div className="space-y-3">
-                    <textarea value={get("notes") || ""} onChange={(e) => setField("notes", e.target.value)}
-                      rows={4} placeholder="Observaciones…"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-[13px] focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5 resize-none" />
-                    <EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} />
-                  </div>
-                ) : (
-                  <p className="text-[13px] text-slate-600 leading-relaxed whitespace-pre-line">{member.notes}</p>
-                )}
-              </SectionCard>
-            )}
-          </div>
+          <SectionCard title="Datos personales" editing={isEdit("personal")} onEdit={() => startEdit("personal")}>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
+              <Field label="DNI / NIE"           value={get("dni")}                  editing={isEdit("personal")} onChange={(v) => setField("dni", v)}                  placeholder="00000000X"            sensitive />
+              <Field label="Nº Seguridad Social"  value={get("socialSecurityNumber")} editing={isEdit("personal")} onChange={(v) => setField("socialSecurityNumber", v)} placeholder="00 000000000 00"      sensitive />
+              <Field label="Fecha de nacimiento"  value={isEdit("personal") ? get("birthDate") : (get("birthDate") ? fmt(get("birthDate")) : "")} editing={isEdit("personal")} type="date" onChange={(v) => setField("birthDate", v)} />
+              <Field label="Lugar de nacimiento"  value={get("birthPlace")}           editing={isEdit("personal")} onChange={(v) => setField("birthPlace", v)}           placeholder="Ciudad, país" />
+              <Field label="Nacionalidad"         value={get("nationality")}          editing={isEdit("personal")} onChange={(v) => setField("nationality", v)}           placeholder="Española" />
+            </div>
+            {isEdit("personal") && <div className="mt-4 border-t border-slate-100 pt-4"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
+          </SectionCard>
 
-          {/* ── RIGHT ───────────────────────────────────────────────────────── */}
-          <div className="flex min-w-0 flex-col gap-6">
+          <SectionCard title="Contrato y remuneración" editing={isEdit("contract")} onEdit={() => startEdit("contract")}>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
+              <Field label="Fecha de alta"   value={isEdit("contract") ? get("startDate") : (get("startDate") ? fmt(get("startDate")) : "")}         editing={isEdit("contract")} type="date" onChange={(v) => setField("startDate", v)} />
+              <Field label="Baja aproximada" value={isEdit("contract") ? get("endDateApprox") : (get("endDateApprox") ? fmt(get("endDateApprox")) : "")} editing={isEdit("contract")} type="date" onChange={(v) => setField("endDateApprox", v)} />
+              <Field label="Motivo de contratación" value={get("contractReason")} editing={isEdit("contract")} onChange={(v) => setField("contractReason", v)} placeholder="Largometraje, serie…" />
 
-            {/* Contacto */}
-            <SectionCard title="Contacto" editing={isEdit("contact")} onEdit={() => startEdit("contact")}>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-                <Field label="Email"    value={get("email")}   editing={isEdit("contact")} onChange={(v) => setField("email", v)}   placeholder="correo@ejemplo.com" />
-                <Field label="Teléfono" value={get("phone")}   editing={isEdit("contact")} onChange={(v) => setField("phone", v)}   placeholder="+34 600 000 000" />
-                <Field label="Domicilio" value={get("address")} editing={isEdit("contact")} onChange={(v) => setField("address", v)} placeholder="Calle, número, piso" span={2} />
-                <Field label="Municipio"     value={get("municipality")} editing={isEdit("contact")} onChange={(v) => setField("municipality", v)} placeholder="Ciudad" />
-                <Field label="Código postal" value={get("postalCode")}   editing={isEdit("contact")} onChange={(v) => setField("postalCode", v)}   placeholder="28001" />
-              </div>
-              {isEdit("contact") && <div className="mt-4 pt-4 border-t border-slate-100"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
-            </SectionCard>
-
-            {/* Datos personales */}
-            <SectionCard title="Datos personales" editing={isEdit("personal")} onEdit={() => startEdit("personal")}>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-                <Field label="DNI / NIE"           value={get("dni")}                  editing={isEdit("personal")} onChange={(v) => setField("dni", v)}                  placeholder="00000000X"            sensitive />
-                <Field label="Nº Seguridad Social"  value={get("socialSecurityNumber")} editing={isEdit("personal")} onChange={(v) => setField("socialSecurityNumber", v)} placeholder="00 000000000 00"      sensitive />
-                <Field label="Fecha de nacimiento"  value={get("birthDate")}            editing={isEdit("personal")} type="date" onChange={(v) => setField("birthDate", v)} />
-                <Field label="Lugar de nacimiento"  value={get("birthPlace")}           editing={isEdit("personal")} onChange={(v) => setField("birthPlace", v)}           placeholder="Ciudad, país" />
-                <Field label="Nacionalidad"         value={get("nationality")}          editing={isEdit("personal")} onChange={(v) => setField("nationality", v)}           placeholder="Española" />
-              </div>
-              {isEdit("personal") && <div className="mt-4 pt-4 border-t border-slate-100"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
-            </SectionCard>
-
-            {/* Contrato & Remuneración */}
-            <SectionCard title="Contrato & Remuneración" editing={isEdit("contract")} onEdit={() => startEdit("contract")}>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-                <Field label="Motivo contratación" value={get("contractReason")} editing={isEdit("contract")} onChange={(v) => setField("contractReason", v)} placeholder="Largometraje, serie…" span={2} />
-                <Field label="Fecha alta"      value={fmt(get("startDate"))}    editing={isEdit("contract")} type="date" onChange={(v) => setField("startDate", v)} />
-                <Field label="Baja aproximada" value={fmt(get("endDateApprox"))} editing={isEdit("contract")} type="date" onChange={(v) => setField("endDateApprox", v)} />
-
-                {/* Salario — técnicos */}
-                {isTechnical && !isEdit("contract") && (
-                  <>
-                    <div>
-                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Periodicidad</p>
-                      <p className="text-[13px] font-medium text-slate-900">
-                        {member.salaryType === "weekly" ? "Semanal" : "Mensual"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Salario bruto {member.salaryType === "weekly" ? "semanal" : "mensual"}
-                      </p>
-                      <p className="text-[13px] font-medium text-slate-900">{fmtCurrency(member.salaryAmount)}</p>
-                    </div>
-                  </>
-                )}
-                {isTechnical && isEdit("contract") && (
-                  <>
-                    <div>
-                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Periodicidad</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(["weekly", "monthly"] as const).map((t) => (
-                          <button key={t} type="button"
-                            onClick={() => setField("salaryType", t)}
-                            className={`py-2 rounded-md border text-xs font-medium transition-all ${
-                              get("salaryType") === t
-                                ? "border-slate-900 bg-[#F4F4F5] text-slate-900"
-                                : "border-slate-200 text-slate-600 hover:border-slate-300"
-                            }`}>
-                            {t === "weekly" ? "Semanal" : "Mensual"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                        Salario bruto {get("salaryType") === "weekly" ? "semanal" : "mensual"} (€)
-                      </p>
-                      <input type="number" min={0} value={get("salaryAmount") ?? ""}
-                        onChange={(e) => setField("salaryAmount", e.target.value ? Number(e.target.value) : undefined)}
-                        placeholder="0.00"
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5" />
-                    </div>
-                  </>
-                )}
-
-                {/* Salario — cast & especialistas */}
-                {isCastOrSpec && (
-                  <>
-                    <Field label="Nº sesiones"     value={get("sessions")}         editing={isEdit("contract")} type="number" onChange={(v) => setField("sessions", Number(v))}         placeholder="0" />
-                    <Field label="Salario / sesión (€)" value={get("salaryPerSession")} editing={isEdit("contract")} type="number" onChange={(v) => setField("salaryPerSession", Number(v))} placeholder="0.00" />
-                  </>
-                )}
-
-                <Field label="Retención IRPF (%)"   value={get("irpfRate")}    editing={isEdit("contract")} type="number" onChange={(v) => setField("irpfRate", Number(v))}   placeholder="15" />
-                <Field label="Régimen"               value={get("regime")}      editing={isEdit("contract")} onChange={(v) => setField("regime", v)}       placeholder="General, autónomo…" />
-                <Field label="Nº cuenta corriente"   value={get("bankAccount")} editing={isEdit("contract")} onChange={(v) => setField("bankAccount", v)}  placeholder="ES00 0000 0000 0000 0000 0000" sensitive span={2} />
-              </div>
-              {isEdit("contract") && <div className="mt-4 pt-4 border-t border-slate-100"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
-            </SectionCard>
-
-            {/* Documentos */}
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider">Documentos</p>
-                <span className="text-xs text-slate-400">{docsUploaded} / {REQUIRED_DOCS.length}</span>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {REQUIRED_DOCS.map((docDef) => {
-                  const url      = member.documents?.[docDef.key];
-                  const uploading = uploadingDoc === docDef.key;
-                  return (
-                    <div key={docDef.key} className="flex items-center justify-between px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${url ? "bg-emerald-50" : "bg-slate-100"}`}>
-                          <FileText size={13} className={url ? "text-emerald-600" : "text-slate-400"} />
-                        </div>
-                        <span className={`text-[13px] ${url ? "text-slate-900" : "text-slate-500"}`}>{docDef.label}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {url && (
-                          <a href={url} target="_blank" rel="noopener noreferrer"
-                            className="text-xs text-slate-500 hover:text-slate-900 underline underline-offset-2">
-                            Ver
-                          </a>
-                        )}
-                        <button
-                          onClick={() => triggerDocUpload(docDef.key)}
-                          disabled={uploading}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                            url
-                              ? "border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700"
-                              : "border-[#E4E4E7] bg-[#F1F1F3] text-slate-900 hover:bg-[#E8E8EB]"
-                          } disabled:opacity-50`}
-                        >
-                          {uploading
-                            ? <><RefreshCw size={11} className="animate-spin" />Subiendo</>
-                            : <><Upload size={11} />{url ? "Cambiar" : "Subir"}</>
-                          }
+              {isTechnical && (isEdit("contract") ? (
+                <>
+                  <div>
+                    <p className="mb-1 text-xs text-slate-500">Periodicidad</p>
+                    <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-0.5">
+                      {(["weekly", "monthly"] as const).map((t) => (
+                        <button key={t} type="button" onClick={() => setField("salaryType", t)}
+                          className={`rounded px-2 py-1 text-xs font-medium ${get("salaryType") === t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
+                          {t === "weekly" ? "Semanal" : "Mensual"}
                         </button>
-                      </div>
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                  <Field label={`Salario bruto ${get("salaryType") === "weekly" ? "semanal" : "mensual"} (€)`} value={get("salaryAmount") ?? ""} editing type="number"
+                    onChange={(v) => setField("salaryAmount", v ? Number(v) : undefined)} placeholder="0,00" />
+                </>
+              ) : (
+                <>
+                  <Field label="Periodicidad" value={member.salaryType === "weekly" ? "Semanal" : "Mensual"} editing={false} />
+                  <Field label={`Salario bruto ${member.salaryType === "weekly" ? "semanal" : "mensual"}`} value={member.salaryAmount !== undefined ? fmtCurrency(member.salaryAmount) : ""} editing={false} />
+                </>
+              ))}
+              {isCastOrSpec && (
+                <>
+                  <Field label="Nº de sesiones"        value={get("sessions")}         editing={isEdit("contract")} type="number" onChange={(v) => setField("sessions", Number(v))}         placeholder="0" />
+                  <Field label="Salario por sesión (€)" value={get("salaryPerSession")} editing={isEdit("contract")} type="number" onChange={(v) => setField("salaryPerSession", Number(v))} placeholder="0,00" />
+                </>
+              )}
+              <Field label="Retención IRPF (%)" value={get("irpfRate")}    editing={isEdit("contract")} type="number" onChange={(v) => setField("irpfRate", Number(v))} placeholder="15" />
+              <Field label="Régimen"            value={get("regime")}      editing={isEdit("contract")} onChange={(v) => setField("regime", v)} placeholder="General, autónomo…" />
+              <Field label="Cuenta bancaria"    value={get("bankAccount")} editing={isEdit("contract")} onChange={(v) => setField("bankAccount", v)} placeholder="ES00 0000 0000 0000 0000 0000" sensitive span={2} />
             </div>
-            {/* Input de documentos — oculto */}
+            {isEdit("contract") && <div className="mt-4 border-t border-slate-100 pt-4"><EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} /></div>}
+          </SectionCard>
+        </div>
+
+        {/* Lateral */}
+        <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-1">
+          <SectionCard title="Documentos" editing={false} action={<span className="text-xs tabular-nums text-slate-400">{docsUploaded} de {REQUIRED_DOCS.length}</span>} flush>
+            <ul className="divide-y divide-slate-100">
+              {REQUIRED_DOCS.map((docDef) => {
+                const url = member.documents?.[docDef.key];
+                const uploading = uploadingDoc === docDef.key;
+                return (
+                  <li key={docDef.key} className="group flex items-center gap-2.5 px-4 py-2">
+                    <span className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full ${url ? "bg-slate-900 text-white" : "border border-slate-300"}`}>{url && <Check size={10} strokeWidth={3} />}</span>
+                    {url
+                      ? <a href={url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-[13px] text-slate-900 hover:underline">{docDef.label}</a>
+                      : <span className="min-w-0 flex-1 truncate text-[13px] text-slate-500">{docDef.label}</span>}
+                    <button onClick={() => triggerDocUpload(docDef.key)} disabled={uploading}
+                      className={`flex-shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-xs disabled:opacity-50 ${url ? "text-slate-400 opacity-0 hover:text-slate-900 group-hover:opacity-100 focus:opacity-100" : "font-medium text-slate-700 hover:bg-slate-100"}`}>
+                      {uploading ? "Subiendo…" : url ? "Cambiar" : "Subir"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
             <input ref={docInputRef} type="file" className="hidden" onChange={handleDocUpload} />
+          </SectionCard>
 
-            {/* Notas (si no están en sidebar) */}
-            {!member.notes && !isEdit("notes") && (
-              <button onClick={() => startEdit("notes")}
-                className="w-full py-4 border-2 border-dashed border-slate-200 rounded-lg text-[13px] text-slate-400 hover:text-slate-600 hover:border-slate-300 transition-colors">
-                + Añadir notas
-              </button>
-            )}
+          <div className="flex min-w-0 flex-col gap-6">
+            <SectionCard title="Notas" editing={isEdit("notes")} onEdit={() => startEdit("notes")}>
+              {isEdit("notes") ? (
+                <div className="space-y-3">
+                  <textarea value={get("notes") || ""} onChange={(e) => setField("notes", e.target.value)} rows={4} placeholder="Observaciones…"
+                    className="w-full resize-none rounded-md border border-slate-200 px-2.5 py-1.5 text-[13px] focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/5" />
+                  <EditActions saving={saving} onSave={saveEdit} onCancel={cancelEdit} />
+                </div>
+              ) : member.notes
+                ? <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-600">{member.notes}</p>
+                : <p className="text-[13px] text-slate-400">Sin notas</p>}
+            </SectionCard>
 
-            {/* Meta */}
-            <div className="text-xs text-slate-400 text-right space-y-0.5">
-              <p>Alta creada por <span className="font-medium">{member.createdByName}</span></p>
-              <p>{fmtTs(member.createdAt)}</p>
+            <div className="space-y-1 text-xs text-slate-400">
+              {member.email && <a href={`mailto:${member.email}`} className="flex items-center gap-2 hover:text-slate-900"><Mail size={12} />{member.email}</a>}
+              {member.phone && <a href={`tel:${member.phone}`} className="flex items-center gap-2 tabular-nums hover:text-slate-900"><Phone size={12} />{member.phone}</a>}
+              <p className="pt-2">Alta creada por {member.createdByName || "—"} · {fmtTs(member.createdAt)}</p>
             </div>
           </div>
         </div>
@@ -1040,6 +866,6 @@ export default function CrewMemberPage() {
               </div>
             </div>
       </Modal>
-    </div>
+    </Page>
   );
 }

@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { ClipboardCheck, FolderDown, Plus, Settings } from "lucide-react";
+import type { ReactNode } from "react";
 import { auth, db } from "@/lib/firebase";
 import { Page, PageHeader, PageLoading, buttonClass } from "@/components/ds";
 
@@ -40,7 +41,8 @@ interface AgendaItem {
   href?: string;
 }
 
-const REQUIRED_DOC_COUNT = 6;
+const REQUIRED_DOC_KEYS = ["photoAccreditation", "dniFront", "dniBack", "drivingFront", "drivingBack", "bankCertificate"] as const;
+const REQUIRED_DOC_COUNT = REQUIRED_DOC_KEYS.length;
 const EVENT_LABEL: Record<string, string> = {
   scene: "Escena", location: "Localización", note: "Nota", milestone: "Hito", crew_join: "Incorporación", crew_leave: "Baja",
 };
@@ -59,7 +61,7 @@ const dayLabel = (iso: string) => {
   if (iso === t) return "Hoy";
   if (iso === addDaysISO(t, 1)) return "Mañana";
   const d = new Date(iso + "T12:00:00");
-  const s = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" }).format(d);
+  const s = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" }).format(d).replace(",", "").replace(/\./g, "");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
@@ -68,7 +70,7 @@ export default function TeamPanelPage() {
   const [loading, setLoading] = useState(true);
   const [crew, setCrew] = useState<CrewMember[]>([]);
   const [events, setEvents] = useState<{ date: string; endDate?: string; category: string; title: string; location?: string }[]>([]);
-  const [timesheet, setTimesheet] = useState<{ sent: boolean; recipients: number; responded: number } | null>(null);
+  const [timesheet, setTimesheet] = useState<{ sent: boolean; recipients: number; responded: number; waiting: string[]; ausencias: number } | null>(null);
 
   useEffect(() => {
     const unsub = auth.onAuthStateChanged(async (user) => {
@@ -94,7 +96,7 @@ export default function TeamPanelPage() {
             approvalStatus: v.approvalStatus,
             startDate: v.startDate || "",
             endDateApprox: v.endDateApprox || "",
-            docs: Object.values(v.documents || {}).filter(Boolean).length,
+            docs: REQUIRED_DOC_KEYS.filter((k) => v.documents?.[k]).length,
             formSent: !!v.formSentAt,
             phone: v.phone || "",
           };
@@ -102,8 +104,13 @@ export default function TeamPanelPage() {
         setEvents((eventsSnap?.docs || []).map((d) => d.data() as any));
         if (daySnap?.exists()) {
           const day = daySnap.data();
-          const responded = (formsSnap?.docs || []).filter((f) => f.data().submittedAt).length;
-          setTimesheet({ sent: day.status === "sent", recipients: (day.recipients || []).length, responded });
+          const forms = (formsSnap?.docs || []).map((f) => f.data());
+          const responded = forms.filter((f) => f.submittedAt).length;
+          setTimesheet({
+            sent: day.status === "sent", recipients: (day.recipients || []).length, responded,
+            waiting: forms.filter((f) => !f.submittedAt).map((f) => f.recipientName || "").filter(Boolean).sort((a, b) => a.localeCompare(b)),
+            ausencias: forms.filter((f) => f.submittedAt && f.ausencia).length,
+          });
         }
       } catch (e) {
         console.error("Error cargando el panel de equipo:", e);
@@ -115,56 +122,60 @@ export default function TeamPanelPage() {
   }, [id]);
 
   const today = todayISO();
-  const weekEnd = addDaysISO(today, 6);
-  const in14 = addDaysISO(today, 14);
+  const horizon = addDaysISO(today, 13);
   const live = crew.filter((m) => m.status !== "inactive");
+  const person = (m: CrewMember) => `/project/${id}/team/crew/${m.id}`;
 
+  // Movimientos de las dos próximas semanas, agrupados por día.
   const agenda = useMemo(() => {
     const items: AgendaItem[] = [];
+    const who = (m: CrewMember) => [m.role, m.department].filter(Boolean).join(" · ");
     for (const m of crew) {
-      if (m.startDate && m.startDate >= today && m.startDate <= weekEnd)
-        items.push({ date: m.startDate, kind: "join", label: "Incorporación", detail: `${m.name} · ${m.role}${m.department ? ` (${m.department})` : ""}`, href: `/project/${id}/team/crew/${m.id}` });
-      if (m.endDateApprox && m.status !== "inactive" && m.endDateApprox >= today && m.endDateApprox <= weekEnd)
-        items.push({ date: m.endDateApprox, kind: "leave", label: "Baja", detail: `${m.name} · ${m.role}${m.department ? ` (${m.department})` : ""}`, href: `/project/${id}/team/crew/${m.id}` });
+      if (m.startDate && m.startDate >= today && m.startDate <= horizon)
+        items.push({ date: m.startDate, kind: "join", label: m.name, detail: who(m), href: person(m) });
+      if (m.endDateApprox && m.status !== "inactive" && m.endDateApprox >= today && m.endDateApprox <= horizon)
+        items.push({ date: m.endDateApprox, kind: "leave", label: m.name, detail: who(m), href: person(m) });
     }
     for (const e of events) {
       if (e.category === "crew_join" || e.category === "crew_leave") continue; // ya salen de las fechas de la ficha
       const end = e.endDate || e.date;
-      if (end < today || e.date > weekEnd) continue;
-      items.push({ date: e.date < today ? today : e.date, kind: "event", label: EVENT_LABEL[e.category] || "Evento", detail: [e.title, e.location].filter(Boolean).join(" · "), href: `/project/${id}/team/calendar` });
+      if (end < today || e.date > horizon) continue;
+      items.push({ date: e.date < today ? today : e.date, kind: "event", label: e.title, detail: [EVENT_LABEL[e.category] || "Evento", e.location].filter(Boolean).join(" · "), href: `/project/${id}/team/calendar` });
     }
-    return items.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
-  }, [crew, events, today, weekEnd, id]);
+    items.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
+    const days = new Map<string, AgendaItem[]>();
+    for (const it of items) days.set(it.date, [...(days.get(it.date) || []), it]);
+    return [...days.entries()];
+  }, [crew, events, today, horizon, id]);
 
-  const pending = [
-    { n: crew.filter((m) => m.approvalStatus === "pending_approval").length, label: "Altas por aprobar", href: `/project/${id}/team/approvals` },
-    { n: live.filter((m) => m.status === "pending" && !m.formSent).length, label: "Fichas de alta sin enviar", href: `/project/${id}/team/crew?f=pending` },
-    { n: live.filter((m) => m.status === "pending" && m.formSent).length, label: "Fichas enviadas sin completar", href: `/project/${id}/team/crew?f=pending` },
-    { n: live.filter((m) => m.docs < REQUIRED_DOC_COUNT).length, label: "Con documentación incompleta", href: `/project/${id}/team/crew?f=missing` },
-    { n: live.filter((m) => !m.phone).length, label: "Sin teléfono de contacto", href: `/project/${id}/team/crew` },
-    { n: live.filter((m) => m.endDateApprox && m.endDateApprox >= today && m.endDateApprox <= in14).length, label: "Terminan en 14 días", href: `/project/${id}/team/crew?f=ending` },
-  ];
+  const onSet = live.filter((m) => m.status === "active" && (!m.startDate || m.startDate <= today) && (!m.endDateApprox || m.endDateApprox >= today));
+  const joins = crew.filter((m) => m.startDate && m.startDate >= today && m.startDate <= horizon).length;
+  const leaves = live.filter((m) => m.endDateApprox && m.endDateApprox >= today && m.endDateApprox <= horizon).length;
 
-  const byDept = useMemo(() => {
-    const map = new Map<string, { active: number; pending: number; missing: number }>();
-    for (const m of live) {
-      const k = m.department || (m.section === "cast" ? "Reparto" : m.section === "specialists" ? "Especialistas" : "Sin departamento");
-      const v = map.get(k) || { active: 0, pending: 0, missing: 0 };
-      if (m.status === "active") v.active++; else v.pending++;
-      if (m.docs < REQUIRED_DOC_COUNT) v.missing++;
-      map.set(k, v);
-    }
-    return [...map.entries()].sort((a, b) => b[1].active + b[1].pending - (a[1].active + a[1].pending));
-  }, [live]);
+  // Lo que hay que resolver, persona a persona.
+  const todo: { key: string; title: string; href: string; people: { m: CrewMember; note: ReactNode }[] }[] = [
+    { key: "approve", title: "Altas por aprobar", href: `/project/${id}/team/approvals`,
+      people: crew.filter((m) => m.approvalStatus === "pending_approval").map((m) => ({ m, note: "Revisar" })) },
+    { key: "send", title: "Ficha de alta sin enviar", href: `/project/${id}/team/crew?f=pending`,
+      people: live.filter((m) => m.status === "pending" && !m.formSent).map((m) => ({ m, note: m.startDate ? `alta ${new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(new Date(m.startDate + "T12:00:00")).replace(".", "")}` : "" })) },
+    { key: "wait", title: "Ficha enviada, sin completar", href: `/project/${id}/team/crew?f=pending`,
+      people: live.filter((m) => m.status === "pending" && m.formSent).map((m) => ({ m, note: "Esperando" })) },
+    { key: "docs", title: "Documentación incompleta", href: `/project/${id}/team/crew?f=missing`,
+      people: live.filter((m) => m.docs < REQUIRED_DOC_COUNT).sort((a, b) => a.docs - b.docs).map((m) => ({ m, note: <DocBar n={m.docs} /> })) },
+    { key: "phone", title: "Sin teléfono", href: `/project/${id}/team/crew`,
+      people: live.filter((m) => !m.phone).map((m) => ({ m, note: "" })) },
+  ].filter((g) => g.people.length > 0);
+  const todoTotal = todo.reduce((s, g) => s + g.people.length, 0);
 
   if (loading) return <PageLoading />;
 
   const iconLink = "flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-900";
+  const cell = "min-w-0 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA]";
 
   return (
     <Page>
       <PageHeader
-        title={<>Panel de coordinación <span className="text-base font-normal text-slate-400">{live.length}</span></>}
+        title={<>Panel de coordinación</>}
         actions={
           <>
             <Link href={`/project/${id}/team/approvals`} className={iconLink} title="Aprobaciones de altas" aria-label="Aprobaciones de altas"><ClipboardCheck size={17} /></Link>
@@ -175,126 +186,147 @@ export default function TeamPanelPage() {
         }
       />
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        {/* Agenda */}
-        <section className="flex min-w-0 flex-col gap-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[13px] font-semibold text-slate-900">Próximos 7 días</h2>
-            <Link href={`/project/${id}/team/calendar`} className="text-xs text-slate-500 hover:text-slate-900">Calendario</Link>
-          </div>
-          {agenda.length === 0 ? (
-            <p className="border-y border-slate-200 py-8 text-center text-[13px] text-slate-500">Sin incorporaciones, bajas ni eventos esta semana</p>
+      {/* Hoy */}
+      <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-slate-200 lg:grid-cols-4">
+        <Link href={`/project/${id}/team/crew`} className={cell}>
+          <span className="block text-xs text-slate-500">En producción hoy</span>
+          <span className="mt-0.5 block text-xl font-semibold tabular-nums text-slate-900">{onSet.length}</span>
+          <span className="block truncate text-xs text-slate-400">{live.length} en el equipo</span>
+        </Link>
+        <Link href={`/project/${id}/team/timesheet`} className={`${cell} border-l border-slate-200`}>
+          <span className="block text-xs text-slate-500">Fichaje de hoy</span>
+          {timesheet?.sent ? (
+            <>
+              <span className="mt-0.5 block text-xl font-semibold tabular-nums text-slate-900">{timesheet.responded}<span className="text-sm font-normal text-slate-400"> / {timesheet.recipients}</span></span>
+              <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-slate-100">
+                <span className="block h-full bg-[#6BA319]" style={{ width: `${timesheet.recipients ? Math.round((timesheet.responded / timesheet.recipients) * 100) : 0}%` }} />
+              </span>
+            </>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="tbl w-full min-w-[560px] border-collapse text-[13px]">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-[#FAFAFA] text-[11px] text-slate-500">
-                    <th scope="col" className="w-32 px-4 py-2 text-left font-medium">Día</th>
-                    <th scope="col" className="w-32 px-3 py-2 text-left font-medium">Tipo</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">Detalle</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {agenda.map((a, i) => (
-                    <tr key={i} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFAFA]">
-                      <td className={`px-4 py-1.5 ${a.date === today ? "font-medium text-slate-900" : "text-slate-600"}`}>{dayLabel(a.date)}</td>
-                      <td className="px-3 py-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                          <span className={`h-1.5 w-1.5 rounded-full ${a.kind === "join" ? "bg-emerald-500" : a.kind === "leave" ? "bg-red-500" : "bg-slate-400"}`} />
-                          {a.label}
-                        </span>
-                      </td>
-                      <td className="px-3 py-1.5">{a.href ? <Link href={a.href} className="text-slate-800 hover:underline">{a.detail}</Link> : a.detail}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <span className="mt-0.5 block text-xl font-semibold text-slate-300">—</span>
+              <span className={`block truncate text-xs ${timesheet ? "text-amber-700" : "text-slate-400"}`}>{timesheet ? "Preparada, sin enviar" : "Sin jornada"}</span>
+            </>
           )}
+        </Link>
+        <a href="#movimientos" className={`${cell} border-t border-slate-200 lg:border-l lg:border-t-0`}>
+          <span className="block text-xs text-slate-500">Movimientos 14 días</span>
+          <span className="mt-0.5 block text-xl font-semibold tabular-nums text-slate-900">{joins + leaves}</span>
+          <span className="block truncate text-xs text-slate-400">{joins} {joins === 1 ? "entra" : "entran"} · {leaves} {leaves === 1 ? "sale" : "salen"}</span>
+        </a>
+        <a href="#pendiente" className={`${cell} border-l border-t border-slate-200 lg:border-t-0`}>
+          <span className="block text-xs text-slate-500">Por resolver</span>
+          <span className={`mt-0.5 block text-xl font-semibold tabular-nums ${todoTotal ? "text-amber-700" : "text-slate-900"}`}>{todoTotal}</span>
+          <span className="block truncate text-xs text-slate-400">{todoTotal ? `${todo.length} ${todo.length === 1 ? "tema" : "temas"}` : "Todo al día"}</span>
+        </a>
+      </div>
 
-          <div className="mt-4 flex items-baseline justify-between">
-            <h2 className="text-[13px] font-semibold text-slate-900">Equipo por departamento</h2>
-            <Link href={`/project/${id}/team/crew`} className="text-xs text-slate-500 hover:text-slate-900">Ver crew</Link>
-          </div>
-          {byDept.length === 0 ? (
-            <p className="border-y border-slate-200 py-8 text-center text-[13px] text-slate-500">Aún no hay nadie en el equipo</p>
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-2">
+        {/* Movimientos */}
+        <section id="movimientos" className="min-w-0 scroll-mt-24">
+          <Heading title="Próximas dos semanas" link={{ href: `/project/${id}/team/calendar`, label: "Calendario" }} />
+          {agenda.length === 0 ? (
+            <Empty>Sin incorporaciones, salidas ni eventos</Empty>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="tbl w-full min-w-[560px] border-collapse text-[13px]">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-[#FAFAFA] text-[11px] text-slate-500">
-                    <th scope="col" className="px-4 py-2 text-left font-medium">Departamento</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Activos</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Pendientes</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Falta documentación</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {byDept.map(([dept, v]) => (
-                    <tr key={dept} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFAFA]">
-                      <td className="px-4 py-1.5 font-medium text-slate-900">{dept}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-xs">{v.active}</td>
-                      <td className={`px-3 py-1.5 text-right tabular-nums text-xs ${v.pending ? "text-amber-800" : "text-slate-300"}`}>{v.pending}</td>
-                      <td className={`px-3 py-1.5 text-right tabular-nums text-xs ${v.missing ? "text-amber-800" : "text-slate-300"}`}>{v.missing}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td className="px-4 py-2 font-medium">Total</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{byDept.reduce((s, [, v]) => s + v.active, 0)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{byDept.reduce((s, [, v]) => s + v.pending, 0)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{byDept.reduce((s, [, v]) => s + v.missing, 0)}</td>
-                  </tr>
-                </tfoot>
-              </table>
+            <div className="overflow-hidden rounded-lg border border-slate-200">
+              {agenda.map(([date, items]) => (
+                <div key={date} className="grid grid-cols-[96px_minmax(0,1fr)] border-b border-slate-100 last:border-0">
+                  <div className={`whitespace-nowrap border-r border-slate-100 px-3 py-2 text-xs ${date === today ? "font-semibold text-slate-900" : "text-slate-500"}`}>{dayLabel(date)}</div>
+                  <ul className="divide-y divide-slate-100">
+                    {items.map((a, i) => (
+                      <li key={i}>
+                        <Link href={a.href || "#"} className="flex items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-[#FAFAFA]">
+                          <span className={`w-11 flex-shrink-0 rounded px-1 py-px text-center text-[11px] font-medium ${a.kind === "join" ? "bg-[#6BA319]/10 text-[#4C7A0F]" : a.kind === "leave" ? "bg-[#E2762D]/10 text-[#B4561A]" : "bg-slate-100 text-slate-500"}`}>
+                            {a.kind === "join" ? "Entra" : a.kind === "leave" ? "Sale" : "Evento"}
+                          </span>
+                          <span className="flex-shrink-0 font-medium text-slate-900">{a.label}</span>
+                          <span className="truncate text-xs text-slate-400">{a.detail}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           )}
         </section>
 
-        {/* Lateral */}
-        <aside className="flex flex-col gap-6">
-          <section className="flex flex-col gap-2">
-            <h2 className="text-[13px] font-semibold text-slate-900">Pendiente</h2>
-            <div className="overflow-hidden rounded-lg border border-slate-200">
-              {pending.map((p) => (
-                <Link
-                  key={p.label}
-                  href={p.href}
-                  className={`flex items-center justify-between border-b border-slate-100 px-3.5 py-2 text-[13px] last:border-0 hover:bg-[#FAFAFA] ${p.n ? "text-slate-800" : "text-slate-400"}`}
-                >
-                  {p.label}
-                  <span className={`tabular-nums text-xs ${p.n ? "font-semibold text-slate-900" : ""}`}>{p.n}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+        <div className="flex min-w-0 flex-col gap-8">
+          {/* Fichaje */}
+          {timesheet?.sent && (
+            <section>
+              <Heading title="Fichaje de hoy" link={{ href: `/project/${id}/team/timesheet`, label: "Control horario" }} />
+              <div className="rounded-lg border border-slate-200 px-4 py-3 text-[13px]">
+                {timesheet.waiting.length === 0 ? (
+                  <p className="text-slate-600">Han respondido todos{timesheet.ausencias ? ` · ${timesheet.ausencias} con ausencia` : ""}.</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-500">Sin responder · {timesheet.waiting.length}</p>
+                    <p className="mt-1 leading-relaxed text-slate-800">{timesheet.waiting.slice(0, 12).join(", ")}{timesheet.waiting.length > 12 ? ` y ${timesheet.waiting.length - 12} más` : ""}</p>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
 
-          <section className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-[13px] font-semibold text-slate-900">Control horario de hoy</h2>
-              <Link href={`/project/${id}/team/timesheet`} className="text-xs text-slate-500 hover:text-slate-900">Abrir</Link>
-            </div>
-            <div className="rounded-lg border border-slate-200 px-3.5 py-3 text-[13px]">
-              {!timesheet ? (
-                <p className="text-slate-500">Hoy no hay jornada preparada.</p>
-              ) : !timesheet.sent ? (
-                <p className="text-slate-600">Jornada preparada para {timesheet.recipients} {timesheet.recipients === 1 ? "persona" : "personas"}, <span className="text-amber-800">sin enviar</span>.</p>
-              ) : (
-                <>
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-slate-600">Han respondido</span>
-                    <span className="tabular-nums text-sm font-semibold">{timesheet.responded} / {timesheet.recipients}</span>
+          {/* Por resolver */}
+          <section id="pendiente" className="scroll-mt-24">
+            <Heading title="Por resolver" />
+            {todo.length === 0 ? (
+              <Empty>Nada pendiente. Fichas y documentación al día.</Empty>
+            ) : (
+              <div className="overflow-hidden rounded-lg border border-slate-200">
+                {todo.map((g) => (
+                  <div key={g.key} className="border-b border-slate-200 last:border-0">
+                    <Link href={g.href} className="flex items-center justify-between bg-[#FAFAFA] px-4 py-1.5 text-xs text-slate-500 hover:text-slate-900">
+                      <span className="font-medium">{g.title}</span>
+                      <span className="tabular-nums">{g.people.length}</span>
+                    </Link>
+                    <ul className="divide-y divide-slate-100">
+                      {g.people.slice(0, 4).map(({ m, note }) => (
+                        <li key={m.id}>
+                          <Link href={person(m)} className="flex items-center gap-2 px-4 py-1.5 text-[13px] hover:bg-[#FAFAFA]">
+                            <span className="flex-shrink-0 text-slate-900">{m.name}</span>
+                            <span className="truncate text-xs text-slate-400">{m.role}</span>
+                            <span className="ml-auto flex-shrink-0 text-xs text-slate-500">{note}</span>
+                          </Link>
+                        </li>
+                      ))}
+                      {g.people.length > 4 && (
+                        <li><Link href={g.href} className="block px-4 py-1.5 text-xs text-slate-500 hover:text-slate-900">Ver {g.people.length - 4} más</Link></li>
+                      )}
+                    </ul>
                   </div>
-                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full bg-slate-900" style={{ width: `${timesheet.recipients ? Math.round((timesheet.responded / timesheet.recipients) * 100) : 0}%` }} />
-                  </div>
-                </>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
-        </aside>
+        </div>
       </div>
     </Page>
+  );
+}
+
+function Heading({ title, link }: { title: string; link?: { href: string; label: string } }) {
+  return (
+    <div className="mb-2 flex items-baseline justify-between">
+      <h2 className="text-[13px] font-semibold text-slate-900">{title}</h2>
+      {link && <Link href={link.href} className="text-xs text-slate-500 hover:text-slate-900">{link.label}</Link>}
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg border border-slate-200 px-4 py-8 text-center text-[13px] text-slate-500">{children}</p>;
+}
+
+function DocBar({ n }: { n: number }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="flex gap-px">
+        {Array.from({ length: REQUIRED_DOC_COUNT }, (_, k) => <span key={k} className={`h-2.5 w-1.5 rounded-[1px] ${k < n ? "bg-amber-500" : "bg-slate-200"}`} />)}
+      </span>
+      <span className="tabular-nums">{n}/{REQUIRED_DOC_COUNT}</span>
+    </span>
   );
 }

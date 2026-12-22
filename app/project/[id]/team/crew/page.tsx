@@ -98,7 +98,9 @@ const CREW_FIELDS: SearchField<CrewSearchField>[] = [
   { value: "character",  label: "Personaje",        placeholder: "Personaje (cast)" },
 ];
 // Documentos de la ficha (ver crew/[memberId]: REQUIRED_DOCS)
-const REQUIRED_DOC_COUNT = 6;
+const REQUIRED_DOC_KEYS = ["photoAccreditation", "dniFront", "dniBack", "drivingFront", "drivingBack", "bankCertificate"] as const;
+const REQUIRED_DOC_COUNT = REQUIRED_DOC_KEYS.length;
+const docsUploaded = (docs?: Record<string, unknown>) => REQUIRED_DOC_KEYS.filter((k) => docs?.[k]).length;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -364,6 +366,32 @@ function SalarySection({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Filtro compacto: botón de ancho propio que abre una lista. */
+function FilterMenu({ label, value, options, onChange }: {
+  label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
+}) {
+  return (
+    <Menu align="left" trigger={(toggle, open) => (
+      <button type="button" onClick={toggle} aria-expanded={open}
+        className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-[13px] transition-colors ${value ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+        {label}{value && <span className="font-medium">: {value}</span>}
+        <ChevronDown size={13} className="opacity-60" />
+      </button>
+    )}>
+      {(close) => (
+        <div className="max-h-72 overflow-y-auto">
+          {options.map((o) => (
+            <MenuItem key={o.value} onClick={() => { close(); onChange(o.value); }}>
+              <span className="flex-1">{o.label}</span>
+              {(o.value === "all" ? !value : o.label === value) && <Check size={12} />}
+            </MenuItem>
+          ))}
+        </div>
+      )}
+    </Menu>
+  );
+}
+
 export default function CrewPage() {
   const params = useParams();
   const router = useRouter();
@@ -511,7 +539,7 @@ export default function CrewPage() {
       const n = Math.round((d.getTime() - t.getTime()) / 86400000);
       return n >= 0 && n <= max;
     };
-    if (docsFilter === "missing")  f = f.filter((m) => Object.values(m.documents || {}).filter(Boolean).length < REQUIRED_DOC_COUNT);
+    if (docsFilter === "missing")  f = f.filter((m) => docsUploaded(m.documents as Record<string, unknown>) < REQUIRED_DOC_COUNT);
     if (docsFilter === "ending")   f = f.filter((m) => m.status !== "inactive" && inDays(m.endDateApprox, 14));
     if (docsFilter === "starting") f = f.filter((m) => inDays(m.startDate, 14));
     if (searchTerm.trim()) {
@@ -817,7 +845,7 @@ export default function CrewPage() {
 
   // ─────────────────────────────────────────────────────────────────────────────
   const sectionCount = (s: CrewSection | "all") => (s === "all" ? crew.length : crew.filter((m) => m.section === s).length);
-  const docsOf = (m: CrewMember) => Object.values(m.documents || {}).filter(Boolean).length;
+  const docsOf = (m: CrewMember) => docsUploaded(m.documents as Record<string, unknown>);
   const daysTo = (iso?: string) => {
     if (!iso) return null;
     const d = new Date(iso + "T00:00:00");
@@ -874,44 +902,59 @@ export default function CrewPage() {
         }
       />
 
-      <div className="mt-6">
+      {(() => {
+        const live = crew.filter((m) => sectionFilter === "all" || m.section === sectionFilter);
+        const soon = (iso: string | undefined) => { const n = daysTo(iso); return n !== null && n >= 0 && n <= 14; };
+        const tiles: { key: string; label: string; n: number; on: boolean; set: () => void; warn?: boolean }[] = [
+          { key: "active", label: "Activos", n: live.filter((m) => m.status === "active").length, on: statusFilter === "active" && docsFilter === "all",
+            set: () => { setDocsFilter("all"); setStatusFilter(statusFilter === "active" ? "all" : "active"); } },
+          { key: "pending", label: "Pendientes de alta", n: live.filter((m) => m.status === "pending").length, on: statusFilter === "pending" && docsFilter === "all",
+            set: () => { setDocsFilter("all"); setStatusFilter(statusFilter === "pending" ? "all" : "pending"); }, warn: true },
+          { key: "missing", label: "Falta documentación", n: live.filter((m) => docsOf(m) < REQUIRED_DOC_COUNT).length, on: docsFilter === "missing",
+            set: () => { setStatusFilter("all"); setDocsFilter(docsFilter === "missing" ? "all" : "missing"); }, warn: true },
+          { key: "starting", label: "Entran en 14 días", n: live.filter((m) => soon(m.startDate)).length, on: docsFilter === "starting",
+            set: () => { setStatusFilter("all"); setDocsFilter(docsFilter === "starting" ? "all" : "starting"); } },
+          { key: "ending", label: "Salen en 14 días", n: live.filter((m) => m.status !== "inactive" && soon(m.endDateApprox)).length, on: docsFilter === "ending",
+            set: () => { setStatusFilter("all"); setDocsFilter(docsFilter === "ending" ? "all" : "ending"); }, warn: true },
+        ];
+        return (
+          <div className="mt-6 grid grid-cols-3 overflow-hidden rounded-lg border border-slate-200 lg:grid-cols-5">
+            {tiles.map((t, i) => (
+              <button key={t.key} type="button" onClick={t.set} aria-pressed={t.on}
+                className={`min-w-0 border-slate-200 px-4 py-2.5 text-left transition-colors ${i % 3 ? "border-l" : ""} ${i >= 3 ? "border-t lg:border-t-0" : ""} ${i === 3 ? "lg:border-l" : ""} ${t.on ? "bg-slate-900 text-white" : "hover:bg-[#FAFAFA]"}`}>
+                <span className={`block truncate text-xs ${t.on ? "text-slate-300" : "text-slate-500"}`}>{t.label}</span>
+                <span className={`mt-0.5 block text-lg font-semibold tabular-nums ${t.on ? "text-white" : t.warn && t.n > 0 ? "text-amber-700" : "text-slate-900"}`}>{t.n}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Segmented
           value={sectionFilter}
           onChange={(v) => setSectionFilter(v as CrewSection | "all")}
           options={[
             { value: "all", label: `Todos · ${sectionCount("all")}` },
-            ...Object.values(CREW_SECTIONS).map((s) => ({ value: s.key, label: `${s.label} · ${sectionCount(s.key as CrewSection)}` })),
+            ...Object.values(CREW_SECTIONS).map((s) => ({ value: s.key, label: `${s.key === "technical" ? "Técnico" : s.label} · ${sectionCount(s.key as CrewSection)}` })),
           ]}
         />
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <SearchBar fields={CREW_FIELDS} field={searchField} onField={setSearchField} value={searchTerm} onChange={setSearchTerm} count={filteredCrew.length} />
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <div className="w-44">
-            <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-              <option value="all">Todos los dptos.</option>
-              {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-            </Select>
-          </div>
-          <div className="w-40">
-            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </Select>
-          </div>
-          <div className="w-48">
-            <Select value={docsFilter} onChange={(e) => setDocsFilter(e.target.value as typeof docsFilter)}>
-              <option value="all">Todas las fichas</option>
-              <option value="missing">Falta documentación</option>
-              <option value="ending">Terminan en 14 días</option>
-              <option value="starting">Se incorporan en 14 días</option>
-            </Select>
-          </div>
-          {filtersActive && <Button variant="ghost" size="sm" onClick={() => { setStatusFilter("all"); setDeptFilter("all"); setDocsFilter("all"); }}>Quitar filtros</Button>}
+        <FilterMenu label="Departamento" value={deptFilter === "all" ? "" : deptFilter}
+          options={[{ value: "all", label: "Todos" }, ...departments.map((d) => ({ value: d, label: d }))]}
+          onChange={setDeptFilter} />
+        <FilterMenu label="Estado" value={statusFilter === "all" ? "" : STATUS_DOT[statusFilter as CrewMember["status"]]?.l || ""}
+          options={STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.value === "all" ? "Todos" : o.label }))}
+          onChange={setStatusFilter} />
+        {filtersActive && (
+          <button type="button" onClick={() => { setStatusFilter("all"); setDeptFilter("all"); setDocsFilter("all"); }}
+            className="whitespace-nowrap text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline">Quitar filtros</button>
+        )}
+        <div className="ml-auto">
+          <SearchBar fields={CREW_FIELDS} field={searchField} onField={setSearchField} value={searchTerm} onChange={setSearchTerm} count={filteredCrew.length} compact />
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-3">
         {filteredCrew.length === 0 ? (
           <EmptyState
             title={crew.length ? "Sin resultados" : "Aún no hay nadie en el equipo"}
@@ -919,15 +962,15 @@ export default function CrewPage() {
           />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="tbl w-full min-w-[1080px] border-collapse text-[13px]">
+            <table className="tbl w-full min-w-[760px] table-fixed border-collapse text-[13px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-[#FAFAFA] text-[11px] text-slate-500">
                   <th scope="col" className="w-16 px-4 py-2 text-left font-medium">Nº</th>
-                  <th scope="col" className="w-[24%] px-3 py-2 text-left font-medium">Nombre</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium">Nombre</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium">Cargo</th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">Contacto</th>
-                  <th scope="col" className="w-44 px-3 py-2 text-left font-medium">Contrato</th>
-                  <th scope="col" className="w-20 px-3 py-2 text-left font-medium">Docs</th>
+                  <th scope="col" className="hidden w-[22%] px-3 py-2 text-left font-medium xl:table-cell">Contacto</th>
+                  <th scope="col" className="w-[13.5rem] px-3 py-2 text-left font-medium">Contrato</th>
+                  <th scope="col" className="w-24 px-3 py-2 text-left font-medium">Docs</th>
                   <th scope="col" className="w-28 px-3 py-2 text-left font-medium">Estado</th>
                   <th scope="col" className="w-12 py-2 pr-3" />
                 </tr>
@@ -935,9 +978,10 @@ export default function CrewPage() {
               <tbody>
                 {filteredCrew.map((member) => {
                   const st = STATUS_DOT[member.status] || STATUS_DOT.active;
-                  const docs = docsOf(member);
+                  const docs = Math.min(docsOf(member), REQUIRED_DOC_COUNT);
                   const toEnd = daysTo(member.endDateApprox);
                   const toStart = daysTo(member.startDate);
+                  const sub = member.section === "cast" && member.character ? member.character : member.artisticName;
                   return (
                     <tr
                       key={member.id}
@@ -945,33 +989,40 @@ export default function CrewPage() {
                       className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-[#FAFAFA] ${member.status === "inactive" ? "text-slate-400" : ""}`}
                     >
                       <td className="px-4 py-1.5 font-mono text-xs text-slate-400">{member.crewNumber}</td>
-                      <td className="px-3 py-1.5">
-                        <span className="font-medium text-slate-900">{fullName(member)}</span>
-                        {(member.artisticName || member.character) && (
-                          <span className="ml-2 text-xs text-slate-400">{member.section === "cast" && member.character ? member.character : member.artisticName}</span>
-                        )}
+                      <td className="truncate px-3 py-1.5" title={fullName(member)}>
+                        <span className={`font-medium ${member.status === "inactive" ? "text-slate-400" : "text-slate-900"}`}>{fullName(member)}</span>
+                        {sub && <span className="ml-2 text-xs text-slate-400">{sub}</span>}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="truncate px-3 py-1.5" title={[member.role, member.department].filter(Boolean).join(" · ")}>
                         <span className="text-slate-800">{member.role || "—"}</span>
                         {member.department && <span className="ml-2 text-xs text-slate-400">{member.department}</span>}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="hidden truncate px-3 py-1.5 xl:table-cell">
                         {member.phone && <a href={`tel:${member.phone}`} onClick={(e) => e.stopPropagation()} className="tabular-nums text-xs text-slate-700 hover:text-slate-900">{member.phone}</a>}
                         {member.email && <a href={`mailto:${member.email}`} onClick={(e) => e.stopPropagation()} className={`${member.phone ? "ml-2 " : ""}text-xs text-slate-400 hover:text-slate-900`}>{member.email}</a>}
                         {!member.phone && !member.email && <span className="text-slate-300">—</span>}
                       </td>
-                      <td className="px-3 py-1.5 text-xs tabular-nums text-slate-600">
+                      <td className="whitespace-nowrap px-3 py-1.5 text-xs tabular-nums text-slate-600">
                         {member.startDate || member.endDateApprox ? (
                           <>
                             {shortDate(member.startDate) || "…"} → {shortDate(member.endDateApprox) || "…"}
-                            {toStart !== null && toStart > 0 && toStart <= 14 ? <span className="ml-1.5 text-slate-500">entra en {toStart} d</span>
-                              : toEnd !== null && toEnd >= 0 && toEnd <= 14 && member.status !== "inactive" ? <span className="ml-1.5 text-amber-800">sale en {toEnd} d</span> : null}
+                            {toStart !== null && toStart > 0 && toStart <= 14 ? <span className="ml-1.5 rounded bg-slate-100 px-1 text-[11px] text-slate-600" title={`Entra en ${toStart} días`}>entra {toStart}d</span>
+                              : toEnd !== null && toEnd >= 0 && toEnd <= 14 && member.status !== "inactive" ? <span className="ml-1.5 rounded bg-amber-50 px-1 text-[11px] text-amber-800" title={`Sale en ${toEnd} días`}>sale {toEnd}d</span> : null}
                           </>
                         ) : <span className="text-slate-300">—</span>}
                       </td>
-                      <td className={`px-3 py-1.5 tabular-nums text-xs ${docs < REQUIRED_DOC_COUNT ? "text-amber-800" : "text-slate-500"}`}>{docs}/{REQUIRED_DOC_COUNT}</td>
                       <td className="px-3 py-1.5">
-                        <span className={`inline-flex items-center gap-1.5 text-xs ${st.t}`}><span className={`h-1.5 w-1.5 rounded-full ${st.c}`} />{st.l}</span>
+                        <span className="flex items-center gap-2" title={`${docs} de ${REQUIRED_DOC_COUNT} documentos`}>
+                          <span className="flex gap-px">
+                            {Array.from({ length: REQUIRED_DOC_COUNT }, (_, k) => (
+                              <span key={k} className={`h-2.5 w-1.5 rounded-[1px] ${k < docs ? (docs < REQUIRED_DOC_COUNT ? "bg-amber-500" : "bg-slate-700") : "bg-slate-200"}`} />
+                            ))}
+                          </span>
+                          <span className={`text-xs tabular-nums ${docs < REQUIRED_DOC_COUNT ? "text-amber-800" : "text-slate-400"}`}>{docs}/{REQUIRED_DOC_COUNT}</span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs ${st.t}`}><span className={`h-1.5 w-1.5 rounded-full ${st.c}`} />{st.l}</span>
                       </td>
                       <td className="py-1.5 pr-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <Menu trigger={(toggle) => <IconButton label="Acciones" onClick={toggle}><MoreHorizontal size={15} /></IconButton>}>
