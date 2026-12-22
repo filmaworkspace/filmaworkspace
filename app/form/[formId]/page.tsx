@@ -534,6 +534,7 @@ export default function FormPage() {
           iban: crewData.iban, bankAccount: crewData.iban,
         };
         if (crewData.photoUrl) patch.photoUrl = crewData.photoUrl;
+        if (crewData.docExpiry) patch.dniExpiry = crewData.docExpiry;
         await updateDoc(doc(db, `projects/${formDoc.projectId}/crew`, formDoc.crewMemberId), patch);
       }
       // Log form_submitted

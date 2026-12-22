@@ -53,6 +53,7 @@ import {
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
+import { DEFAULT_CERT_MONTHS, expiryIssues as expiryIssuesFor, expiryText } from "@/lib/team/docExpiry";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -102,6 +103,10 @@ const CREW_FIELDS: SearchField<CrewSearchField>[] = [
 const REQUIRED_DOC_KEYS = ["photoAccreditation", "dniFront", "dniBack", "drivingFront", "drivingBack", "bankCertificate"] as const;
 const REQUIRED_DOC_COUNT = REQUIRED_DOC_KEYS.length;
 const DOC_LABELS = ["Foto acreditación", "DNI anverso", "DNI reverso", "Carné de conducir anverso", "Carné de conducir reverso", "Certificado de titularidad bancaria"];
+// Meses de validez del certificado de delitos sexuales (configuración del equipo)
+let certMonthsCfg = DEFAULT_CERT_MONTHS;
+const expiryIssues = (m: Parameters<typeof expiryIssuesFor>[0], today: string) => expiryIssuesFor(m, today, certMonthsCfg);
+const todayStr = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
 const docsUploaded = (docs?: Record<string, unknown>) => REQUIRED_DOC_KEYS.filter((k) => docs?.[k]).length;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -138,6 +143,9 @@ interface CrewMember {
   notes?: string;
   documents?: Record<string, string>;
   photoUrl?: string;
+  dniExpiry?: string;
+  drivingExpiry?: string;
+  sexOffencesIssued?: string;
   formSentAt?: Date;
   approvalStatus?: string;
   createdAt: Date;
@@ -491,6 +499,9 @@ function CrewPeek({ member: m, name, position, paused, onClose, onMove, onOpen, 
               </li>
             ))}
           </ul>
+          {expiryIssues(m, todayStr()).map((i) => (
+            <p key={i.key} className={`mt-1 text-xs ${i.kind === "expired" ? "text-red-600" : "text-amber-700"}`}>{expiryText(i)} · {day(i.date)}</p>
+          ))}
         </section>
 
         <section className="border-t border-slate-100 px-5 py-3">
@@ -568,7 +579,7 @@ export default function CrewPage() {
   const [sectionFilter, setSectionFilter] = useState<CrewSection | "all">("all");
   const [searchField, setSearchField]     = useState<CrewSearchField>("all");
   const [deptFilter, setDeptFilter]       = useState("all");
-  const [docsFilter, setDocsFilter]       = useState<"all" | "missing" | "ending" | "starting">("all");
+  const [docsFilter, setDocsFilter]       = useState<"all" | "missing" | "ending" | "starting" | "expiry">("all");
   const [peekId, setPeekId]               = useState<string | null>(null);
   const [grouped, setGrouped]             = useState(false);
   const [collapsed, setCollapsed]         = useState<Set<string>>(new Set());
@@ -610,7 +621,7 @@ export default function CrewPage() {
   useEffect(() => {
     const f = searchParams?.get("f");
     if (f === "pending") setStatusFilter("pending");
-    else if (f === "missing" || f === "ending" || f === "starting") setDocsFilter(f);
+    else if (f === "missing" || f === "ending" || f === "starting" || f === "expiry") setDocsFilter(f);
   }, [searchParams]);
   // Agrupar por departamento: preferencia de cada usuario en este navegador
   useEffect(() => { try { setGrouped(localStorage.getItem("crew.grouped") === "1"); } catch { /* sin almacenamiento */ } }, []);
@@ -650,11 +661,13 @@ export default function CrewPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [projectSnap, snap, deptOrderSnap] = await Promise.all([
+      const [projectSnap, snap, deptOrderSnap, formCfgSnap] = await Promise.all([
         getDoc(doc(db, `projects/${id}`)),
         getDocs(query(collection(db, `projects/${id}/crew`), orderBy("createdAt", "desc"))),
         getDoc(doc(db, `projects/${id}/teamConfig`, "departmentOrder")),
+        getDoc(doc(db, `projects/${id}/teamConfig`, "formConfig")).catch(() => null),
       ]);
+      certMonthsCfg = Number(formCfgSnap?.data()?.certMonths) || DEFAULT_CERT_MONTHS;
       if (projectSnap.exists()) setProjectName(projectSnap.data().name || "");
       const data: CrewMember[] = snap.docs.map((d) => {
         const v = d.data();
@@ -687,6 +700,9 @@ export default function CrewPage() {
           documents:        v.documents        || {},
           accreditation:    v.accreditation    || null,
           photoUrl:         v.photoUrl         || "",
+          dniExpiry:        v.dniExpiry        || "",
+          drivingExpiry:    v.drivingExpiry    || "",
+          sexOffencesIssued: v.sexOffencesIssued || "",
           formSentAt:       v.formSentAt?.toDate?.() || undefined,
           approvalStatus:   v.approvalStatus   || undefined,
           createdAt:        v.createdAt?.toDate() || new Date(),
@@ -726,6 +742,7 @@ export default function CrewPage() {
     if (docsFilter === "missing")  f = f.filter((m) => docsUploaded(m.documents as Record<string, unknown>) < REQUIRED_DOC_COUNT);
     if (docsFilter === "ending")   f = f.filter((m) => m.status !== "inactive" && inDays(m.endDateApprox, 14));
     if (docsFilter === "starting") f = f.filter((m) => inDays(m.startDate, 14));
+    if (docsFilter === "expiry")   f = f.filter((m) => m.status !== "inactive" && expiryIssues(m, todayStr()).length > 0);
     if (searchTerm.trim()) {
       const q = searchTerm;
       const digits = q.replace(/\D/g, "");
@@ -1360,6 +1377,9 @@ export default function CrewPage() {
                             ))}
                           </span>
                           <span className={`text-xs tabular-nums ${docs < REQUIRED_DOC_COUNT ? "text-amber-800" : "text-slate-400"}`}>{docs}/{REQUIRED_DOC_COUNT}</span>
+                          {(() => { const ex = member.status === "inactive" ? [] : expiryIssues(member, todayStr()); return ex[0] ? (
+                            <span title={ex.map(expiryText).join(" · ")} className={`rounded px-1 text-[10px] font-medium ${ex[0].kind === "expired" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>{ex[0].kind === "expired" ? "Cad." : "Caduca"}</span>
+                          ) : null; })()}
                         </span>
                       </td>
                       <td className="px-3 py-1.5">

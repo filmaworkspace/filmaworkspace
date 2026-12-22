@@ -14,6 +14,7 @@ import { ClipboardCheck, FolderDown, Plus, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { auth, db } from "@/lib/firebase";
 import { Page, PageHeader, PageLoading, buttonClass } from "@/components/ds";
+import { DEFAULT_CERT_MONTHS, expiryIssues, expiryText } from "@/lib/team/docExpiry";
 
 type CrewSection = "technical" | "cast" | "specialists";
 
@@ -31,6 +32,9 @@ interface CrewMember {
   docs: number;
   formSent: boolean;
   phone?: string;
+  dniExpiry?: string;
+  drivingExpiry?: string;
+  sexOffencesIssued?: string;
 }
 
 interface AgendaItem {
@@ -69,6 +73,7 @@ export default function TeamPanelPage() {
   const { id } = useParams() as { id: string };
   const [loading, setLoading] = useState(true);
   const [crew, setCrew] = useState<CrewMember[]>([]);
+  const [certMonths, setCertMonths] = useState(DEFAULT_CERT_MONTHS);
   const [events, setEvents] = useState<{ date: string; endDate?: string; category: string; title: string; location?: string }[]>([]);
   const [timesheet, setTimesheet] = useState<{ sent: boolean; recipients: number; responded: number; waiting: string[]; ausencias: number } | null>(null);
 
@@ -77,12 +82,14 @@ export default function TeamPanelPage() {
       if (!user) return;
       try {
         const today = todayISO();
-        const [crewSnap, eventsSnap, daySnap, formsSnap] = await Promise.all([
+        const [crewSnap, eventsSnap, daySnap, formsSnap, formCfgSnap] = await Promise.all([
           getDocs(collection(db, `projects/${id}/crew`)),
           getDocs(query(collection(db, `projects/${id}/calendarEvents`), where("date", ">=", addDaysISO(today, -30)))).catch(() => null),
           getDoc(doc(db, `projects/${id}/horario`, today)).catch(() => null),
           getDocs(query(collection(db, `projects/${id}/horarioForms`), where("date", "==", today))).catch(() => null),
+          getDoc(doc(db, `projects/${id}/teamConfig`, "formConfig")).catch(() => null),
         ]);
+        setCertMonths(Number(formCfgSnap?.data()?.certMonths) || DEFAULT_CERT_MONTHS);
         setCrew(crewSnap.docs.map((d) => {
           const v = d.data();
           return {
@@ -99,6 +106,9 @@ export default function TeamPanelPage() {
             docs: REQUIRED_DOC_KEYS.filter((k) => v.documents?.[k]).length,
             formSent: !!v.formSentAt,
             phone: v.phone || "",
+            dniExpiry: v.dniExpiry || "",
+            drivingExpiry: v.drivingExpiry || "",
+            sexOffencesIssued: v.sexOffencesIssued || "",
           };
         }));
         setEvents((eventsSnap?.docs || []).map((d) => d.data() as any));
@@ -162,6 +172,9 @@ export default function TeamPanelPage() {
       people: live.filter((m) => m.status === "pending" && m.formSent).map((m) => ({ m, note: "Esperando" })) },
     { key: "docs", title: "Documentación incompleta", href: `/project/${id}/team/crew?f=missing`,
       people: live.filter((m) => m.docs < REQUIRED_DOC_COUNT).sort((a, b) => a.docs - b.docs).map((m) => ({ m, note: <DocBar n={m.docs} /> })) },
+    { key: "expiry", title: "Documentos que caducan", href: `/project/${id}/team/crew?f=expiry`,
+      people: live.map((m) => ({ m, ex: expiryIssues(m, today, certMonths) })).filter((x) => x.ex.length).sort((a, b) => a.ex[0].days - b.ex[0].days)
+        .map(({ m, ex }) => ({ m, note: <span className={ex[0].kind === "expired" ? "text-red-600" : "text-amber-700"}>{expiryText(ex[0]).replace(" durante el contrato", " en rodaje").replace("Certificado de delitos sexuales", "Cert. delitos sexuales")}</span> })) },
     { key: "phone", title: "Sin teléfono", href: `/project/${id}/team/crew`,
       people: live.filter((m) => !m.phone).map((m) => ({ m, note: "" })) },
   ].filter((g) => g.people.length > 0);

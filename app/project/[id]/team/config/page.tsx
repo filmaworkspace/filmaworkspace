@@ -37,14 +37,14 @@ const ALLOWANCES: { key: AKey; label: string }[] = [
 interface FormCfg {
   showPhoto: boolean; showLastName2: boolean; showArtisticName: boolean; showDocExpiry: boolean; showBirthPlace: boolean; showNationality: boolean;
   showProvince: boolean; showCountry: boolean; showIrpfRate: boolean; showContractReason: boolean; showBankName: boolean; showAccountHolder: boolean;
-  showBankCert: boolean; showCv: boolean; linkDays: number;
+  showBankCert: boolean; showCv: boolean; linkDays: number; certMonths: number;
 }
 const DEFAULT_FORM: FormCfg = {
   showPhoto: true, showLastName2: true, showArtisticName: false, showDocExpiry: true, showBirthPlace: false, showNationality: true,
   showProvince: true, showCountry: true, showIrpfRate: true, showContractReason: false, showBankName: false, showAccountHolder: false,
-  showBankCert: false, showCv: false, linkDays: 14,
+  showBankCert: false, showCv: false, linkDays: 14, certMonths: 3,
 };
-type FormKey = Exclude<keyof FormCfg, "linkDays">;
+type FormKey = Exclude<keyof FormCfg, "linkDays" | "certMonths">;
 const FORM_GROUPS: { label: string; fields: { key: FormKey | null; label: string }[] }[] = [
   { label: "Datos personales", fields: [
     { key: null, label: "Nombre y primer apellido" }, { key: "showLastName2", label: "Segundo apellido" }, { key: "showArtisticName", label: "Nombre artístico" },
@@ -169,7 +169,7 @@ export default function TeamConfigPage() {
       await Promise.all([
         setDoc(doc(db, base, "approvals"), { requireApproval: s.requireApproval, approverUserIds: s.approverUserIds, approverNames: s.approverNames, ...meta }),
         setDoc(doc(db, base, "departmentOrder"), { order: s.departments, ...meta }),
-        setDoc(doc(db, base, "formConfig"), { ...s.form, linkDays: Math.min(90, Math.max(1, Math.round(s.form.linkDays) || 14)), ...meta }),
+        setDoc(doc(db, base, "formConfig"), { ...s.form, linkDays: Math.min(90, Math.max(1, Math.round(s.form.linkDays) || 14)), certMonths: Math.min(24, Math.max(1, Math.round(s.form.certMonths) || 3)), ...meta }),
         setDoc(doc(db, base, "payrollConfig"), { ...JSON.parse(JSON.stringify(s.payroll)), ...meta }, { merge: true }),
       ]);
       setSaved(s); setLastSaved({ at: new Date(), by: meta.updatedByName });
@@ -299,6 +299,16 @@ export default function TeamConfigPage() {
               <div className="flex items-center gap-2">
                 <Input type="number" min={1} max={90} value={String(s.form.linkDays)} onChange={(e) => set({ form: { ...s.form, linkDays: Number(e.target.value) || 0 } })} className="h-8 w-20 text-right tabular-nums" aria-label="Días de validez" />
                 <span className="text-[13px] text-slate-500">días</span>
+              </div>
+            </div>
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3">
+              <div>
+                <p className="text-[13px] font-medium text-slate-900">Validez del certificado de delitos sexuales</p>
+                <p className="text-xs text-slate-500">Desde su fecha de expedición. Se avisa cuando vence o vence durante el contrato.</p>
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-2">
+                <Input type="number" min={1} max={24} value={String(s.form.certMonths)} onChange={(e) => set({ form: { ...s.form, certMonths: Number(e.target.value) || 0 } })} className="h-8 w-20 text-right tabular-nums" aria-label="Meses de validez" />
+                <span className="text-[13px] text-slate-500">meses</span>
               </div>
             </div>
             <div className="grid gap-4 md:grid-cols-2">

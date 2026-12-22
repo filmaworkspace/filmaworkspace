@@ -44,6 +44,7 @@ import {
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
+import { CERT, DEFAULT_CERT_MONTHS, EXPIRING_DOCS, certValidUntil, expiryIssues, expiryText, type ExpiryKey } from "@/lib/team/docExpiry";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -130,6 +131,9 @@ interface CrewMember {
   bankAccount?: string;
   // Documentos
   documents?: Partial<Record<DocKey, string>>; // URLs
+  dniExpiry?: string;
+  drivingExpiry?: string;
+  sexOffencesIssued?: string;
   // Misc
   notes?: string;
   formSentAt?: Date;
@@ -251,6 +255,7 @@ export default function CrewMemberPage() {
   const [exportingPdf, setExportingPdf]   = useState(false);
   const [projectName, setProjectName]     = useState("");
   const [workingTitle, setWorkingTitle]   = useState("");
+  const [certMonths, setCertMonths]       = useState(DEFAULT_CERT_MONTHS);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const docInputRef   = useRef<HTMLInputElement>(null);
@@ -281,6 +286,8 @@ export default function CrewMemberPage() {
       if (projSnap.exists()) setProjectName(projSnap.data().name || "");
       const prodSnap = await getDoc(doc(db, `projects/${projectId}/config`, "production"));
       if (prodSnap.exists()) setWorkingTitle(prodSnap.data().workingTitle || "");
+      const fcSnap = await getDoc(doc(db, `projects/${projectId}/teamConfig`, "formConfig")).catch(() => null);
+      setCertMonths(Number(fcSnap?.data()?.certMonths) || DEFAULT_CERT_MONTHS);
       const snap = await getDoc(doc(db, `projects/${projectId}/crew`, memberId));
       if (!snap.exists()) { router.push(`/project/${projectId}/team/crew`); return; }
       const d = snap.data();
@@ -325,6 +332,9 @@ export default function CrewMemberPage() {
         regime:               d.regime               || "",
         bankAccount:          d.bankAccount          || "",
         documents:                  d.documents                        || {},
+        dniExpiry:                  d.dniExpiry                        || "",
+        drivingExpiry:              d.drivingExpiry                    || "",
+        sexOffencesIssued:          d.sexOffencesIssued                || "",
         accreditation:              d.accreditation                    || null,
         notes:                      d.notes                            || "",
         formSentAt:                 d.formSentAt?.toDate(),
@@ -395,6 +405,13 @@ export default function CrewMemberPage() {
       setMember({ ...member, documents: newDocs });
     } catch (e) { console.error(e); }
     finally { setUploadingDoc(null); e.target.value = ""; }
+  };
+
+  // ── Caducidad de documentos ───────────────────────────────────────────────
+  const saveExpiry = async (key: ExpiryKey, value: string) => {
+    if (!member || (member[key] || "") === value) return;
+    await updateDoc(doc(db, `projects/${projectId}/crew`, memberId), { [key]: value, updatedAt: Timestamp.now(), updatedBy: userId });
+    setMember({ ...member, [key]: value });
   };
 
   // ── Status ────────────────────────────────────────────────────────────────────
@@ -589,6 +606,8 @@ export default function CrewMemberPage() {
   })();
 
   const docsUploaded = member ? REQUIRED_DOCS.filter((d) => member.documents?.[d.key]).length : 0;
+  const todayISO = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; })();
+  const expiry = member ? expiryIssues(member, todayISO, certMonths) : [];
 
   // ─────────────────────────────────────────────────────────────────────────────
   if (loading || userLoading) {
@@ -685,7 +704,9 @@ export default function CrewMemberPage() {
             { label: "Contrato", value: <span className="tabular-nums">{member.startDate ? fmtShort(member.startDate) : "—"} → {member.endDateApprox ? fmtShort(member.endDateApprox) : "—"}</span>,
               note: left === null ? "Sin fecha de baja" : left < 0 ? `Terminó hace ${-left} días` : left === 0 ? "Termina hoy" : `Quedan ${left} días`, warn: left !== null && left >= 0 && left <= 14 },
             { label: "Remuneración", value: <span className="tabular-nums">{pay[0]}</span>, note: pay[1] },
-            { label: "Documentos", value: <span className="tabular-nums">{docsUploaded} de {REQUIRED_DOCS.length}</span>, note: docsUploaded >= REQUIRED_DOCS.length ? "Completos" : `Faltan ${REQUIRED_DOCS.length - docsUploaded}`, warn: docsUploaded < REQUIRED_DOCS.length },
+            { label: "Documentos", value: <span className="tabular-nums">{docsUploaded} de {REQUIRED_DOCS.length}</span>,
+              note: expiry[0] ? <span className={expiry[0].kind === "expired" ? "text-red-600" : ""}>{expiryText(expiry[0])}</span> : docsUploaded >= REQUIRED_DOCS.length ? "Completos" : `Faltan ${REQUIRED_DOCS.length - docsUploaded}`,
+              warn: docsUploaded < REQUIRED_DOCS.length || expiry.length > 0 },
             { label: "Ficha", value: <span className="tabular-nums">{completeness} %</span>,
               note: member.formSentAt ? `Enviada el ${fmtTs(member.formSentAt)}` : "Sin enviar", warn: completeness < 100 && !member.formSentAt },
           ];
@@ -792,6 +813,26 @@ export default function CrewMemberPage() {
                 );
               })}
             </ul>
+            <div className="border-t border-slate-200 bg-[#FAFAFA] px-4 py-2.5">
+              <p className="mb-1.5 text-xs text-slate-500">Caducidad</p>
+              {[...EXPIRING_DOCS.map((d) => ({ ...d, hint: "" })), { ...CERT, label: "Delitos sexuales", hint: member[CERT.key] ? `Fecha de expedición · vale hasta ${fmt(certValidUntil(member[CERT.key]!, certMonths))}` : `Fecha de expedición · vale ${certMonths} ${certMonths === 1 ? "mes" : "meses"}` }].map((d) => {
+                const issue = expiry.find((i) => i.key === d.key);
+                return (
+                  <div key={d.key}>
+                  <div className="flex items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-slate-700">{d.label}</span>
+                    <input type="date" value={member[d.key] || ""} aria-label={`Caducidad ${d.label}`}
+                      onChange={(e) => void saveExpiry(d.key, e.target.value)}
+                      className={`h-7 w-[132px] rounded-md border bg-white px-2 text-xs tabular-nums focus:border-slate-400 focus:outline-none ${issue ? (issue.kind === "expired" ? "border-red-300 text-red-700" : "border-amber-300 text-amber-800") : "border-slate-200 text-slate-700"}`} />
+                  </div>
+                  {d.hint && <p className="-mt-0.5 pb-1 text-[11px] text-slate-400">{d.hint}</p>}
+                  </div>
+                );
+              })}
+              {expiry.map((i) => (
+                <p key={i.key} className={`mt-1 text-xs ${i.kind === "expired" ? "text-red-600" : "text-amber-700"}`}>{expiryText(i)}</p>
+              ))}
+            </div>
             <input ref={docInputRef} type="file" className="hidden" onChange={handleDocUpload} />
           </SectionCard>
 
