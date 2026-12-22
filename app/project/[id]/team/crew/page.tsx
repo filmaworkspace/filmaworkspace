@@ -2,7 +2,7 @@
 import { toast as toastX } from "@/lib/toast";
 
 // ─── Framework ────────────────────────────────────────────────────────────────
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { inter } from "@/lib/fonts";
@@ -570,6 +570,8 @@ export default function CrewPage() {
   const [deptFilter, setDeptFilter]       = useState("all");
   const [docsFilter, setDocsFilter]       = useState<"all" | "missing" | "ending" | "starting">("all");
   const [peekId, setPeekId]               = useState<string | null>(null);
+  const [grouped, setGrouped]             = useState(false);
+  const [collapsed, setCollapsed]         = useState<Set<string>>(new Set());
   const [selected, setSelected]           = useState<Set<string>>(new Set());
   const lastPicked                        = useRef<string | null>(null);
   const [bulkSend, setBulkSend]           = useState<{ resend: boolean; progress: string | null } | null>(null);
@@ -610,6 +612,10 @@ export default function CrewPage() {
     if (f === "pending") setStatusFilter("pending");
     else if (f === "missing" || f === "ending" || f === "starting") setDocsFilter(f);
   }, [searchParams]);
+  // Agrupar por departamento: preferencia de cada usuario en este navegador
+  useEffect(() => { try { setGrouped(localStorage.getItem("crew.grouped") === "1"); } catch { /* sin almacenamiento */ } }, []);
+  const toggleGrouped = () => setGrouped((g) => { try { localStorage.setItem("crew.grouped", g ? "0" : "1"); } catch { /* sin almacenamiento */ } return !g; });
+
   // Esc quita la selección (si no hay vista rápida ni ventanas abiertas)
   useEffect(() => {
     if (!selected.size || peekId) return;
@@ -1044,7 +1050,22 @@ export default function CrewPage() {
 
   // ── Acciones en bloque ──────────────────────────────────────────────────────
   const picked = crew.filter((m) => selected.has(m.id));
-  const visibleIds = filteredCrew.map((m) => m.id);
+  const groupOf = (m: CrewMember) => m.department?.trim() || CREW_SECTIONS[m.section].label;
+  const groups: { key: string; rows: CrewMember[] }[] = (() => {
+    if (!grouped) return [{ key: "", rows: filteredCrew }];
+    const map = new Map<string, CrewMember[]>();
+    for (const m of filteredCrew) map.set(groupOf(m), [...(map.get(groupOf(m)) || []), m]);
+    const rank = (k: string) => { const i = deptOrder.indexOf(k); return i < 0 ? 9999 : i; };
+    return [...map.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0], "es")).map(([key, rows]) => ({ key, rows }));
+  })();
+  const shownCrew = groups.flatMap((g) => (collapsed.has(g.key) ? [] : g.rows));
+  const visibleIds = shownCrew.map((m) => m.id);
+  const toggleGroupPick = (rows: CrewMember[]) => setSelected((prev) => {
+    const next = new Set(prev);
+    const all = rows.every((m) => prev.has(m.id));
+    rows.forEach((m) => (all ? next.delete(m.id) : next.add(m.id)));
+    return next;
+  });
   const allVisiblePicked = visibleIds.length > 0 && visibleIds.every((x) => selected.has(x));
   const somePicked = visibleIds.some((x) => selected.has(x));
   const togglePick = (memberId: string, range: boolean) => {
@@ -1227,6 +1248,10 @@ export default function CrewPage() {
         <FilterMenu label="Estado" value={statusFilter === "all" ? "" : STATUS_DOT[statusFilter as CrewMember["status"]]?.l || ""}
           options={STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.value === "all" ? "Todos" : o.label }))}
           onChange={setStatusFilter} />
+        <button type="button" onClick={toggleGrouped} aria-pressed={grouped} title="Agrupar por departamento"
+          className={`flex h-8 items-center whitespace-nowrap rounded-md border px-2.5 text-[13px] transition-colors ${grouped ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+          Agrupar<span className="hidden 2xl:inline">&nbsp;por departamento</span>
+        </button>
         {filtersActive && (
           <button type="button" onClick={() => { setStatusFilter("all"); setDeptFilter("all"); setDocsFilter("all"); }}
             className="whitespace-nowrap text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline">Quitar filtros</button>
@@ -1261,7 +1286,33 @@ export default function CrewPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredCrew.map((member) => {
+                {groups.map((g) => {
+                  const shut = collapsed.has(g.key);
+                  const missing = g.rows.filter((m) => docsOf(m) < REQUIRED_DOC_COUNT).length;
+                  const pend = g.rows.filter((m) => m.status === "pending").length;
+                  const allIn = g.rows.every((m) => selected.has(m.id));
+                  const someIn = g.rows.some((m) => selected.has(m.id));
+                  return (
+                  <Fragment key={g.key || "all"}>
+                  {grouped && (
+                    <tr className="border-b border-slate-200 bg-[#FAFAFA]">
+                      <td className="py-1.5 pl-4"><PickBox checked={allIn} mixed={!allIn && someIn} label={`Seleccionar ${g.key}`} onClick={() => toggleGroupPick(g.rows)} /></td>
+                      <td colSpan={3} className="px-2 py-1.5">
+                        <button type="button" aria-expanded={!shut}
+                          onClick={() => setCollapsed((c) => { const n = new Set(c); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n; })}
+                          className="flex w-full items-center gap-2 text-left">
+                          <ChevronDown size={13} className={`flex-shrink-0 text-slate-400 transition-transform ${shut ? "-rotate-90" : ""}`} />
+                          <span className="truncate text-[13px] font-semibold text-slate-900">{g.key}</span>
+                          <span className="text-xs tabular-nums text-slate-400">{g.rows.length}</span>
+                        </button>
+                      </td>
+                      <td className="hidden xl:table-cell" />
+                      <td colSpan={4} className="truncate px-3 py-1.5 text-xs text-amber-700">
+                        {[pend ? `${pend} ${pend === 1 ? "pendiente" : "pendientes"} de alta` : "", missing ? `${missing} sin documentación completa` : ""].filter(Boolean).join(" · ")}
+                      </td>
+                    </tr>
+                  )}
+                  {!shut && g.rows.map((member) => {
                   const st = STATUS_DOT[member.status] || STATUS_DOT.active;
                   const docs = Math.min(docsOf(member), REQUIRED_DOC_COUNT);
                   const toEnd = daysTo(member.endDateApprox);
@@ -1330,6 +1381,9 @@ export default function CrewPage() {
                     </tr>
                   );
                 })}
+                  </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1390,17 +1444,17 @@ export default function CrewPage() {
       </Modal>
 
       {(() => {
-        const idx = filteredCrew.findIndex((m) => m.id === peekId);
-        const m = idx >= 0 ? filteredCrew[idx] : crew.find((c) => c.id === peekId);
+        const idx = shownCrew.findIndex((m) => m.id === peekId);
+        const m = idx >= 0 ? shownCrew[idx] : crew.find((c) => c.id === peekId);
         if (!m) return null;
         return (
           <CrewPeek
             member={m}
             name={fullName(m)}
-            position={idx >= 0 ? `${idx + 1} de ${filteredCrew.length}` : ""}
+            position={idx >= 0 ? `${idx + 1} de ${shownCrew.length}` : ""}
             paused={showModal || !!formTarget}
             onClose={() => setPeekId(null)}
-            onMove={(d) => { if (idx < 0) return; const n = filteredCrew[idx + d]; if (n) setPeekId(n.id); }}
+            onMove={(d) => { if (idx < 0) return; const n = shownCrew[idx + d]; if (n) setPeekId(n.id); }}
             onOpen={() => router.push(`/project/${id}/team/crew/${m.id}`)}
             onEdit={() => openEdit(m)}
             onSendForm={() => openSendForm(m)}
