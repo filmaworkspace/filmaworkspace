@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import { db, storage } from "@/lib/firebase";
 import {
@@ -12,9 +12,6 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import {
   AlertCircle,
-  ArrowLeft,
-  ArrowRight,
-  Check,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -27,6 +24,9 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
+import CrewOnboarding from "@/components/forms/CrewOnboarding";
+import { cleanIban, cleanId, type CrewFormResponse } from "@/lib/forms/crewOnboarding";
+import { applyOnboardingToCrew } from "@/lib/team/onboardingSync";
 
 // ─── Brand ───────────────────────────────────────────────────────────────────
 
@@ -64,31 +64,7 @@ interface FormDoc {
 
 interface UploadedFile { name: string; url: string; size: number; }
 
-// ─── crew_onboarding types ────────────────────────────────────────────────────
-
-interface CrewFormResponse {
-  firstName: string; lastName1: string; lastName2: string; artisticName: string;
-  birthDate: string; birthPlace: string; nationality: string;
-  docType: "dni" | "nie" | "passport"; docNumber: string; docExpiry: string;
-  email: string; phone: string;
-  address: string; postalCode: string; city: string; province: string; country: string;
-  ssNumber: string; ssRegime: string; irpfRate: string; contractReason: string;
-  iban: string; bankName: string; accountHolder: string;
-  docs: Record<string, UploadedFile>;
-  photoUrl?: string;
-  privacyAccepted: boolean;
-}
-
-const CREW_EMPTY: CrewFormResponse = {
-  firstName: "", lastName1: "", lastName2: "", artisticName: "",
-  birthDate: "", birthPlace: "", nationality: "Española",
-  docType: "dni", docNumber: "", docExpiry: "",
-  email: "", phone: "",
-  address: "", postalCode: "", city: "", province: "", country: "España",
-  ssNumber: "", ssRegime: "", irpfRate: "", contractReason: "",
-  iban: "", bankName: "", accountHolder: "",
-  docs: {}, photoUrl: "", privacyAccepted: false,
-};
+// ─── crew_onboarding ──────────────────────────────────────────────────────────
 
 interface FormBuilderConfig {
   showPhoto: boolean;
@@ -105,6 +81,8 @@ interface FormBuilderConfig {
   showAccountHolder: boolean;
   showBankCert: boolean;
   showCv: boolean;
+  showDriving: boolean;
+  showSexOffences: boolean;
 }
 
 const FORM_BUILDER_DEFAULTS: FormBuilderConfig = {
@@ -112,17 +90,14 @@ const FORM_BUILDER_DEFAULTS: FormBuilderConfig = {
   showDocExpiry: true, showBirthPlace: false, showNationality: true,
   showProvince: true, showCountry: true,
   showIrpfRate: true, showContractReason: false, showBankName: false, showAccountHolder: false,
-  showBankCert: false, showCv: false,
+  showBankCert: false, showCv: false, showDriving: true, showSexOffences: true,
 };
 
-const SS_REGIMES = ["Régimen General", "Régimen Especial Artistas", "Autónomo (RETA)", "Trabajador/a Extranjero/a"];
-const DOC_UPLOADS_BASE = [
-  { key: "id_front",  label: "DNI / NIE — Anverso",           required: true,  configKey: null          },
-  { key: "id_back",   label: "DNI / NIE — Reverso",           required: true,  configKey: null          },
-  { key: "bank_cert", label: "Certificado de cuenta bancaria", required: false, configKey: "showBankCert" as const },
-  { key: "cv",        label: "Curriculum Vitae",               required: false, configKey: "showCv" as const      },
+const DOC_LABELS: [string, string][] = [
+  ["id_front", "Documento de identidad · anverso"], ["id_back", "Documento de identidad · reverso"],
+  ["driving_front", "Carné de conducir · anverso"], ["driving_back", "Carné de conducir · reverso"],
+  ["sex_offences", "Certificado de delitos sexuales"], ["bank_cert", "Certificado de titularidad bancaria"], ["cv", "Currículum"],
 ];
-const CREW_STEPS = ["Datos personales", "Contacto", "Fiscal y bancario", "Documentos", "Revisión"];
 
 // ─── box_request types ────────────────────────────────────────────────────────
 
@@ -164,7 +139,7 @@ async function downloadResguardo(formDoc: FormDoc, responseData: any, formId: st
           { title: "Contacto", rows: [["Email", r.email || "—"], ["Teléfono", r.phone || "—"], ["Dirección", [r.address, [r.postalCode, r.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—"]] },
           { title: "Fiscal y bancario", rows: [["Nº Seguridad Social", r.ssNumber || "—"], ["IRPF", r.irpfRate ? `${r.irpfRate} %` : "—"], ["IBAN", r.iban || "—"], ["Banco", r.bankName || "—"], ["Titular", r.accountHolder || "—"]] },
         ],
-        table: { columns: [{ label: "Documento", width: 130 }, { label: "Estado", width: 48, align: "right" }], rows: DOC_UPLOADS_BASE.map((d) => [d.label.replace(" — ", " · "), r.docs?.[d.key] ? "Adjunto" : "No adjunto"]) },
+        table: { columns: [{ label: "Documento", width: 130 }, { label: "Estado", width: 48, align: "right" }], rows: DOC_LABELS.filter(([k]) => r.docs?.[k]).map(([, l]) => [l, "Adjunto"]) },
         highlight: { title: "Ficha enviada", text: "Producción revisará tus datos y documentos. Guarda este resguardo como justificante del envío." },
       },
     });
@@ -210,72 +185,6 @@ async function downloadResguardo(formDoc: FormDoc, responseData: any, formId: st
       totals: { base: money(total), rows: [], label: "Total solicitado" },
     },
   });
-}
-
-// ─── FileUploadField ──────────────────────────────────────────────────────────
-
-function FileUploadField({ docKey, label, required, formId, existing, onUploaded }: {
-  docKey: string; label: string; required: boolean; formId: string;
-  existing?: UploadedFile; onUploaded: (key: string, file: UploadedFile | null) => void;
-}) {
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError]       = useState("");
-  const inputRef                = useRef<HTMLInputElement>(null);
-
-  const handleFile = (file: File) => {
-    if (file.size > 10 * 1024 * 1024) { setError("Máximo 10 MB"); return; }
-    setError(""); setProgress(0);
-    const storageRef = ref(storage, `forms/${formId}/docs/${docKey}_${Date.now()}_${file.name}`);
-    const task = uploadBytesResumable(storageRef, file);
-    task.on("state_changed",
-      (s) => setProgress(Math.round((s.bytesTransferred / s.totalBytes) * 100)),
-      () => { setError("Error al subir"); setProgress(null); },
-      async () => {
-        const url = await getDownloadURL(task.snapshot.ref);
-        onUploaded(docKey, { name: file.name, url, size: file.size });
-        setProgress(null);
-      }
-    );
-  };
-
-  return (
-    <div>
-      <label className="block text-sm font-medium text-stone-700 mb-2">
-        {label} {required && <span className="text-red-400">*</span>}
-      </label>
-      {existing ? (
-        <div className="flex items-center gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-          <CheckCircle2 size={15} className="text-emerald-600 flex-shrink-0" />
-          <span className="text-sm text-emerald-800 flex-1 truncate">{existing.name}</span>
-          <button aria-label="Cerrar" type="button" onClick={() => onUploaded(docKey, null)} className="p-1 text-emerald-600 hover:text-red-500 transition-colors"><X size={13} /></button>
-        </div>
-      ) : (
-        <div onClick={() => inputRef.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
-          className="border-2 border-dashed border-stone-200 rounded-xl p-5 text-center cursor-pointer hover:border-stone-400 hover:bg-stone-50 transition-all">
-          {progress !== null ? (
-            <div className="space-y-2">
-              <Loader2 size={18} className="animate-spin mx-auto" style={{ color: D }} />
-              <div className="w-full bg-stone-100 rounded-full h-1 mx-auto max-w-[140px]">
-                <div className="h-1 rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: D }} />
-              </div>
-              <p className="text-xs text-stone-400">{progress}%</p>
-            </div>
-          ) : (
-            <>
-              <Upload size={18} className="text-stone-300 mx-auto mb-1.5" />
-              <p className="text-sm text-stone-500">Arrastra o <span className="font-medium" style={{ color: D }}>selecciona</span></p>
-              <p className="text-xs text-stone-400 mt-0.5">PDF, JPG, PNG · máx. 10 MB</p>
-            </>
-          )}
-        </div>
-      )}
-      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
-      <input ref={inputRef} type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
-    </div>
-  );
 }
 
 // ─── ExpenseUploadRow ─────────────────────────────────────────────────────────
@@ -392,12 +301,7 @@ export default function FormPage() {
   const pinRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   // crew_onboarding
-  const [step,       setStep]       = useState(0);
-  const [crewData,   setCrewData]   = useState<CrewFormResponse>(CREW_EMPTY);
-  const [crewErrors, setCrewErrors] = useState<Partial<Record<keyof CrewFormResponse, string>>>({});
   const [fc,         setFc]         = useState<FormBuilderConfig>(FORM_BUILDER_DEFAULTS);
-
-  const DOC_UPLOADS = DOC_UPLOADS_BASE.filter((d) => !d.configKey || fc[d.configKey]);
 
   // box_request
   const [expenses,     setExpenses]     = useState<ExpenseItem[]>([]);
@@ -413,8 +317,6 @@ export default function FormPage() {
   const [qfTypes,      setQfTypes]      = useState<Record<string,boolean>>({});
   const [dietasSubmitting, setDietasSubmitting] = useState(false);
 
-  const [submitting, setSubmitting] = useState(false);
-  const [openSelectKey, setOpenSelectKey] = useState<string | null>(null);
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
@@ -429,12 +331,6 @@ export default function FormPage() {
         if (d.expiresAt && d.expiresAt.toDate() < new Date()) { setExpired(true); setLoading(false); return; }
         setFormDoc(d);
         if (d.type === "crew_onboarding") {
-          setCrewData((prev) => ({
-            ...prev,
-            firstName: d.prefilled.firstName || "", lastName1: d.prefilled.lastName1 || "",
-            lastName2: d.prefilled.lastName2 || "", artisticName: d.prefilled.artisticName || "",
-            email: d.prefilled.email || "", phone: d.prefilled.phone || "",
-          }));
           // Load form builder config for this project
           try {
             const fcSnap = await getDoc(doc(db, `projects/${d.projectId}/teamConfig`, "formConfig"));
@@ -477,84 +373,34 @@ export default function FormPage() {
     setPinOk(true);
   };
 
-  // ── crew_onboarding validation ────────────────────────────────────────────
-
-  const validateCrewStep = useCallback((): boolean => {
-    const e: typeof crewErrors = {};
-    if (step === 0) {
-      if (!crewData.firstName.trim()) e.firstName = "Obligatorio";
-      if (!crewData.lastName1.trim()) e.lastName1 = "Obligatorio";
-      if (!crewData.birthDate)        e.birthDate = "Obligatorio";
-      if (!crewData.docNumber.trim()) e.docNumber = "Obligatorio";
-    } else if (step === 1) {
-      if (!crewData.email.trim())      e.email      = "Obligatorio";
-      if (!crewData.phone.trim())      e.phone      = "Obligatorio";
-      if (!crewData.address.trim())    e.address    = "Obligatorio";
-      if (!crewData.postalCode.trim()) e.postalCode = "Obligatorio";
-      if (!crewData.city.trim())       e.city       = "Obligatorio";
-    } else if (step === 2) {
-      if (!crewData.ssNumber.trim()) e.ssNumber = "Obligatorio";
-      if (!crewData.iban.trim())     e.iban     = "Obligatorio";
-    } else if (step === 3) {
-      const missing = DOC_UPLOADS.filter((d) => d.required && !crewData.docs[d.key]);
-      if (missing.length > 0) e.docs = "Sube los documentos obligatorios (*)" as any;
-    } else if (step === 4) {
-      if (!crewData.privacyAccepted) e.privacyAccepted = "Debes aceptar la política de privacidad" as any;
-    }
-    setCrewErrors(e);
-    return Object.keys(e).length === 0;
-  }, [step, crewData]);
-
-  const nextStep = () => { if (validateCrewStep()) setStep((s) => s + 1); };
-  const prevStep = () => { setCrewErrors({}); setStep((s) => s - 1); };
-
   // ── crew submit ───────────────────────────────────────────────────────────
-
-  const handleCrewSubmit = async () => {
-    if (!validateCrewStep()) return;
-    setSubmitting(true);
+  // Se guarda la respuesta en el formulario (lo único que permite el enlace
+  // público). Si quien rellena tiene sesión con acceso al proyecto, se pasa
+  // también a la ficha de Crew; si no, se pasa cuando coordinación abre Crew.
+  const submitCrew = async (data: CrewFormResponse) => {
     try {
       const payload = {
-        ...crewData,
-        docs: Object.fromEntries(Object.entries(crewData.docs).map(([k, v]) => [k, v.url])),
+        ...data,
+        docNumber: cleanId(data.docNumber), iban: cleanIban(data.iban),
+        docs: Object.fromEntries(Object.entries(data.docs).map(([k, v]) => [k, v.url])),
       };
-      await updateDoc(doc(db, "forms", formId), {
-        status: "submitted", submittedAt: Timestamp.now(), responseData: payload,
-      });
-      // Sync photo and key data back to the crew member profile
+      await updateDoc(doc(db, "forms", formId), { status: "submitted", submittedAt: Timestamp.now(), responseData: payload });
       if (formDoc?.crewMemberId && formDoc?.projectId) {
-        const patch: Record<string, unknown> = {
-          phone: crewData.phone, email: crewData.email,
-          address: crewData.address, postalCode: crewData.postalCode,
-          municipality: crewData.city,
-          birthDate: crewData.birthDate, birthPlace: crewData.birthPlace,
-          nationality: crewData.nationality,
-          dni: crewData.docNumber,
-          socialSecurityNumber: crewData.ssNumber,
-          iban: crewData.iban, bankAccount: crewData.iban,
-        };
-        if (crewData.photoUrl) patch.photoUrl = crewData.photoUrl;
-        if (crewData.docExpiry) patch.dniExpiry = crewData.docExpiry;
-        await updateDoc(doc(db, `projects/${formDoc.projectId}/crew`, formDoc.crewMemberId), patch);
+        await applyOnboardingToCrew(db, formDoc.projectId, formDoc.crewMemberId, payload).catch(() => null);
       }
-      // Log form_submitted
       if (formDoc?.projectId) {
         try {
           const { addDoc, collection: col, Timestamp: Ts } = await import("firebase/firestore");
-          const { db: fdb } = await import("@/lib/firebase");
-          await addDoc(col(fdb, `projects/${formDoc.projectId}/logs`), {
+          await addDoc(col(db, `projects/${formDoc.projectId}/logs`), {
             type: "form_submitted",
-            actorName: `${crewData.firstName || ""} ${crewData.lastName1 || ""}`.trim() || crewData.email || "Crew",
-            targetEmail: crewData.email || "",
-            formId,
-            createdAt: Ts.now(),
+            actorName: `${data.firstName || ""} ${data.lastName1 || ""}`.trim() || data.email || "Crew",
+            targetEmail: data.email || "", formId, createdAt: Ts.now(),
           });
-        } catch (_) {}
+        } catch { /* el registro es opcional */ }
       }
       setSubmittedData(payload);
-      setSubmitted(true);
-    } catch (e) { console.error(e); }
-    finally { setSubmitting(false); }
+      return true;
+    } catch (e) { console.error(e); return false; }
   };
 
   // ── box submit ────────────────────────────────────────────────────────────
@@ -594,64 +440,6 @@ export default function FormPage() {
       setSubmitted(true);
     } catch (e) { console.error(e); }
     finally { setBoxSubmitting(false); }
-  };
-
-  // ── Field helpers ─────────────────────────────────────────────────────────
-
-  const crewField = (label: string, key: keyof CrewFormResponse, opts?: {
-    type?: string; placeholder?: string; required?: boolean; readonly?: boolean; half?: boolean;
-  }) => {
-    const { type = "text", placeholder = "", required = false, readonly = false } = opts || {};
-    const err = crewErrors[key];
-    return (
-      <div className={`min-w-0 ${opts?.half ? "col-span-2 sm:col-span-1" : "col-span-2"}`}>
-        <label className="block text-sm font-medium text-stone-700 mb-1.5">
-          {label} {required && <span className="text-red-400">*</span>}
-        </label>
-        <input type={type} value={crewData[key] as string} readOnly={readonly} placeholder={placeholder}
-          onChange={(e) => { if (!readonly) { setCrewData((d) => ({ ...d, [key]: e.target.value })); setCrewErrors((er) => ({ ...er, [key]: undefined })); } }}
-          className={`w-full min-w-0 px-4 py-3 border rounded-xl text-sm focus:outline-none transition-all ${
-            readonly ? "bg-stone-50 text-stone-400 cursor-not-allowed border-stone-100" :
-            err ? "border-red-300 bg-red-50" : "border-stone-200 bg-white text-stone-900"
-          }`}
-        />
-        {err && <p className="text-xs text-red-500 mt-1">{err}</p>}
-      </div>
-    );
-  };
-
-  const crewSelect = (label: string, key: keyof CrewFormResponse, options: string[], required = false) => {
-    const err = crewErrors[key];
-    const current = crewData[key] as string;
-    const isOpen = openSelectKey === key;
-    return (
-      <div className="col-span-2">
-        <label className="block text-sm font-medium text-stone-700 mb-1.5">
-          {label} {required && <span className="text-red-400">*</span>}
-        </label>
-        <div className="relative">
-          <button type="button"
-            onClick={() => setOpenSelectKey(isOpen ? null : key as string)}
-            className={`w-full px-4 py-3 border rounded-xl text-sm text-left flex items-center justify-between bg-white transition-all ${err ? "border-red-300" : isOpen ? "border-stone-400" : "border-stone-200 hover:border-stone-300"}`}>
-            <span className={current ? "text-stone-900" : "text-stone-400"}>{current || "Seleccionar"}</span>
-            <svg xmlns="http://www.w3.org/2000/svg" className={`w-4 h-4 text-stone-400 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </button>
-          {isOpen && (
-            <div className="absolute z-20 mt-1 w-full bg-white border border-stone-200 rounded-xl shadow-lg py-1 max-h-52 overflow-y-auto">
-              {options.map((o) => (
-                <button key={o} type="button"
-                  onClick={() => { setCrewData((d) => ({ ...d, [key]: o })); setCrewErrors((er) => ({ ...er, [key]: undefined })); setOpenSelectKey(null); }}
-                  className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors hover:bg-stone-50 ${current === o ? "font-medium text-stone-900" : "text-stone-700"}`}>
-                  {o}
-                  {current === o && <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {err && <p className="text-xs text-red-500 mt-1">{err}</p>}
-      </div>
-    );
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1083,254 +871,22 @@ export default function FormPage() {
 
   // ── CREW ONBOARDING form ──────────────────────────────────────────────────
 
+  if (!formDoc) return null;
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#FAF8F5" }}>
-      {/* Top bar */}
-      <div className="sticky top-0 z-10 bg-white border-b border-stone-100 shadow-sm">
-        <div className="max-w-xl mx-auto px-4 py-3">
-          <div className="flex items-center justify-between mb-3">
-            <FormLogo />
-            <span className="text-xs font-medium" style={{ color: L }}>{step + 1} / {CREW_STEPS.length}</span>
-          </div>
-          <div className="w-full bg-stone-100 rounded-full h-1">
-            <div className="h-1 rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(((step + 1) / CREW_STEPS.length) * 100, 100)}%`, backgroundColor: D }} />
-          </div>
-          <div className="flex mt-2 overflow-x-auto">
-            {CREW_STEPS.map((s, i) => (
-              <div key={s} className="flex-shrink-0 text-xs px-2 py-0.5 rounded transition-all"
-                style={{ color: i === step ? D : i < step ? L : "#c4bdb8", fontWeight: i === step ? 600 : 400 }}>
-                {i < step ? "✓ " : ""}{s}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-xl mx-auto px-4 py-8">
-        {step === 0 && (
-          <div className="bg-white border border-stone-100 rounded-2xl p-5 mb-6 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: "rgba(201,183,156,0.2)" }}>
-                <User size={18} style={{ color: D }} />
-              </div>
-              <div>
-                <p className="text-sm font-semibold" style={{ color: D }}>
-                  Hola{formDoc?.prefilled.firstName ? `, ${formDoc.prefilled.firstName}` : ""}
-                </p>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  {formDoc?.prefilled.role && <><strong>{formDoc.prefilled.role}</strong> · </>}
-                  {formDoc?.prefilled.department}
-                </p>
-                {formDoc?.coordinatorMessage && (
-                  <p className="text-sm text-stone-600 mt-2 italic border-l-2 pl-2" style={{ borderColor: L }}>
-                    &quot;{formDoc.coordinatorMessage}&quot;
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-stone-50">
-            <h2 className="text-base font-bold" style={{ color: D }}>{CREW_STEPS[step]}</h2>
-            <p className="text-xs text-stone-400 mt-0.5">
-              {["Información básica de identificación", "Datos de contacto y domicilio",
-                "Número de Seguridad Social, IRPF y cuenta bancaria",
-                "Adjunta los documentos requeridos", "Revisa y confirma que todo es correcto"][step]}
-            </p>
-          </div>
-
-          <div className="p-5">
-            {step === 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Photo upload */}
-                {fc.showPhoto && (<div className="col-span-2">
-                  <label className="block text-sm font-medium text-stone-700 mb-2">Foto de perfil <span className="text-xs text-stone-400">(aparecerá en tu ficha)</span></label>
-                  <div className="flex items-center gap-4">
-                    <div className="w-20 h-20 rounded-2xl overflow-hidden flex-shrink-0 border border-stone-200 bg-stone-50 flex items-center justify-center">
-                      {crewData.photoUrl
-                        ? <img src={crewData.photoUrl} alt="Foto" className="w-full h-full object-cover" />
-                        : <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8 text-stone-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
-                      }
-                    </div>
-                    <div className="flex-1">
-                      <label className="cursor-pointer">
-                        <input type="file" accept="image/*" className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            const { ref: sRef, uploadBytesResumable, getDownloadURL } = await import("firebase/storage");
-                            const { storage } = await import("@/lib/firebase");
-                            const storageRef = sRef(storage, `forms/${formId}/photo/${file.name}`);
-                            const task = uploadBytesResumable(storageRef, file);
-                            task.on("state_changed", () => {}, console.error, async () => {
-                              const url = await getDownloadURL(storageRef);
-                              setCrewData((d) => ({ ...d, photoUrl: url }));
-                            });
-                          }}
-                        />
-                        <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer"
-                          style={{ borderColor: L, color: D, backgroundColor: "rgba(201,183,156,0.1)" }}>
-                          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-                          {crewData.photoUrl ? "Cambiar foto" : "Subir foto"}
-                        </span>
-                      </label>
-                      <p className="text-xs text-stone-400 mt-1.5">JPG, PNG o WEBP. Recomendado: fondo neutro.</p>
-                    </div>
-                  </div>
-                </div>)}
-                {crewField("Nombre", "firstName", { required: true, placeholder: "Tu nombre" })}
-                {crewField("Primer apellido", "lastName1", { required: true, half: fc.showLastName2 })}
-                {fc.showLastName2 && crewField("Segundo apellido", "lastName2", { half: true })}
-                {crewField("Nombre en créditos", "artisticName", { placeholder: "Como aparecerás en los créditos" })}
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-stone-700 mb-1.5">Tipo de documento <span className="text-red-400">*</span></label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([["dni","DNI"],["nie","NIE"],["passport","Pasaporte"]] as const).map(([v,l]) => (
-                      <button key={v} type="button" onClick={() => setCrewData((d) => ({ ...d, docType: v }))}
-                        className="py-2.5 rounded-xl border text-sm font-medium transition-all"
-                        style={{ borderColor: crewData.docType === v ? D : "#e7e5e4", backgroundColor: crewData.docType === v ? "rgba(52,42,33,0.05)" : "#fff", color: crewData.docType === v ? D : "#57534e" }}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {crewField("Número de documento", "docNumber", { required: true, half: fc.showDocExpiry, placeholder: "12345678A" })}
-                {fc.showDocExpiry && crewField("Caducidad", "docExpiry", { type: "date", half: true })}
-                {crewField("Fecha de nacimiento", "birthDate", { type: "date", required: true, half: fc.showBirthPlace })}
-                {fc.showBirthPlace && crewField("Lugar de nacimiento", "birthPlace", { half: true, placeholder: "Ciudad" })}
-                {fc.showNationality && crewField("Nacionalidad", "nationality", { placeholder: "Española" })}
-              </div>
-            )}
-            {step === 1 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {crewField("Email", "email", { type: "email", required: true, readonly: !!formDoc?.prefilled.email, placeholder: "correo@ejemplo.com" })}
-                {crewField("Teléfono", "phone", { type: "tel", required: true, placeholder: "+34 600 000 000" })}
-                {crewField("Dirección", "address", { required: true, placeholder: "Calle Mayor, 10, 2º A" })}
-                {crewField("Código postal", "postalCode", { required: true, half: true, placeholder: "28001" })}
-                {crewField("Ciudad", "city", { required: true, half: true, placeholder: "Madrid" })}
-                {fc.showProvince && crewField("Provincia", "province", { half: fc.showCountry, placeholder: "Madrid" })}
-                {fc.showCountry && crewField("País", "country", { half: fc.showProvince, placeholder: "España" })}
-              </div>
-            )}
-            {step === 2 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {crewField("Nº Seguridad Social", "ssNumber", { required: true, placeholder: "12/1234567/89" })}
-                {fc.showIrpfRate && crewField("% IRPF aplicable", "irpfRate", { half: fc.showContractReason, placeholder: "15" })}
-                {fc.showContractReason && crewField("Causa del contrato", "contractReason", { half: fc.showIrpfRate, placeholder: "Obras y servicios" })}
-                <div className="col-span-2 pt-3 border-t border-stone-100">
-                  <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: L }}>Datos bancarios</p>
-                </div>
-                {crewField("IBAN", "iban", { required: true, placeholder: "ES00 0000 0000 0000 0000 0000" })}
-                {fc.showBankName && crewField("Nombre del banco", "bankName", { half: fc.showAccountHolder, placeholder: "Banco Santander" })}
-                {fc.showAccountHolder && crewField("Titular de la cuenta", "accountHolder", { half: fc.showBankName })}
-              </div>
-            )}
-            {step === 3 && (
-              <div className="space-y-5">
-                {DOC_UPLOADS.map((d) => (
-                  <FileUploadField key={d.key} docKey={d.key} label={d.label} required={d.required}
-                    formId={formId} existing={crewData.docs[d.key]}
-                    onUploaded={(key, file) =>
-                      setCrewData((prev) => ({
-                        ...prev,
-                        docs: file
-                          ? { ...prev.docs, [key]: file }
-                          : Object.fromEntries(Object.entries(prev.docs).filter(([k]) => k !== key)),
-                      }))
-                    }
-                  />
-                ))}
-                {crewErrors.docs && <p className="text-sm text-red-500 flex items-center gap-1.5"><AlertCircle size={13} /> {crewErrors.docs as unknown as string}</p>}
-              </div>
-            )}
-            {step === 4 && (
-              <div className="space-y-5">
-                <ReviewSection title="Datos personales" items={[
-                  ["Nombre completo", `${crewData.firstName} ${crewData.lastName1}${crewData.lastName2 ? " " + crewData.lastName2 : ""}`],
-                  crewData.artisticName ? ["Nombre en créditos", crewData.artisticName] : null,
-                  ["Documento", `${crewData.docType.toUpperCase()} ${crewData.docNumber}`],
-                  ["Nacimiento", crewData.birthDate], ["Nacionalidad", crewData.nationality],
-                ]} />
-                <ReviewSection title="Contacto" items={[
-                  ["Email", crewData.email], ["Teléfono", crewData.phone],
-                  ["Dirección", `${crewData.address}, ${crewData.postalCode} ${crewData.city}`],
-                ]} />
-                <ReviewSection title="Fiscal y bancario" items={[
-                  ["Nº SS", crewData.ssNumber],
-                  crewData.irpfRate ? ["IRPF", `${crewData.irpfRate}%`] : null,
-                  ["IBAN", crewData.iban], crewData.bankName ? ["Banco", crewData.bankName] : null,
-                ]} />
-                <ReviewSection title="Documentos" items={DOC_UPLOADS.map((d) => [d.label, crewData.docs[d.key] ? "✓ Adjuntado" : "No adjuntado"])} />
-                <div className={`p-4 rounded-xl border ${crewErrors.privacyAccepted ? "border-red-200 bg-red-50" : "border-stone-200 bg-stone-50"}`}>
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <div onClick={() => { setCrewData((d) => ({ ...d, privacyAccepted: !d.privacyAccepted })); setCrewErrors((e) => ({ ...e, privacyAccepted: undefined })); }}
-                      className="mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 cursor-pointer"
-                      style={{ borderColor: crewData.privacyAccepted ? D : "#d6d3d1", backgroundColor: crewData.privacyAccepted ? D : "#fff" }}>
-                      {crewData.privacyAccepted && <Check size={11} className="text-white" strokeWidth={3} />}
-                    </div>
-                    <span className="text-sm text-stone-600 leading-snug">
-                      Confirmo que los datos proporcionados son correctos y consiento su tratamiento conforme a la LOPD y el RGPD.
-                    </span>
-                  </label>
-                  {crewErrors.privacyAccepted && <p className="text-xs text-red-500 mt-2 ml-8">{crewErrors.privacyAccepted as unknown as string}</p>}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex gap-3 mt-5">
-          {step > 0 && (
-            <button onClick={prevStep}
-              className="flex items-center gap-2 px-5 py-3 border border-stone-200 text-stone-700 rounded-xl text-sm font-medium hover:bg-white transition-colors">
-              <ArrowLeft size={15} /> Anterior
-            </button>
-          )}
-          <div className="flex-1" />
-          {step < CREW_STEPS.length - 1 ? (
-            <button onClick={nextStep}
-              className="flex items-center gap-2 px-6 py-3 text-white rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
-              style={{ backgroundColor: D }}>
-              Siguiente <ArrowRight size={15} />
-            </button>
-          ) : (
-            <button onClick={handleCrewSubmit} disabled={submitting}
-              className="flex items-center gap-2 px-6 py-3 text-white rounded-xl text-sm font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
-              style={{ backgroundColor: D }}>
-              {submitting ? <><Loader2 size={15} className="animate-spin" /> Enviando…</> : <><Check size={15} /> Enviar ficha</>}
-            </button>
-          )}
-        </div>
-
-        <p className="text-center text-xs mt-6" style={{ color: L }}>Formulario seguro · Filma Workspace Forms</p>
-      </div>
-    </div>
+    <CrewOnboarding
+      formId={formId}
+      formDoc={formDoc}
+      fc={fc}
+      onSubmit={submitCrew}
+      onDownload={async (data) => {
+        const r = submittedData || { ...data, docs: Object.fromEntries(Object.entries(data.docs).map(([k, v]) => [k, v.url])) };
+        await downloadResguardo(formDoc, r, formId);
+      }}
+    />
   );
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function ReviewSection({ title, items }: { title: string; items: (string[] | null)[] }) {
-  const filtered = items.filter(Boolean) as string[][];
-  return (
-    <div>
-      <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: L }}>{title}</p>
-      <div className="bg-stone-50 rounded-xl border border-stone-100 divide-y divide-stone-100">
-        {filtered.map(([label, value]) => (
-          <div key={label} className="flex items-start justify-between px-4 py-3 gap-3">
-            <span className="text-xs text-stone-400 flex-shrink-0">{label}</span>
-            <span className={`text-sm font-medium text-right ${value?.startsWith("✓") ? "text-emerald-600" : value === "No adjuntado" ? "text-stone-300" : "text-stone-800"}`}>
-              {value || "—"}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function InfoScreen({ icon, title, message }: { icon: string; title: string; message: string }) {
   return (

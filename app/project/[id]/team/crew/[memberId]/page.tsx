@@ -72,7 +72,13 @@ const REQUIRED_DOCS = [
   { key: "bankCertificate",    label: "Certificado titularidad bancaria", accept: "image/*,application/pdf" },
 ] as const;
 
-type DocKey = typeof REQUIRED_DOCS[number]["key"];
+// Documentos que no cuentan para "completo" pero se guardan en la ficha
+const OPTIONAL_DOCS = [
+  { key: "sexOffencesCert", label: "Certificado de delitos sexuales", accept: "image/*,application/pdf" },
+  { key: "cv",              label: "Currículum",                      accept: "image/*,application/pdf" },
+] as const;
+
+type DocKey = typeof REQUIRED_DOCS[number]["key"] | typeof OPTIONAL_DOCS[number]["key"];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -796,7 +802,7 @@ export default function CrewMemberPage() {
         <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-1">
           <SectionCard title="Documentos" editing={false} action={<span className="text-xs tabular-nums text-slate-400">{docsUploaded} de {REQUIRED_DOCS.length}</span>} flush>
             <ul className="divide-y divide-slate-100">
-              {REQUIRED_DOCS.map((docDef) => {
+              {[...REQUIRED_DOCS, ...OPTIONAL_DOCS.filter((o) => o.key !== "cv" || member.documents?.cv)].map((docDef) => {
                 const url = member.documents?.[docDef.key];
                 const uploading = uploadingDoc === docDef.key;
                 return (

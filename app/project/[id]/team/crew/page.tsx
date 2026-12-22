@@ -53,6 +53,7 @@ import {
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
+import { syncPendingOnboarding } from "@/lib/team/onboardingSync";
 import { DEFAULT_CERT_MONTHS, expiryIssues as expiryIssuesFor, expiryText } from "@/lib/team/docExpiry";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -661,6 +662,9 @@ export default function CrewPage() {
   const loadData = async () => {
     try {
       setLoading(true);
+      // Fichas de alta recibidas que aún no están en Crew
+      const synced = await syncPendingOnboarding(db, id).catch((e) => { console.error(e); return 0; });
+      if (synced) toastX.success(`${synced} ${synced === 1 ? "ficha de alta recibida" : "fichas de alta recibidas"} y añadida${synced === 1 ? "" : "s"} a Crew`);
       const [projectSnap, snap, deptOrderSnap, formCfgSnap] = await Promise.all([
         getDoc(doc(db, `projects/${id}`)),
         getDocs(query(collection(db, `projects/${id}/crew`), orderBy("createdAt", "desc"))),

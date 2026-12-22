@@ -37,12 +37,12 @@ const ALLOWANCES: { key: AKey; label: string }[] = [
 interface FormCfg {
   showPhoto: boolean; showLastName2: boolean; showArtisticName: boolean; showDocExpiry: boolean; showBirthPlace: boolean; showNationality: boolean;
   showProvince: boolean; showCountry: boolean; showIrpfRate: boolean; showContractReason: boolean; showBankName: boolean; showAccountHolder: boolean;
-  showBankCert: boolean; showCv: boolean; linkDays: number; certMonths: number;
+  showBankCert: boolean; showCv: boolean; showDriving: boolean; showSexOffences: boolean; linkDays: number; certMonths: number;
 }
 const DEFAULT_FORM: FormCfg = {
   showPhoto: true, showLastName2: true, showArtisticName: false, showDocExpiry: true, showBirthPlace: false, showNationality: true,
   showProvince: true, showCountry: true, showIrpfRate: true, showContractReason: false, showBankName: false, showAccountHolder: false,
-  showBankCert: false, showCv: false, linkDays: 14, certMonths: 3,
+  showBankCert: false, showCv: false, showDriving: true, showSexOffences: true, linkDays: 14, certMonths: 3,
 };
 type FormKey = Exclude<keyof FormCfg, "linkDays" | "certMonths">;
 const FORM_GROUPS: { label: string; fields: { key: FormKey | null; label: string }[] }[] = [
@@ -59,7 +59,8 @@ const FORM_GROUPS: { label: string; fields: { key: FormKey | null; label: string
     { key: null, label: "IBAN" }, { key: "showBankName", label: "Banco" }, { key: "showAccountHolder", label: "Titular de la cuenta" },
   ] },
   { label: "Documentos", fields: [
-    { key: null, label: "DNI / NIE" }, { key: "showBankCert", label: "Certificado de titularidad bancaria" }, { key: "showCv", label: "CV" },
+    { key: null, label: "DNI / NIE" }, { key: "showDriving", label: "Carné de conducir" }, { key: "showSexOffences", label: "Certificado de delitos sexuales" },
+    { key: "showBankCert", label: "Certificado de titularidad bancaria" }, { key: "showCv", label: "CV" },
   ] },
 ];
 
