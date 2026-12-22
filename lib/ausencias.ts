@@ -15,9 +15,9 @@ export interface Ausencia {
   parcial: boolean;
 }
 
-export const AUSENCIAS: { id: AusenciaGrupo; label: string; hint: string; tipos: AusenciaTipo[] }[] = [
+export const AUSENCIAS: { id: AusenciaGrupo; label: string; tipos: AusenciaTipo[] }[] = [
   {
-    id: "descanso", label: "Descanso", hint: "Vacaciones, día libre…",
+    id: "descanso", label: "Descanso",
     tipos: [
       { id: "vacaciones", label: "Vacaciones" },
       { id: "dia_libre", label: "Día libre" },
@@ -26,14 +26,14 @@ export const AUSENCIAS: { id: AusenciaGrupo; label: string; hint: string; tipos:
     ],
   },
   {
-    id: "baja", label: "Baja médica", hint: "Enfermedad, accidente",
+    id: "baja", label: "Baja médica",
     tipos: [
       { id: "it_comun", label: "Enfermedad común" },
       { id: "it_accidente", label: "Accidente de trabajo" },
     ],
   },
   {
-    id: "familia", label: "Familia", hint: "Hospital, boda, lactancia…",
+    id: "familia", label: "Familia",
     tipos: [
       { id: "familiar_grave", label: "Familiar hospitalizado o grave" },
       { id: "defuncion", label: "Fallecimiento de un familiar" },
@@ -42,7 +42,7 @@ export const AUSENCIAS: { id: AusenciaGrupo; label: string; hint: string; tipos:
     ],
   },
   {
-    id: "permisos", label: "Permisos", hint: "Médico, examen, mudanza…",
+    id: "permisos", label: "Permisos",
     tipos: [
       { id: "medico", label: "Médico" },
       { id: "examen", label: "Examen" },
@@ -53,7 +53,7 @@ export const AUSENCIAS: { id: AusenciaGrupo; label: string; hint: string; tipos:
     ],
   },
   {
-    id: "otros", label: "Otros", hint: "Huelga, fuerza mayor",
+    id: "otros", label: "Otros",
     tipos: [
       { id: "huelga", label: "Huelga" },
       { id: "fuerza_mayor", label: "Fuerza mayor" },
