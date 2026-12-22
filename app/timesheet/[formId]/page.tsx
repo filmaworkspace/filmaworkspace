@@ -38,6 +38,7 @@ const dateLabel = (s: string) => {
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const toHHMM = (m: number) => { const x = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
 const hoursLabel = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return m ? `${h} h ${m}` : `${h} h`; };
+const extraLabel = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`; };
 const SPAN = 20 * 60; // ancho de la línea de tiempo
 
 const PAUSES = [0, 30, 45, 60];
@@ -220,7 +221,10 @@ export default function FormHorarioPage() {
               <p className="text-[24px] font-bold tracking-[-0.02em] tabular-nums text-[#0B0F1A]">
                 {shownHours.toFixed(2).replace(/\.?0+$/, "").replace(".", ",")} h <span className="text-[13px] font-medium tracking-normal text-slate-500">trabajadas</span>
               </p>
-              {status === "ready" && <p className="text-[11px] text-slate-400">Arrastra para ajustar</p>}
+              {extra >= 15 ? (
+                <span key={Math.round(extra / 15)} title="Más horas de las previstas"
+                  className="ts-pop rounded-[10px] bg-[#E2762D] px-2.5 py-1.5 text-[14px] font-bold tabular-nums text-white">+{extraLabel(extra)}</span>
+              ) : status === "ready" ? <p className="text-[11px] text-slate-400">Arrastra para ajustar</p> : null}
             </div>
           </section>
 
@@ -248,17 +252,6 @@ export default function FormHorarioPage() {
               </div>
             )}
           </section>
-
-          {/* Por encima de lo previsto */}
-          {extra >= 15 && (
-            <div className="ts-in flex items-center gap-3 rounded-[16px] border-[1.5px] border-[#F6C9A8] bg-[#FFF5EE] p-3">
-              <i className="ts-pop flex h-12 w-12 flex-none items-center justify-center rounded-[14px] bg-[#E2762D] text-[14px] font-bold not-italic text-white">+{hoursLabel(extra).replace(" h ", ":").replace(" h", " h")}</i>
-              <div>
-                <b className="block text-[14px] text-[#9A3F0D]">Más horas de las previstas</b>
-                <span className="block text-[12px] leading-snug text-[#B45A24]">Si es hora extra, cuéntalo en una nota.</span>
-              </div>
-            </div>
-          )}
 
           {/* Nota */}
           {status === "ready" ? (
