@@ -8,6 +8,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { horarioInviteHtml, horarioInviteText } from "@/lib/emails/horario-invite";
 import { requireUserOrCronSecret } from "@/lib/require-auth";
 import { ScheduleType, ScheduleTimes, resolveScheduleTimes } from "@/lib/horarioSchedules";
+import { readHoursConfig } from "@/lib/horarioHours";
 
 
 function formatDate(dateStr: string): string {
@@ -80,6 +81,8 @@ export async function POST(req: NextRequest) {
         entrada:        preset.entrada,
         salida:         preset.salida,
         comida:         preset.descanso,
+        horasDia:       readHoursConfig(cfg.hours).dayMinutes,
+        festivo:        !!dayData.festivo,
         observaciones:  "",
       };
       await formRef.set(formPayload);

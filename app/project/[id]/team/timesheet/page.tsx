@@ -1,4 +1,5 @@
 "use client";
+import { buildHoursWorkbook, hhmm, parseHours, readHoursConfig, type FestivoEstado, type Festivos, type HoursConfig, type HoursForm } from "@/lib/horarioHours";
 import { ausenciaTexto, type Ausencia } from "@/lib/ausencias";
 import { PageHeader, Modal, Button } from "@/components/ds";
 import { errorText } from "@/lib/toast";
@@ -67,6 +68,8 @@ interface HorarioConfig {
   schedules?:        Record<ScheduleType, ScheduleTimes>;
   /** Jornada habitual de cada persona (uid → tipo); valor por defecto al añadirla a un día. */
   defaultSchedules?: Record<string, ScheduleType>;
+  /** Jornada de referencia para horas de más y la exportación. */
+  hours?:            HoursConfig;
 }
 
 interface Recipient {
@@ -85,6 +88,9 @@ interface DayConfig {
   recipients:  Recipient[];
   sentAt?:     Timestamp | null;
   templateId?: string;
+  festivo?:    boolean;
+  /** En un festivo: si cada persona lo trabaja o no (uid → estado). */
+  festivoEstado?: Record<string, FestivoEstado>;
 }
 
 interface FormResponse {
@@ -187,6 +193,8 @@ export default function ControlHorarioPage() {
   const [cfgEmailBody,       setCfgEmailBody]       = useState("");
   const [cfgSchedules,       setCfgSchedules]       = useState<Record<ScheduleType, ScheduleTimes>>(DEFAULT_SCHEDULE_TIMES);
   const [cfgDefaultSchedules, setCfgDefaultSchedules] = useState<Record<string, ScheduleType>>({});
+  const [cfgDayHours,        setCfgDayHours]        = useState("9");
+  const [cfgWeekDays,        setCfgWeekDays]        = useState<5 | 6>(5);
 
   // New day jornada edit
   const [editingJornada, setEditingJornada] = useState(false);
@@ -488,40 +496,19 @@ export default function ControlHorarioPage() {
       type FullForm = FormResponse & { date: string; jornada: number };
       const allForms = snap.docs.map((d) => ({ id: d.id, ...d.data() } as FullForm));
 
-      // Build crew map: uid → { department, section }
+      const daySnap = await getDocs(collection(db, `projects/${id}/horario`));
+      const festivos: Festivos = {};
+      daySnap.docs.forEach((d) => { const v = d.data(); if (d.id >= dateStart && d.id <= dateEnd && v.festivo) festivos[d.id] = v.festivoEstado || {}; });
+
       const crewMap = Object.fromEntries(crew.map((c) => [c.id, c]));
-
-      // Sort: department → name → date
-      const sorted = allForms.sort((a, b) => {
-        const deptA = crewMap[a.recipientUid]?.department || crewMap[a.recipientUid]?.section || "zzz";
-        const deptB = crewMap[b.recipientUid]?.department || crewMap[b.recipientUid]?.section || "zzz";
-        if (deptA !== deptB) return deptA.localeCompare(deptB, "es");
-        if (a.recipientName !== b.recipientName) return a.recipientName.localeCompare(b.recipientName, "es");
-        return a.date.localeCompare(b.date);
-      });
-
-      const header = ["Nombre", "Departamento", "Rol", "Fecha", "Jornada", "Entrada", "Salida", "Pausa (min)", "Ausencia", "Observaciones", "Estado"];
-      const rows = sorted.map((f) => {
+      const people = [...new Map(allForms.map((f) => {
         const cm = crewMap[f.recipientUid];
-        return [
-          f.recipientName,
-          cm?.department || cm?.section || "—",
-          f.recipientRole || cm?.role || "—",
-          f.date,
-          String(f.jornada ?? ""),
-          f.entrada  || "—",
-          f.salida   || "—",
-          f.comida   != null ? String(f.comida) : "—",
-          ausenciaTexto(f.ausencia),
-          f.observaciones || "",
-          f.submittedAt ? "Rellenado" : "Pendiente",
-        ];
-      });
-
-      const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+        return [f.recipientUid, { uid: f.recipientUid, name: f.recipientName, department: cm?.department || cm?.section || "", role: f.recipientRole || cm?.role || "" }];
+      })).values()];
+      const bytes = buildHoursWorkbook(allForms as unknown as HoursForm[], people, dateStart, dateEnd, readHoursConfig(config?.hours), festivos);
       const a = Object.assign(document.createElement("a"), {
-        href:     URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" })),
-        download: `control-horario-${label}.csv`,
+        href:     URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })),
+        download: `control-horario-${label}.xlsx`,
       });
       a.click();
       setShowDownload(false);
@@ -537,6 +524,20 @@ export default function ControlHorarioPage() {
     await updateDoc(doc(db, `projects/${id}/horario`, selectedDate), { jornada: n });
     setDays((prev) => ({ ...prev, [selectedDate]: { ...day, jornada: n } }));
     setEditingJornada(false);
+  };
+
+  const handleToggleFestivo = async () => {
+    const day = await getOrCreateDay(selectedDate);
+    const festivo = !day.festivo;
+    await updateDoc(doc(db, `projects/${id}/horario`, selectedDate), { festivo });
+    setDays((prev) => ({ ...prev, [selectedDate]: { ...day, festivo } }));
+  };
+
+  const handleSetFestivoEstado = async (uid: string, estado: FestivoEstado) => {
+    const day = await getOrCreateDay(selectedDate);
+    const festivoEstado = { ...(day.festivoEstado || {}), [uid]: estado };
+    await updateDoc(doc(db, `projects/${id}/horario`, selectedDate), { festivoEstado });
+    setDays((prev) => ({ ...prev, [selectedDate]: { ...day, festivoEstado } }));
   };
 
   const handleSaveConfig = async () => {
@@ -563,15 +564,21 @@ export default function ControlHorarioPage() {
   const openSchedulesModal = () => {
     setCfgSchedules(normalizeSchedules(config?.schedules));
     setCfgDefaultSchedules(config?.defaultSchedules ?? {});
+    const h = readHoursConfig(config?.hours);
+    setCfgDayHours(hhmm(h.dayMinutes).replace(/:00$/, ""));
+    setCfgWeekDays(h.weekDays);
     setShowSchedules(true);
   };
 
   const handleSaveSchedules = async () => {
     setSaving(true);
     try {
+      const dayMinutes = parseHours(cfgDayHours);
+      if (!dayMinutes || dayMinutes <= 0 || dayMinutes > 24 * 60) { showToast("error", "Indica las horas por día, por ejemplo 9 o 8:30"); return; }
       const updated: Partial<HorarioConfig> = {
         schedules:        cfgSchedules,
         defaultSchedules: cfgDefaultSchedules,
+        hours:            { dayMinutes, weekDays: cfgWeekDays },
       };
       await updateDoc(doc(db, `projects/${id}/horario/config`), updated);
       setConfig((prev) => prev ? { ...prev, ...updated } : null);
@@ -740,8 +747,8 @@ export default function ControlHorarioPage() {
                 } text-[13px]`}
                 style={isSel ? { background: G } : {}}
               >
-                <span className={`text-[10px] font-medium uppercase tracking-wide ${isSel ? "text-white/80" : "text-slate-400"}`}>{dayName}</span>
-                <span className={`text-lg font-semibold leading-none ${isSel ? "text-white" : "text-slate-900"}`}>{dayNum}</span>
+                <span className={`text-[10px] font-medium uppercase tracking-wide ${isSel ? "text-white/80" : days[date]?.festivo ? "text-orange-600" : "text-slate-400"}`}>{days[date]?.festivo ? "Fest." : dayName}</span>
+                <span className={`text-lg font-semibold leading-none ${isSel ? "text-white" : days[date]?.festivo ? "text-orange-600" : "text-slate-900"}`}>{dayNum}</span>
                 <span className="w-1.5 h-1.5 rounded-full" style={{
                   background: isSel ? "rgba(255,255,255,0.6)" : dotColor(st),
                   opacity: st === "empty" ? 0 : 1,
@@ -786,6 +793,10 @@ export default function ControlHorarioPage() {
                       {currentDay ? `Jornada #${currentDay.jornada}` : "Asignar jornada"}
                     </button>
                   )}
+                  <button onClick={handleToggleFestivo} aria-pressed={!!currentDay?.festivo}
+                    className={`text-xs px-2 py-1 rounded-lg font-medium transition-colors ${currentDay?.festivo ? "bg-orange-50 text-orange-700 hover:bg-orange-100" : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"}`}>
+                    {currentDay?.festivo ? "Festivo" : "Marcar festivo"}
+                  </button>
                   {currentDay?.status === "sent" && (
                     <span className="text-xs px-2 py-0.5 rounded-lg font-medium" style={{ background: "#eaf3de", color: "#3b6d11" }}>
                       Enviado {formatTime(currentDay.sentAt ?? null)}
@@ -872,6 +883,19 @@ export default function ControlHorarioPage() {
                             {r.role}{r.role ? " · " : ""}{SCHEDULE_LABELS[r.schedule ?? "general"]}
                           </p>
                         </div>
+                        {currentDay?.festivo && (
+                          <div className="flex flex-shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Festivo de ${r.name}`}>
+                            {(["trabajado", "no_trabajado"] as const).map((e) => {
+                              const on = currentDay.festivoEstado?.[r.uid] === e;
+                              return (
+                                <button key={e} type="button" onClick={() => handleSetFestivoEstado(r.uid, e)} aria-pressed={on}
+                                  className={`px-2 py-1 text-[10px] font-medium transition-colors ${on ? "bg-orange-600 text-white" : "text-slate-500 hover:bg-slate-50"}`}>
+                                  {e === "trabajado" ? "Festivo trabajado" : "Festivo no trabajado"}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                         {submitted && form ? (
                           <div className="flex items-center gap-1.5">
                             {form.ausencia && (
@@ -1085,6 +1109,32 @@ export default function ControlHorarioPage() {
         footer={<><Button variant="ghost" onClick={() => setShowSchedules(false)}>Cancelar</Button><Button variant="primary" onClick={handleSaveSchedules} disabled={saving}>{saving ? "Guardando..." : "Guardar"}</Button></>}>
             <div className="space-y-5">
               <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Jornada de referencia</p>
+                <div className="grid grid-cols-3 items-end gap-2">
+                  <div>
+                    <label className="text-[11px] text-slate-500 block mb-1">Horas por día</label>
+                    <div className="relative">
+                      <input value={cfgDayHours} onChange={(e) => setCfgDayHours(e.target.value)} inputMode="decimal" aria-label="Horas por día"
+                        className="w-full px-2.5 py-1.5 pr-6 border border-slate-200 rounded-lg text-[13px] tabular-nums focus:outline-none focus:ring-4" />
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none">h</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-500 block mb-1">Semana</label>
+                    <select value={cfgWeekDays} onChange={(e) => setCfgWeekDays(Number(e.target.value) === 6 ? 6 : 5)} aria-label="Días por semana"
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-[13px] bg-white focus:outline-none focus:ring-4">
+                      <option value={5}>L a V</option>
+                      <option value={6}>L a S</option>
+                    </select>
+                  </div>
+                  <p className="pb-2 text-[13px] text-slate-600 tabular-nums">
+                    = {(() => { const m = parseHours(cfgDayHours); return m ? hhmm(m * cfgWeekDays).replace(/:00$/, "") : "—"; })()} h / semana
+                  </p>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">Marca las horas de más en el fichaje y es la referencia de la exportación.</p>
+              </div>
+
+              <div className="pt-1 border-t border-slate-100">
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Horarios por tipo</p>
                 <div className="space-y-3">
                   {SCHEDULE_TYPES.map((st) => (
@@ -1348,7 +1398,7 @@ export default function ControlHorarioPage() {
       {/* Download modal */}
       <Modal open={showDownload} onClose={() => setShowDownload(false)} title="Descargar datos" width="max-w-sm"
         footer={<><Button variant="ghost" onClick={() => setShowDownload(false)}>Cancelar</Button><Button variant="primary" onClick={handleDownload} disabled={downloading}>
-          {downloading ? <><RefreshCw size={14} className="animate-spin" /> Generando...</> : <><Download size={14} /> Descargar CSV</>}
+          {downloading ? <><RefreshCw size={14} className="animate-spin" /> Generando...</> : <><Download size={14} /> Descargar Excel</>}
         </Button></>}>
 
             {/* Mode selector */}
@@ -1408,7 +1458,7 @@ export default function ControlHorarioPage() {
             </div>
 
             <p className="text-xs text-slate-400">
-              El CSV incluye todos los formularios del período, ordenados por departamento y nombre.
+              Excel con las horas por semana{dlMode === "month" ? " y por mes" : ""}, la diferencia frente a la jornada de referencia ({hhmm(readHoursConfig(config?.hours).dayMinutes * readHoursConfig(config?.hours).weekDays).replace(/:00$/, "")} h a la semana) y el detalle de cada parte.
             </p>
       </Modal>
 

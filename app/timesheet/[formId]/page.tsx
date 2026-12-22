@@ -28,6 +28,9 @@ interface FormData {
   observaciones: string;
   scheduleType?: ScheduleType;
   ausencia?: Ausencia | null;
+  /** Minutos de la jornada de referencia del proyecto. */
+  horasDia?: number;
+  festivo?: boolean;
 }
 
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -102,7 +105,7 @@ export default function FormHorarioPage() {
         setObs(d.observaciones || "");
         if (d.observaciones) setNoteOpen(true);
         setAus(d.ausencia || null);
-        base.current = { start: Math.max(0, Math.floor(i / 60) * 60 - 120), planned: o - i - p };
+        base.current = { start: Math.max(0, Math.floor(i / 60) * 60 - 120), planned: d.horasDia && d.horasDia > 0 ? d.horasDia : o - i - p };
         setStatus(d.submittedAt ? "submitted" : "ready");
       } catch (e: any) {
         console.error("loadForm error:", e?.code, e?.message, e);
@@ -196,7 +199,12 @@ export default function FormHorarioPage() {
           <p className="relative text-[12px] text-white/80">{form?.projectName || form?.projectLabel}{form?.jornada ? ` · Jornada ${form.jornada}` : ""}</p>
           <h1 className="relative mt-2.5 text-[26px] font-bold tracking-[-0.02em]">Hola, {firstName}</h1>
           <p className="relative mt-1 text-[14px] text-white/90">{form ? dateLabel(form.date) : ""}</p>
-          {sched && <span className="relative mt-3 inline-block rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium">{sched}</span>}
+          {(sched || form?.festivo) && (
+            <div className="relative mt-3 flex gap-1.5">
+              {form?.festivo && <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C2561A]">Festivo</span>}
+              {sched && <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium">{sched}</span>}
+            </div>
+          )}
         </header>
 
         <main className="space-y-2.5 p-4 pb-6">
