@@ -13,10 +13,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import {
   AlertCircle,
   CheckCircle2,
-  Eye,
-  EyeOff,
   Loader2,
-  Lock,
   Plus,
   Trash2,
   Upload,
@@ -25,6 +22,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import CrewOnboarding from "@/components/forms/CrewOnboarding";
+import PinGate from "@/components/forms/PinGate";
 import { cleanIban, cleanId, type CrewFormResponse } from "@/lib/forms/crewOnboarding";
 import { applyOnboardingToCrew } from "@/lib/team/onboardingSync";
 
@@ -294,11 +292,7 @@ export default function FormPage() {
   const [submittedData, setSubmittedData] = useState<any>(null);
 
   // PIN
-  const [pinDigits, setPinDigits] = useState(["", "", "", ""]);
-  const [pinError,  setPinError]  = useState("");
   const [pinOk,     setPinOk]     = useState(false);
-  const [showPin,   setShowPin]   = useState(false);
-  const pinRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   // crew_onboarding
   const [fc,         setFc]         = useState<FormBuilderConfig>(FORM_BUILDER_DEFAULTS);
@@ -344,33 +338,10 @@ export default function FormPage() {
 
   // ── PIN ───────────────────────────────────────────────────────────────────
 
-  const handlePinChange = (i: number, v: string) => {
-    if (!/^\d?$/.test(v)) return;
-    const next = [...pinDigits]; next[i] = v; setPinDigits(next); setPinError("");
-    if (v && i < 3) { pinRefs[i + 1].current?.focus(); return; }
-    if (v && i === 3) {
-      const entered = next.join("");
-      if (entered !== formDoc?.pin) { setPinError("Código incorrecto"); setPinDigits(["", "", "", ""]); pinRefs[0].current?.focus(); return; }
-      setPinOk(true);
-    }
-  };
-  const handlePinKeyDown = (i: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !pinDigits[i] && i > 0) pinRefs[i - 1].current?.focus();
-  };
-  const handlePinPaste = (e: React.ClipboardEvent) => {
-    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4);
-    if (text.length === 4) {
-      setPinDigits(text.split(""));
-      pinRefs[3].current?.focus();
-      if (text !== formDoc?.pin) { setPinError("Código incorrecto"); setPinDigits(["", "", "", ""]); pinRefs[0].current?.focus(); return; }
-      setPinOk(true);
-    }
-  };
-  const verifyPin = () => {
-    const entered = pinDigits.join("");
-    if (entered.length < 4) { setPinError("Introduce los 4 dígitos"); return; }
-    if (entered !== formDoc?.pin) { setPinError("Código incorrecto"); setPinDigits(["", "", "", ""]); pinRefs[0].current?.focus(); return; }
-    setPinOk(true);
+  const checkPin = (v: string) => {
+    if (v !== formDoc?.pin) return false;
+    setTimeout(() => setPinOk(true), 550);
+    return true;
   };
 
   // ── crew submit ───────────────────────────────────────────────────────────
@@ -466,64 +437,19 @@ export default function FormPage() {
 
   // ── PIN ───────────────────────────────────────────────────────────────────
 
-  if (!pinOk) {
+  if (!pinOk && formDoc) {
+    const p = formDoc.prefilled || {};
+    const kind = formDoc.type === "crew_onboarding" ? "Ficha de alta" : formDoc.type === "box_request" ? "Gastos de caja" : "Dietas";
+    const who = formDoc.type === "crew_onboarding" ? p.firstName : formDoc.type === "box_request" ? p.requesterName?.split(" ")[0] : "";
     return (
-      <div className="min-h-screen flex flex-col" style={{ backgroundColor: "#FAF8F5" }}>
-        <div className="flex-1 flex flex-col items-center justify-center px-6 py-12">
-          <div className="mb-10 text-center">
-            <FormLogo />
-          </div>
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-stone-100 p-8">
-            <div className="text-center mb-8">
-              <div className="w-11 h-11 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: "rgba(52,42,33,0.07)" }}>
-                <Lock size={18} style={{ color: D }} />
-              </div>
-              <h1 className="text-lg font-bold mb-1" style={{ color: D }}>Código de acceso</h1>
-              <p className="text-sm text-stone-500">
-                {formDoc?.createdByName
-                  ? <>Introduce el código enviado por <strong className="text-stone-700">{formDoc.createdByName}</strong></>
-                  : "Introduce el código de 4 dígitos"}
-              </p>
-            </div>
-            <div className="flex gap-3 justify-center mb-5">
-              {pinDigits.map((d, i) => (
-                <input key={i} ref={pinRefs[i]} type={showPin ? "text" : "password"}
-                  inputMode="numeric" maxLength={1} value={d}
-                  onChange={(e) => handlePinChange(i, e.target.value)}
-                  onKeyDown={(e) => handlePinKeyDown(i, e)}
-                  onPaste={i === 0 ? handlePinPaste : undefined}
-                  className="w-14 h-16 text-center text-2xl font-bold border-2 rounded-xl focus:outline-none transition-all"
-                  style={{
-                    borderColor: pinError ? "#fca5a5" : d ? D : "#e7e5e4",
-                    backgroundColor: pinError ? "#fff1f2" : d ? "rgba(52,42,33,0.04)" : "#fff",
-                    color: pinError ? "#dc2626" : D,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="flex justify-center mb-4">
-              <button type="button" onClick={() => setShowPin(!showPin)}
-                className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-stone-600 transition-colors">
-                {showPin ? <EyeOff size={12} /> : <Eye size={12} />}
-                {showPin ? "Ocultar" : "Mostrar"} código
-              </button>
-            </div>
-            {pinError && (
-              <p className="text-sm text-red-500 text-center mb-4 flex items-center justify-center gap-1.5">
-                <AlertCircle size={13} /> {pinError}
-              </p>
-            )}
-            <button onClick={verifyPin} disabled={pinDigits.join("").length < 4}
-              className="w-full py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
-              style={{ backgroundColor: D }}>
-              Acceder
-            </button>
-          </div>
-          <p className="text-xs text-stone-400 mt-8 text-center max-w-xs">
-            Este formulario es personal e intransferible.
-          </p>
-        </div>
-      </div>
+      <PinGate
+        kicker={[kind, formDoc.projectName].filter(Boolean).join(" · ")}
+        title={who ? `Hola, ${who}` : formDoc.projectName || "Hola"}
+        subtitle={formDoc.type === "crew_onboarding" ? [p.role, p.department].filter(Boolean).join(" · ") || undefined : undefined}
+        from={formDoc.createdByName || undefined}
+        accent={formDoc.type === "crew_onboarding" ? "green" : "dark"}
+        onCheck={checkPin}
+      />
     );
   }
 

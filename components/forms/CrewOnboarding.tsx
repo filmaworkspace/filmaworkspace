@@ -217,9 +217,9 @@ export default function CrewOnboarding({ formId, formDoc, fc, onSubmit, onDownlo
                     <F label={d.docType === "passport" ? "Nº de pasaporte" : `Nº de ${d.docType.toUpperCase()}`} k="docNumber" d={d} set={set} errors={errors} filled={filled}
                       placeholder={d.docType === "nie" ? "X1234567L" : d.docType === "dni" ? "12345678Z" : ""} mono upper
                       valid={validDocId(d.docNumber, d.docType)} onBlurFormat={cleanId} />
-                    <F label="Fecha de nacimiento" k="birthDate" d={d} set={set} errors={errors} filled={filled} type="date" autoComplete="bday" half={fc.showBirthPlace || fc.showNationality} />
-                    {fc.showNationality && <F label="Nacionalidad" k="nationality" d={d} set={set} errors={errors} filled={filled} optional half />}
-                    {fc.showBirthPlace && <F label="Lugar de nacimiento" k="birthPlace" d={d} set={set} errors={errors} filled={filled} optional half={!fc.showNationality} />}
+                    <F label="Fecha de nacimiento" k="birthDate" d={d} set={set} errors={errors} filled={filled} type="date" autoComplete="bday" />
+                    {fc.showNationality && <F label="Nacionalidad" k="nationality" d={d} set={set} errors={errors} filled={filled} optional half={fc.showBirthPlace} />}
+                    {fc.showBirthPlace && <F label="Lugar de nacimiento" k="birthPlace" d={d} set={set} errors={errors} filled={filled} optional half={fc.showNationality} />}
                   </Grid>
                 </Card>
               )}
@@ -294,7 +294,7 @@ export default function CrewOnboarding({ formId, formDoc, fc, onSubmit, onDownlo
                         <label className="mt-3 flex items-center justify-between gap-3 rounded-[12px] bg-[#F4F5F8] px-3.5 py-2">
                           <span className="text-[13px] text-slate-600">{g.date.label}</span>
                           <input type="date" value={d[g.date.key]} onChange={(e) => set(g.date!.key, e.target.value)}
-                            className="bg-transparent text-right text-[14px] font-medium tabular-nums text-[#0B0F1A] outline-none" />
+                            className="ob-date ob-date-right min-w-0 max-w-[60%] bg-transparent text-right text-[14px] font-medium tabular-nums text-[#0B0F1A] outline-none" />
                         </label>
                       )}
                     </Card>
@@ -382,7 +382,7 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   return <section className={`ob-in rounded-[18px] bg-white p-4 ${className}`}>{children}</section>;
 }
 function Grid({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`grid grid-cols-2 gap-x-2.5 gap-y-3 ${className}`}>{children}</div>;
+  return <div className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-2.5 gap-y-3 ${className}`}>{children}</div>;
 }
 function Divider() { return <div className="my-4 h-px bg-slate-100" />; }
 function Tick() { return <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden><path d="M2.5 6.2 5 8.6l4.5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>; }
@@ -427,7 +427,7 @@ function F({ label, k, d, set, errors, filled, half, optional, locked, type = "t
           aria-invalid={!!err} aria-describedby={err ? `${id}-e` : undefined}
           onChange={(e) => set(k, (upper ? e.target.value.toUpperCase() : e.target.value) as never)}
           onBlur={(e) => { if (onBlurFormat && e.target.value) set(k, onBlurFormat(e.target.value) as never); }}
-          className={`h-12 w-full min-w-0 rounded-[13px] border-2 px-3.5 text-[15px] outline-none transition-colors placeholder:text-slate-300 ${mono ? "tabular-nums tracking-wide" : ""} ${ok ? "pr-9" : ""}
+          className={`${type === "date" ? "ob-date " : ""}h-12 w-full min-w-0 rounded-[13px] border-2 px-3.5 text-[15px] outline-none transition-colors placeholder:text-slate-300 ${mono ? "tabular-nums tracking-wide" : ""} ${ok ? "pr-9" : ""}
             ${locked ? "border-transparent bg-[#F1F3F6] text-slate-500" : err ? "border-rose-300 bg-rose-50/50 text-[#0B0F1A]" : "border-[#EEF0F3] bg-[#F8F9FB] text-[#0B0F1A] focus:border-[#6BA319] focus:bg-white"}`} />
         {ok && <span className="ob-pop absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-[#6BA319] text-white"><Tick /></span>}
       </div>
@@ -635,5 +635,9 @@ const CSS = `
 @keyframes ob-dr{to{stroke-dashoffset:0}}
 .ob .ob-done .ob-rise{animation:ob-rise .5s .75s both}
 @keyframes ob-rise{from{opacity:0;transform:translateY(10px)}}
+.ob .ob-date{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;line-height:normal}
+.ob .ob-date::-webkit-date-and-time-value{text-align:left;margin:0}
+.ob .ob-date-right::-webkit-date-and-time-value{text-align:right}
+.ob .ob-date::-webkit-calendar-picker-indicator{margin-left:2px}
 @media (prefers-reduced-motion:reduce){.ob *{animation:none!important;transition:none!important}.ob .ob-done circle,.ob .ob-done path{stroke-dashoffset:0}}
 `;
