@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { inter } from "@/lib/fonts";
-import { Button, EmptyState, IconButton, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader, Segmented, Select } from "@/components/ds";
+import { Button, EmptyState, IconButton, buttonClass, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader, Segmented, Select } from "@/components/ds";
 import SearchBar, { type SearchField } from "@/components/SearchBar";
 import { matchWords, norm } from "@/lib/search";
 import { nextDocNumber } from "@/lib/docCounter";
@@ -100,6 +100,7 @@ const CREW_FIELDS: SearchField<CrewSearchField>[] = [
 // Documentos de la ficha (ver crew/[memberId]: REQUIRED_DOCS)
 const REQUIRED_DOC_KEYS = ["photoAccreditation", "dniFront", "dniBack", "drivingFront", "drivingBack", "bankCertificate"] as const;
 const REQUIRED_DOC_COUNT = REQUIRED_DOC_KEYS.length;
+const DOC_LABELS = ["Foto acreditación", "DNI anverso", "DNI reverso", "Carné de conducir anverso", "Carné de conducir reverso", "Certificado de titularidad bancaria"];
 const docsUploaded = (docs?: Record<string, unknown>) => REQUIRED_DOC_KEYS.filter((k) => docs?.[k]).length;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -135,12 +136,15 @@ interface CrewMember {
   contractReason?: string;
   notes?: string;
   documents?: Record<string, string>;
+  photoUrl?: string;
+  formSentAt?: Date;
+  approvalStatus?: string;
   createdAt: Date;
   createdBy: string;
   createdByName: string;
 }
 
-type FormData = Omit<CrewMember, "id" | "crewNumber" | "createdAt" | "createdBy" | "createdByName">;
+type FormData = Omit<CrewMember, "id" | "crewNumber" | "createdAt" | "createdBy" | "createdByName" | "photoUrl" | "formSentAt" | "approvalStatus">;
 
 const EMPTY_FORM: FormData = {
   section: "technical", firstName: "", lastName1: "", lastName2: "",
@@ -366,6 +370,153 @@ function SalarySection({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Vista rápida: lo esencial de una persona sin salir de la lista. */
+function CrewPeek({ member: m, name, position, paused, onClose, onMove, onOpen, onEdit, onSendForm, onToggleStatus }: {
+  member: CrewMember; name: string; position: string; paused: boolean;
+  onClose: () => void; onMove: (d: 1 | -1) => void; onOpen: () => void;
+  onEdit: () => void; onSendForm: () => void; onToggleStatus: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (paused) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); onMove(1); }
+      else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); onMove(-1); }
+      else if (e.key === "Enter") onOpen();
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (panel.current?.contains(t) || t.closest("[data-peek-row]") || t.closest("[role=menu]")) return;
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onDown); };
+  }, [paused, onClose, onMove, onOpen]);
+
+  const day = (iso?: string) => {
+    if (!iso) return "—";
+    const d = new Date(iso + "T12:00:00");
+    return isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric" }).format(d).replace(".", "");
+  };
+  const t0 = new Date(); t0.setHours(12, 0, 0, 0);
+  const diff = (iso?: string) => (iso ? Math.round((new Date(iso + "T12:00:00").getTime() - t0.getTime()) / 86400000) : null);
+  const toStart = diff(m.startDate), toEnd = diff(m.endDateApprox);
+  const span = m.startDate && m.endDateApprox ? Math.max(1, (diff(m.endDateApprox)! - diff(m.startDate)!)) : 0;
+  const done = span ? Math.min(1, Math.max(0, -diff(m.startDate)! / span)) : 0;
+  const contractNote = toStart !== null && toStart > 0 ? `Entra en ${toStart} ${toStart === 1 ? "día" : "días"}`
+    : toEnd === null ? "Sin fecha de baja" : toEnd < 0 ? `Terminó hace ${-toEnd} días` : toEnd === 0 ? "Termina hoy" : `Quedan ${toEnd} días`;
+  const money = (n?: number) => (n || n === 0 ? new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " €" : "—");
+  const pay = m.section === "technical"
+    ? (m.salaryAmount ? `${money(m.salaryAmount)} ${m.salaryType === "weekly" ? "a la semana" : "al mes"}` : "—")
+    : (m.salaryPerSession ? `${money(m.salaryPerSession)} por sesión${m.sessions ? ` · ${m.sessions} sesiones` : ""}` : "—");
+  const docs = REQUIRED_DOC_KEYS.map((k, i) => ({ k, label: DOC_LABELS[i], url: m.documents?.[k] }));
+  const nDocs = docs.filter((d) => d.url).length;
+  const st = { active: ["Activo", "bg-emerald-500"], pending: ["Pendiente", "bg-amber-500"], inactive: ["Inactivo", "bg-slate-300"] }[m.status];
+  const row = "grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-1.5 text-[13px]";
+
+  return (
+    <aside ref={panel} role="dialog" aria-label={`Vista rápida de ${name}`}
+      className={`fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-[400px] flex-col border-l border-slate-200 bg-white shadow-[-8px_0_24px_-12px_rgba(15,23,42,0.18)] ${inter.className}`}>
+      <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b border-slate-200 px-3">
+        <IconButton label="Anterior (↑)" onClick={() => onMove(-1)}><ChevronDown size={15} className="rotate-180" /></IconButton>
+        <IconButton label="Siguiente (↓)" onClick={() => onMove(1)}><ChevronDown size={15} /></IconButton>
+        <span className="ml-1 text-xs tabular-nums text-slate-400">{position}</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button size="sm" onClick={onOpen}>Abrir ficha</Button>
+          <IconButton label="Cerrar (Esc)" onClick={onClose}><X size={15} /></IconButton>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex items-start gap-3 px-5 pb-4 pt-5">
+          <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100 text-base font-semibold text-slate-500">
+            {m.photoUrl ? <img src={m.photoUrl} alt="" className="h-full w-full object-cover" /> : name.charAt(0).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="flex items-baseline gap-2">
+              <span className="truncate text-base font-semibold text-slate-900">{name}</span>
+              <span className="flex-shrink-0 font-mono text-[11px] text-slate-400">{m.crewNumber}</span>
+            </p>
+            <p className="truncate text-[13px] text-slate-500">{[m.role, m.department].filter(Boolean).join(" · ") || "Sin cargo"}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600"><span className={`h-1.5 w-1.5 rounded-full ${st[1]}`} />{st[0]}
+              {m.section === "cast" && m.character && <span className="text-slate-400">· {m.character}</span>}
+              {m.artisticName && <span className="truncate text-slate-400">· «{m.artisticName}»</span>}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex gap-2 px-5 pb-4">
+          {m.phone && <a href={`tel:${m.phone}`} className={buttonClass("secondary", "sm")}><Phone size={13} />Llamar</a>}
+          {m.email && <a href={`mailto:${m.email}`} className={buttonClass("secondary", "sm")}>Email</a>}
+          <Button size="sm" variant="ghost" onClick={onEdit}><Pencil size={13} />Editar</Button>
+        </div>
+
+        <section className="border-t border-slate-100 px-5 py-3">
+          <p className="mb-1 text-xs font-medium text-slate-500">Contacto</p>
+          <div className={row}><span className="text-slate-500">Teléfono</span><span className="truncate tabular-nums text-slate-900">{m.phone || "—"}</span></div>
+          <div className={row}><span className="text-slate-500">Email</span><span className="truncate text-slate-900">{m.email || "—"}</span></div>
+          {m.company && <div className={row}><span className="text-slate-500">Empresa</span><span className="truncate text-slate-900">{m.company}</span></div>}
+        </section>
+
+        <section className="border-t border-slate-100 px-5 py-3">
+          <p className="mb-1 text-xs font-medium text-slate-500">Contrato</p>
+          <div className={row}><span className="text-slate-500">Alta</span><span className="tabular-nums text-slate-900">{day(m.startDate)}</span></div>
+          <div className={row}><span className="text-slate-500">Baja aprox.</span><span className="tabular-nums text-slate-900">{day(m.endDateApprox)}</span></div>
+          <div className={row}><span className="text-slate-500">Salario</span><span className="truncate tabular-nums text-slate-900">{pay}</span></div>
+          {span > 0 && (
+            <div className="mt-2">
+              <div className="relative h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className={`absolute inset-y-0 left-0 rounded-full ${toEnd !== null && toEnd >= 0 && toEnd <= 14 ? "bg-[#E2762D]" : "bg-slate-900"}`} style={{ width: `${done * 100}%` }} />
+              </div>
+              <p className={`mt-1 text-xs ${toEnd !== null && toEnd >= 0 && toEnd <= 14 ? "text-amber-700" : "text-slate-400"}`}>{contractNote}</p>
+            </div>
+          )}
+        </section>
+
+        <section className="border-t border-slate-100 px-5 py-3">
+          <div className="mb-1 flex items-baseline justify-between">
+            <p className="text-xs font-medium text-slate-500">Documentos</p>
+            <span className={`text-xs tabular-nums ${nDocs < REQUIRED_DOC_COUNT ? "text-amber-700" : "text-slate-400"}`}>{nDocs} de {REQUIRED_DOC_COUNT}</span>
+          </div>
+          <ul>
+            {docs.map((d) => (
+              <li key={d.k} className="flex items-center gap-2.5 py-1 text-[13px]">
+                <span className={`flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full ${d.url ? "bg-slate-900 text-white" : "border border-slate-300"}`}>{d.url && <Check size={9} strokeWidth={3} />}</span>
+                {d.url ? <a href={d.url} target="_blank" rel="noopener noreferrer" className="truncate text-slate-900 hover:underline">{d.label}</a> : <span className="truncate text-slate-400">{d.label}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="border-t border-slate-100 px-5 py-3">
+          <p className="mb-1 text-xs font-medium text-slate-500">Ficha de alta</p>
+          <p className="text-[13px] text-slate-700">
+            {m.approvalStatus === "pending_approval" ? "Pendiente de aprobación"
+              : m.formSentAt ? `Enviada el ${new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(m.formSentAt).replace(".", "")}${m.status === "pending" ? ", sin completar" : ""}`
+              : "Sin enviar"}
+          </p>
+        </section>
+
+        {m.notes && (
+          <section className="border-t border-slate-100 px-5 py-3">
+            <p className="mb-1 text-xs font-medium text-slate-500">Notas</p>
+            <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-700">{m.notes}</p>
+          </section>
+        )}
+      </div>
+
+      <div className="flex flex-shrink-0 items-center gap-2 border-t border-slate-200 px-4 py-3">
+        <Button size="sm" variant="primary" onClick={onSendForm} disabled={!m.email}><Send size={13} />{m.formSentAt ? "Reenviar ficha" : "Enviar ficha de alta"}</Button>
+        <Button size="sm" variant="ghost" onClick={onToggleStatus}>{m.status === "active" ? "Marcar inactivo" : "Marcar activo"}</Button>
+      </div>
+    </aside>
+  );
+}
+
 /** Filtro compacto: botón de ancho propio que abre una lista. */
 function FilterMenu({ label, value, options, onChange }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
@@ -407,6 +558,7 @@ export default function CrewPage() {
   const [searchField, setSearchField]     = useState<CrewSearchField>("all");
   const [deptFilter, setDeptFilter]       = useState("all");
   const [docsFilter, setDocsFilter]       = useState<"all" | "missing" | "ending" | "starting">("all");
+  const [peekId, setPeekId]               = useState<string | null>(null);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [openMenuId, setOpenMenuId]       = useState<string | null>(null);
   const [menuPosition, setMenuPosition]   = useState<{ top: number; left: number } | null>(null);
@@ -505,6 +657,9 @@ export default function CrewPage() {
           notes:            v.notes            || "",
           documents:        v.documents        || {},
           accreditation:    v.accreditation    || null,
+          photoUrl:         v.photoUrl         || "",
+          formSentAt:       v.formSentAt?.toDate?.() || undefined,
+          approvalStatus:   v.approvalStatus   || undefined,
           createdAt:        v.createdAt?.toDate() || new Date(),
           createdBy:        v.createdBy        || "",
           createdByName:    v.createdByName    || "",
@@ -985,8 +1140,10 @@ export default function CrewPage() {
                   return (
                     <tr
                       key={member.id}
-                      onClick={() => router.push(`/project/${id}/team/crew/${member.id}`)}
-                      className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-[#FAFAFA] ${member.status === "inactive" ? "text-slate-400" : ""}`}
+                      data-peek-row
+                      onClick={() => setPeekId(peekId === member.id ? null : member.id)}
+                      onDoubleClick={() => router.push(`/project/${id}/team/crew/${member.id}`)}
+                      className={`cursor-pointer border-b border-slate-100 last:border-0 ${peekId === member.id ? "bg-slate-100" : "hover:bg-[#FAFAFA]"} ${member.status === "inactive" ? "text-slate-400" : ""}`}
                     >
                       <td className="px-4 py-1.5 font-mono text-xs text-slate-400">{member.crewNumber}</td>
                       <td className="truncate px-3 py-1.5" title={fullName(member)}>
@@ -1045,6 +1202,26 @@ export default function CrewPage() {
           </div>
         )}
       </div>
+
+      {(() => {
+        const idx = filteredCrew.findIndex((m) => m.id === peekId);
+        const m = idx >= 0 ? filteredCrew[idx] : crew.find((c) => c.id === peekId);
+        if (!m) return null;
+        return (
+          <CrewPeek
+            member={m}
+            name={fullName(m)}
+            position={idx >= 0 ? `${idx + 1} de ${filteredCrew.length}` : ""}
+            paused={showModal || !!formTarget}
+            onClose={() => setPeekId(null)}
+            onMove={(d) => { if (idx < 0) return; const n = filteredCrew[idx + d]; if (n) setPeekId(n.id); }}
+            onOpen={() => router.push(`/project/${id}/team/crew/${m.id}`)}
+            onEdit={() => openEdit(m)}
+            onSendForm={() => openSendForm(m)}
+            onToggleStatus={() => void handleToggleStatus(m)}
+          />
+        );
+      })()}
 
       {/* ── Modal ────────────────────────────────────────────────────────────── */}
       <Modal open={showModal} onClose={() => setShowModal(false)} width="max-w-xl"
