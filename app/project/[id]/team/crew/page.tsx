@@ -6,13 +6,13 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { inter } from "@/lib/fonts";
-import { Button, EmptyState, IconButton, buttonClass, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader, Segmented, Select } from "@/components/ds";
+import { Button, Checkbox, EmptyState, IconButton, buttonClass, Menu, MenuItem, MenuSeparator, Modal, Page, PageHeader, Segmented, Select } from "@/components/ds";
 import SearchBar, { type SearchField } from "@/components/SearchBar";
 import { matchWords, norm } from "@/lib/search";
 import { nextDocNumber } from "@/lib/docCounter";
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import {
   addDoc,
   collection,
@@ -25,6 +25,7 @@ import {
   Timestamp,
   updateDoc,
   setDoc,
+  writeBatch,
 } from "firebase/firestore";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
@@ -517,6 +518,16 @@ function CrewPeek({ member: m, name, position, paused, onClose, onMove, onOpen, 
   );
 }
 
+/** Casilla de selección de fila (cuadrada, compacta). */
+function PickBox({ checked, mixed, label, onClick }: { checked: boolean; mixed?: boolean; label: string; onClick?: () => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={mixed ? "mixed" : checked} aria-label={label} onClick={onClick}
+      className={`flex h-4 w-4 items-center justify-center rounded-[3px] border transition-colors ${checked || mixed ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white hover:border-slate-500"}`}>
+      {checked ? <Check size={11} strokeWidth={3} /> : mixed ? <span className="h-0.5 w-2 rounded bg-white" /> : null}
+    </button>
+  );
+}
+
 /** Filtro compacto: botón de ancho propio que abre una lista. */
 function FilterMenu({ label, value, options, onChange }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
@@ -559,6 +570,9 @@ export default function CrewPage() {
   const [deptFilter, setDeptFilter]       = useState("all");
   const [docsFilter, setDocsFilter]       = useState<"all" | "missing" | "ending" | "starting">("all");
   const [peekId, setPeekId]               = useState<string | null>(null);
+  const [selected, setSelected]           = useState<Set<string>>(new Set());
+  const lastPicked                        = useRef<string | null>(null);
+  const [bulkSend, setBulkSend]           = useState<{ resend: boolean; progress: string | null } | null>(null);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [openMenuId, setOpenMenuId]       = useState<string | null>(null);
   const [menuPosition, setMenuPosition]   = useState<{ top: number; left: number } | null>(null);
@@ -596,6 +610,15 @@ export default function CrewPage() {
     if (f === "pending") setStatusFilter("pending");
     else if (f === "missing" || f === "ending" || f === "starting") setDocsFilter(f);
   }, [searchParams]);
+  // Esc quita la selección (si no hay vista rápida ni ventanas abiertas)
+  useEffect(() => {
+    if (!selected.size || peekId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showModal && !confirmDialog && !bulkSend) { setSelected(new Set()); lastPicked.current = null; }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
   useEffect(() => { filterCrew(); }, [searchTerm, searchField, statusFilter, sectionFilter, deptFilter, docsFilter, crew]);
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -910,8 +933,8 @@ export default function CrewPage() {
 
   // Acreditaciones con QR de lo que se ve en la lista (solo personas de alta)
   const [accrProgress, setAccrProgress] = useState<string | null>(null);
-  const exportAccreditations = async () => {
-    const people = filteredCrew.filter((m) => m.status === "active");
+  const exportAccreditations = async (source: CrewMember[] = filteredCrew) => {
+    const people = source.filter((m) => m.status === "active");
     if (!people.length) { toastX.error("No hay personas de alta en la lista"); return; }
     setAccrProgress(`0/${people.length}`);
     try {
@@ -1019,10 +1042,114 @@ export default function CrewPage() {
     inactive: { c: "bg-slate-300",   l: "Inactivo",  t: "text-slate-500" },
   };
 
-  const exportCsv = () => {
+  // ── Acciones en bloque ──────────────────────────────────────────────────────
+  const picked = crew.filter((m) => selected.has(m.id));
+  const visibleIds = filteredCrew.map((m) => m.id);
+  const allVisiblePicked = visibleIds.length > 0 && visibleIds.every((x) => selected.has(x));
+  const somePicked = visibleIds.some((x) => selected.has(x));
+  const togglePick = (memberId: string, range: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const on = !prev.has(memberId);
+      const a = lastPicked.current ? visibleIds.indexOf(lastPicked.current) : -1;
+      const b = visibleIds.indexOf(memberId);
+      if (range && a >= 0 && b >= 0) {
+        for (const x of visibleIds.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? next.add(x) : next.delete(x);
+      } else on ? next.add(memberId) : next.delete(memberId);
+      return next;
+    });
+    lastPicked.current = memberId;
+  };
+  const togglePickAll = () => setSelected((prev) => {
+    const next = new Set(prev);
+    if (allVisiblePicked) visibleIds.forEach((x) => next.delete(x)); else visibleIds.forEach((x) => next.add(x));
+    return next;
+  });
+  const clearPicked = () => { setSelected(new Set()); lastPicked.current = null; };
+
+  const bulkStatus = async (status: CrewMember["status"]) => {
+    const list = picked.filter((m) => m.status !== status);
+    if (!list.length) return;
+    const batch = writeBatch(db);
+    for (const m of list) batch.update(doc(db, `projects/${id}/crew`, m.id), { status, updatedAt: Timestamp.now(), updatedBy: userId });
+    await batch.commit();
+    setCrew((c) => c.map((m) => (selected.has(m.id) ? { ...m, status } : m)));
+    toastX.success(`${list.length} ${list.length === 1 ? "persona" : "personas"}: ${STATUS_DOT[status].l.toLowerCase()}`);
+  };
+
+  const bulkDelete = () => {
+    const n = picked.length;
+    setConfirmDialog({
+      title: `Eliminar ${n} ${n === 1 ? "persona" : "personas"}`,
+      message: `Se eliminarán sus fichas y documentos asociados del equipo. Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar", danger: true,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        const batch = writeBatch(db);
+        for (const m of picked) batch.delete(doc(db, `projects/${id}/crew`, m.id));
+        await batch.commit();
+        clearPicked();
+        await loadData();
+        toastX.success(`${n} ${n === 1 ? "persona eliminada" : "personas eliminadas"}`);
+      },
+    });
+  };
+
+  const sendTargets = (resend: boolean) => picked.filter((m) => m.email && m.status !== "inactive" && (resend || !m.formSentAt));
+  const runBulkSend = async () => {
+    if (!bulkSend) return;
+    const targets = sendTargets(bulkSend.resend);
+    if (!targets.length) return;
+    let ok = 0;
+    try {
+      const fc = await getDoc(doc(db, `projects/${id}/teamConfig`, "formConfig")).catch(() => null);
+      const prod = await getDoc(doc(db, `projects/${id}/config`, "production")).catch(() => null);
+      const workingTitle = prod?.data()?.workingTitle || "";
+      const idToken = await auth.currentUser?.getIdToken();
+      for (const [i, m] of targets.entries()) {
+        setBulkSend((b) => (b ? { ...b, progress: `${i + 1}/${targets.length}` } : b));
+        try {
+          const pin = String(Math.floor(1000 + Math.random() * 9000));
+          const expires = new Date();
+          expires.setDate(expires.getDate() + (Number(fc?.data()?.linkDays) || 14));
+          const formRef = await addDoc(collection(db, "forms"), {
+            type: "crew_onboarding", pin, status: "pending", projectId: id, projectName: projectName || "",
+            crewMemberId: m.id, createdBy: userId, createdByName: userName,
+            createdAt: Timestamp.now(), expiresAt: Timestamp.fromDate(expires),
+            prefilled: {
+              firstName: m.firstName, lastName1: m.lastName1, lastName2: m.lastName2 || "", artisticName: m.artisticName || "",
+              email: m.email || "", phone: m.phone || "", role: m.role, department: m.department, section: m.section,
+            },
+          });
+          const res = await fetch("/api/send-invite", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              to: m.email, firstName: m.firstName || fullName(m), projectName: projectName || "la producción", workingTitle,
+              role: m.role || "", formUrl: `${window.location.origin}/form/${formRef.id}`, pin,
+              senderName: userName || "El equipo de producción", memberId: m.id,
+            }),
+          });
+          if (!res.ok) throw new Error(`send-invite ${res.status}`);
+          await updateDoc(doc(db, `projects/${id}/crew`, m.id), { formSentAt: Timestamp.now(), formSentBy: userId, formSentByName: userName });
+          await addDoc(collection(db, `projects/${id}/logs`), {
+            type: "form_created", actorName: userName || "Equipo", targetName: fullName(m), targetEmail: m.email || "", createdAt: Timestamp.now(),
+          }).catch(() => null);
+          ok++;
+        } catch (e) { console.error(e); }
+      }
+    } finally {
+      setBulkSend(null);
+      await loadData();
+      if (ok === targets.length) toastX.success(`${ok} ${ok === 1 ? "ficha enviada" : "fichas enviadas"}`);
+      else toastX.error(`Enviadas ${ok} de ${targets.length}. Revisa las que faltan.`);
+    }
+  };
+
+  const exportCsv = (source: CrewMember[] = filteredCrew) => {
     const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const head = ["Nº", "Nombre", "Nombre artístico", "Sección", "Departamento", "Cargo", "Personaje", "Teléfono", "Email", "Alta", "Baja aprox.", "Estado", "Documentos"];
-    const lines = filteredCrew.map((m) => [
+    const lines = source.map((m) => [
       m.crewNumber, fullName(m), m.artisticName, CREW_SECTIONS[m.section].label, m.department, m.role, m.character,
       m.phone, m.email, m.startDate, m.endDateApprox, STATUS_DOT[m.status].l, `${docsOf(m)}/${REQUIRED_DOC_COUNT}`,
     ].map(q).join(";"));
@@ -1120,7 +1247,10 @@ export default function CrewPage() {
             <table className="tbl w-full min-w-[760px] table-fixed border-collapse text-[13px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-[#FAFAFA] text-[11px] text-slate-500">
-                  <th scope="col" className="w-16 px-4 py-2 text-left font-medium">Nº</th>
+                  <th scope="col" className="w-10 py-2 pl-4">
+                    <PickBox checked={allVisiblePicked} mixed={!allVisiblePicked && somePicked} label="Seleccionar todos" onClick={togglePickAll} />
+                  </th>
+                  <th scope="col" className="w-14 px-2 py-2 text-left font-medium">Nº</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium">Nombre</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium">Cargo</th>
                   <th scope="col" className="hidden w-[22%] px-3 py-2 text-left font-medium xl:table-cell">Contacto</th>
@@ -1143,9 +1273,12 @@ export default function CrewPage() {
                       data-peek-row
                       onClick={() => setPeekId(peekId === member.id ? null : member.id)}
                       onDoubleClick={() => router.push(`/project/${id}/team/crew/${member.id}`)}
-                      className={`cursor-pointer border-b border-slate-100 last:border-0 ${peekId === member.id ? "bg-slate-100" : "hover:bg-[#FAFAFA]"} ${member.status === "inactive" ? "text-slate-400" : ""}`}
+                      className={`cursor-pointer border-b border-slate-100 last:border-0 ${peekId === member.id ? "bg-slate-100" : selected.has(member.id) ? "bg-[#2F52E0]/[0.05]" : "hover:bg-[#FAFAFA]"} ${member.status === "inactive" ? "text-slate-400" : ""}`}
                     >
-                      <td className="px-4 py-1.5 font-mono text-xs text-slate-400">{member.crewNumber}</td>
+                      <td className="py-1.5 pl-4" onClick={(e) => { e.stopPropagation(); togglePick(member.id, e.shiftKey); }} onDoubleClick={(e) => e.stopPropagation()}>
+                        <PickBox checked={selected.has(member.id)} label={`Seleccionar a ${fullName(member)}`} />
+                      </td>
+                      <td className="px-2 py-1.5 font-mono text-xs text-slate-400">{member.crewNumber}</td>
                       <td className="truncate px-3 py-1.5" title={fullName(member)}>
                         <span className={`font-medium ${member.status === "inactive" ? "text-slate-400" : "text-slate-900"}`}>{fullName(member)}</span>
                         {sub && <span className="ml-2 text-xs text-slate-400">{sub}</span>}
@@ -1202,6 +1335,59 @@ export default function CrewPage() {
           </div>
         )}
       </div>
+
+      {picked.length > 0 && <div aria-hidden className="h-16" />}
+      {picked.length > 0 && !peekId && (
+        <div className={`fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.35)] ${inter.className}`}>
+          <span className="whitespace-nowrap px-2.5 text-[13px] font-medium tabular-nums text-slate-900">{picked.length} {picked.length === 1 ? "seleccionada" : "seleccionadas"}</span>
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <Button size="sm" variant="ghost" onClick={() => setBulkSend({ resend: false, progress: null })}><Send size={13} /><span className="whitespace-nowrap">Enviar fichas</span></Button>
+          <Button size="sm" variant="ghost" onClick={() => void exportAccreditations(picked)}><span className="whitespace-nowrap">Acreditaciones</span></Button>
+          <Button size="sm" variant="ghost" onClick={() => exportCsv(picked)}>CSV</Button>
+          <Menu align="left" trigger={(toggle) => <Button size="sm" variant="ghost" onClick={toggle}><span className="whitespace-nowrap">Estado</span><ChevronDown size={13} className="opacity-60" /></Button>}>
+            {(close) => (["active", "pending", "inactive"] as const).map((k) => (
+              <MenuItem key={k} onClick={() => { close(); void bulkStatus(k); }}><span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[k].c}`} />{STATUS_DOT[k].l}</MenuItem>
+            ))}
+          </Menu>
+          <Button size="sm" variant="ghost" onClick={bulkDelete}><span className="text-red-600">Eliminar</span></Button>
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <IconButton label="Quitar selección (Esc)" onClick={clearPicked}><X size={15} /></IconButton>
+        </div>
+      )}
+
+      <Modal open={!!bulkSend} onClose={() => { if (!bulkSend?.progress) setBulkSend(null); }}
+        title="Enviar fichas de alta"
+        subtitle="Cada persona recibe por email su enlace y su clave"
+        footer={<>
+          <Button variant="ghost" onClick={() => setBulkSend(null)} disabled={!!bulkSend?.progress}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void runBulkSend()} disabled={!!bulkSend?.progress || !sendTargets(!!bulkSend?.resend).length}>
+            {bulkSend?.progress ? `Enviando ${bulkSend.progress}…` : `Enviar ${sendTargets(!!bulkSend?.resend).length}`}
+          </Button>
+        </>}>
+        {bulkSend && (() => {
+          const noMail = picked.filter((m) => !m.email);
+          const inactive = picked.filter((m) => m.email && m.status === "inactive");
+          const already = picked.filter((m) => m.email && m.status !== "inactive" && m.formSentAt);
+          const targets = sendTargets(bulkSend.resend);
+          return (
+            <div className="space-y-4 text-[13px]">
+              <div className="overflow-hidden rounded-md border border-slate-200">
+                <div className="flex justify-between border-b border-slate-100 px-3 py-2"><span className="text-slate-600">Se enviará a</span><span className="font-semibold tabular-nums">{targets.length}</span></div>
+                {already.length > 0 && <div className="flex justify-between border-b border-slate-100 px-3 py-2 last:border-0"><span className="text-slate-500">Ya la tienen enviada</span><span className="tabular-nums text-slate-500">{already.length}</span></div>}
+                {noMail.length > 0 && <div className="flex justify-between border-b border-slate-100 px-3 py-2 last:border-0"><span className="text-slate-500">Sin email, se omiten</span><span className="tabular-nums text-amber-700">{noMail.length}</span></div>}
+                {inactive.length > 0 && <div className="flex justify-between px-3 py-2"><span className="text-slate-500">Inactivas, se omiten</span><span className="tabular-nums text-slate-500">{inactive.length}</span></div>}
+              </div>
+              {already.length > 0 && (
+                <Checkbox checked={bulkSend.resend} onChange={(v) => setBulkSend({ ...bulkSend, resend: v })}
+                  label="Reenviar también a quienes ya la tienen" hint="Se genera un enlace y una clave nuevos" />
+              )}
+              {targets.length > 0 && (
+                <p className="text-xs leading-relaxed text-slate-500">{targets.slice(0, 8).map((m) => fullName(m)).join(", ")}{targets.length > 8 ? ` y ${targets.length - 8} más` : ""}</p>
+              )}
+            </div>
+          );
+        })()}
+      </Modal>
 
       {(() => {
         const idx = filteredCrew.findIndex((m) => m.id === peekId);
