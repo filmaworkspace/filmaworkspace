@@ -6,6 +6,7 @@
 // contenido para verificar que el documento no se ha alterado.
 
 import jsPDF from "jspdf";
+import { drawVerifyStamp } from "@/lib/verify/stamp";
 
 type RGB = [number, number, number];
 const INK: RGB = [15, 23, 42];
@@ -148,6 +149,8 @@ export interface ProjectDocSpec {
   generatedAt: Date;
   generatedBy: string;
   fingerprint: string;
+  /** Número de control (lib/verify): código de barras al pie de cada página. */
+  verifyCode?: string;
 }
 
 const fmtStamp = (d: Date) =>
@@ -417,12 +420,19 @@ export function buildProjectDoc(spec: ProjectDocSpec): jsPDF {
     }
     if (spec.project.legal) { set(6.3, FAINT); pdf.text(pdf.splitTextToSize(spec.project.legal, W - 2 * M)[0], M, H - 21); }
     pdf.setDrawColor(...LINE); pdf.setLineWidth(0.2); pdf.line(M, H - 18, W - M, H - 18);
+    const stampW = 36;
+    const leftW = spec.verifyCode ? W - 2 * M - stampW - 8 : W - 2 * M - 20;
     set(6.8, MUTED);
-    pdf.text(`${spec.number}${spec.version ? ` · ${spec.version}` : ""}  ·  Generado el ${fmtStamp(spec.generatedAt)} por ${spec.generatedBy}`, M, H - 13.5);
+    pdf.text(pdf.splitTextToSize(`${spec.number}${spec.version ? ` · ${spec.version}` : ""}  ·  Generado el ${fmtStamp(spec.generatedAt)} por ${spec.generatedBy}`, leftW)[0], M, H - 13.5);
     pdf.setFont("courier", "normal"); pdf.setFontSize(6.3); pdf.setTextColor(...FAINT);
     pdf.text(`SHA-256 ${spec.fingerprint.slice(0, 32)}…`, M, H - 9.5);
-    set(6.8, MUTED); pdf.text(`${i} / ${pages}`, W - M, H - 13.5, { align: "right" });
-    set(6.3, FAINT); pdf.text("Filma Workspace", W - M, H - 9.5, { align: "right" });
+    if (spec.verifyCode) {
+      set(6.8, MUTED); pdf.text(`Página ${i} de ${pages}`, M, H - 5.8);
+      drawVerifyStamp(pdf, spec.verifyCode, W - M - stampW, H - 16.2, stampW);
+    } else {
+      set(6.8, MUTED); pdf.text(`${i} / ${pages}`, W - M, H - 13.5, { align: "right" });
+      set(6.3, FAINT); pdf.text("Filma Workspace", W - M, H - 9.5, { align: "right" });
+    }
   }
   return pdf;
 }

@@ -14,6 +14,8 @@ import { fillText, textOf } from "@/lib/emails/texts";
 
 import { signRequestHtml, signRequestText, signCompletedHtml, signCompletedText } from "@/lib/emails/sign";
 import { buildSignedPdf, signedFileName } from "@/lib/sign/render";
+import { newVerifyCode } from "@/lib/verify/code";
+import { registerSignDoc } from "@/lib/server/verify";
 import { plain, stableJson } from "@/lib/sign/hash";
 import { SIGN_DOC_TYPES, type SignDocType } from "@/lib/sign/types";
 import type { PublicSignRequest, SignEvent, SignKind, SignParty, SignPayload, SignRequest, SignSignature } from "@/lib/sign/types";
@@ -79,6 +81,7 @@ export async function createSignRequest(input: CreateInput, meta: { ip: string; 
   ];
   const ref = db.collection(COL).doc();
   const docHash = sha256(stableJson(payload));
+  const verifyCode = newVerifyCode();
   const events: SignEvent[] = [
     { at: now, type: "created", by: input.issuer.name, ip: meta.ip, userAgent: meta.userAgent },
     { at: now, type: "signed", party: "issuer", ip: meta.ip, userAgent: meta.userAgent },
@@ -88,10 +91,12 @@ export async function createSignRequest(input: CreateInput, meta: { ip: string; 
     message: (input.message || "").slice(0, 2000), events, createdAt: now, createdBy: input.createdBy,
     docType: input.kind === "document" ? (payload as { docType?: SignDocType | null }).docType || "other" : null,
     producerId: input.billTo?.producerId || null, projectId: input.billTo?.projectId || null, projectName: input.billTo?.projectName || null,
-    expiresAt: now + (input.expiresInDays || 30) * DAY, completedAt: null,
+    expiresAt: now + (input.expiresInDays || 30) * DAY, completedAt: null, verifyCode,
     tokenHashes: { signer: sha256(token) }, tokenIndex: [sha256(token)],
   };
   await ref.set(data);
+  await registerSignDoc(verifyCode, ref.id, { title, reference, projectName: data.projectName || null, issuerName: input.issuer.name })
+    .catch((e) => console.error("[sign] registro de verificación", e));
   if (refPath) await db.doc(refPath).update({ signRequestId: ref.id, signStatus: "pending", updatedAt: FieldValue.serverTimestamp() });
 
   const url = `${APP_URL}/sign/${token}`;

@@ -120,7 +120,7 @@ async function downloadResguardo(formDoc: FormDoc, responseData: any, formId: st
   const ref = formId.slice(0, 8).toUpperCase();
   const now = new Date();
   const r = responseData || {};
-  const base = { db: null, projectId: formDoc.projectId, fallback: { name: formDoc.projectName || "Proyecto" } };
+  const base = { db: null, projectId: formDoc.projectId, fallback: { name: formDoc.projectName || "Proyecto" }, verify: { kind: "form" as const, formId } };
   const sent: [string, string] = ["Enviado", now.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })];
 
   if (formDoc.type === "crew_onboarding") {

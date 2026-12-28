@@ -4,6 +4,9 @@
 // la franja del tipo de documento, el pie con la huella y Filma al pie.
 
 import type { Firestore } from "firebase/firestore";
+import { newVerifyCode } from "@/lib/verify/code";
+import { hubSummary, registerPdf } from "@/lib/verify/register";
+import type { VerifyContext } from "@/lib/verify/types";
 import { buildProjectDoc, contentFingerprint, renderProjectBand, type DocProject, type ProjectDocSpec } from "./projectPdf";
 import { loadHubProject, type HubProject } from "./hub";
 
@@ -22,11 +25,17 @@ export async function exportProject(db: Firestore | null, projectId: string, ori
 }
 
 /** Genera el PDF y lo descarga. */
-export async function downloadProjectDoc(opts: { db: Firestore | null; projectId: string; user: string; fileName: string; spec: ExportSpec; fallback?: Partial<HubProject> }) {
+export async function downloadProjectDoc(opts: { db: Firestore | null; projectId: string; user: string; fileName: string; spec: ExportSpec; fallback?: Partial<HubProject>; verify?: VerifyContext }) {
   const project = await exportProject(opts.db, opts.projectId, opts.spec.orientation || "p", opts.fallback);
   const fingerprint = await contentFingerprint({ projectId: opts.projectId, spec: opts.spec });
-  const pdf = buildProjectDoc({ ...opts.spec, project, generatedAt: new Date(), generatedBy: opts.user || "—", fingerprint });
-  const url = URL.createObjectURL(pdf.output("blob"));
+  const verifyCode = newVerifyCode();
+  const pdf = buildProjectDoc({ ...opts.spec, project, generatedAt: new Date(), generatedBy: opts.user || "—", fingerprint, verifyCode });
+  const bytes = pdf.output("arraybuffer");
+  await registerPdf(bytes, opts.verify || { kind: "project", projectId: opts.projectId }, {
+    code: verifyCode, docKind: opts.spec.docType, title: opts.spec.docLabel, number: opts.spec.number, version: opts.spec.version,
+    pages: pdf.getNumberOfPages(), summary: hubSummary(opts.spec),
+  });
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = safeFile(opts.fileName);

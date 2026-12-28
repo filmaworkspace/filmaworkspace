@@ -8,6 +8,8 @@
 //     su certificado de auditoría (tal cual se firmó).
 
 import { collection, getDocs, type Firestore } from "firebase/firestore";
+import { newVerifyCode } from "@/lib/verify/code";
+import { hubSummary, registerPdf } from "@/lib/verify/register";
 import { buildProjectDoc, contentFingerprint, DOC_TYPES, type DocTypeKey } from "./projectPdf";
 import { appendOriginals, type Original } from "./attach";
 import { hubDocProject, loadHubProject, type HubProject } from "./hub";
@@ -101,11 +103,13 @@ export async function renderTeamItem(item: TeamHubItem, project: HubProject, pro
   const m = item.crew || {};
   const docs = (m.documents || {}) as Record<string, string>;
   const fingerprint = await contentFingerprint({ id: item.id, crew: { n: m.crewNumber, name: item.title, role: m.role, dept: m.department }, docs });
-  const cover = buildProjectDoc({
-    project: await hubDocProject(project, projectId),
+  const verifyCode = newVerifyCode();
+  const meta: [string, string][] = [["Puesto", m.role || "—"], ["Departamento", m.department || "—"], ["Inicio", m.startDate || "—"], ["Fin aprox.", m.endDateApprox || "—"]];
+  const coverPdf = buildProjectDoc({
+    project: await hubDocProject(project, projectId), verifyCode,
     docLabel: DOC_TYPES.crew.label, docType: "crew", number: item.number,
     status: { label: item.status, tone: item.status === "Activo" ? "ok" : item.status === "Baja" ? "none" : "warn" },
-    meta: [["Puesto", m.role || "—"], ["Departamento", m.department || "—"], ["Inicio", m.startDate || "—"], ["Fin aprox.", m.endDateApprox || "—"]],
+    meta,
     party: { title: "Persona", name: item.title, lines: [m.artisticName && m.artisticName !== item.title ? `«${m.artisticName}»` : "", m.email || "", m.phone || "", m.company || ""].filter(Boolean) },
     table: {
       columns: [{ label: "Documento", width: 120 }, { label: "Estado", width: 54, align: "right" }],
@@ -113,8 +117,12 @@ export async function renderTeamItem(item: TeamHubItem, project: HubProject, pro
     },
     versions: [{ version: "V01", at: item.date || new Date(), by: m.createdByName || "—", change: "Ficha y documentos del crew" }],
     generatedAt: new Date(), generatedBy: user, fingerprint,
-  }).output("arraybuffer");
-  const { bytes, missing } = await appendOriginals(cover, item.originals, `${item.number} · ${project.name}`);
+  });
+  const { bytes, missing } = await appendOriginals(coverPdf.output("arraybuffer"), item.originals, `${item.number} · ${project.name}`);
+  await registerPdf(bytes, { kind: "project", projectId }, {
+    code: verifyCode, docKind: "crew", title: DOC_TYPES.crew.label, number: item.number, pages: coverPdf.getNumberOfPages(),
+    summary: hubSummary({ meta, party: { title: "Persona", name: item.title } }),
+  });
   return { bytes, missing, fingerprint };
 }
 

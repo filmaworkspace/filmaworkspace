@@ -12,6 +12,8 @@
 import { collection, doc, getDoc, getDocs, type Firestore } from "firebase/firestore";
 import { getScopedDocs, type DocScope } from "@/lib/accountingScope";
 import { appendOriginals, type Original } from "./attach";
+import { newVerifyCode } from "@/lib/verify/code";
+import { hubSummary, registerPdf } from "@/lib/verify/register";
 import {
   buildProjectDoc, contentFingerprint, DOC_TYPES, hubFileName, hubNumber, INVOICE_CODE, renderProjectBand,
   type DocApproval, type DocProject, type DocTypeKey, type ProjectDocSpec,
@@ -411,8 +413,13 @@ export async function renderHubItem(item: HubItem, project: HubProject, projectI
   const body = await item.spec();
   const proj: DocProject = { name: project.name, code: project.code, producer: project.producer, phase: project.phase, seed: projectId, band: bandCache.get(key)!, legal: project.legal };
   const fingerprint = await contentFingerprint({ id: item.id, body, originals: item.originals.map((o) => o.url) });
-  const cover = buildProjectDoc({ ...body, project: proj, generatedAt: new Date(), generatedBy: user, fingerprint }).output("arraybuffer");
-  const { bytes, missing } = await appendOriginals(cover, item.originals, `${item.number} · ${project.name}`, { voided: !!item.voided, watermark: item.watermark });
+  const verifyCode = newVerifyCode();
+  const coverPdf = buildProjectDoc({ ...body, project: proj, generatedAt: new Date(), generatedBy: user, fingerprint, verifyCode });
+  const { bytes, missing } = await appendOriginals(coverPdf.output("arraybuffer"), item.originals, `${item.number} · ${project.name}`, { voided: !!item.voided, watermark: item.watermark });
+  await registerPdf(bytes, { kind: "project", projectId }, {
+    code: verifyCode, docKind: body.docType, title: body.docLabel, number: body.number, version: body.version,
+    pages: coverPdf.getNumberOfPages(), summary: hubSummary(body),
+  });
   return { bytes, missing, fingerprint };
 }
 

@@ -4,6 +4,7 @@
 // certificado (partes, firmas, huella SHA-256 y registro de auditoría).
 
 import jsPDF from "jspdf";
+import { drawVerifyStamp } from "@/lib/verify/stamp";
 import { quoteView, buildDocPdf, type DocView } from "@/lib/billingPdf";
 import type { BillingQuote, BillingSettings } from "@/lib/billing";
 import { docTypeLabel, EVENT_LABEL, fmtDateTime, type SignParty, type SignRequest } from "./types";
@@ -109,7 +110,7 @@ function certificatePage(pdf: jsPDF, r: SignDoc) {
   y += 2;
   set(7.5, FAINT, "bold"); pdf.text("REGISTRO DE AUDITORÍA", M, y); y += 5;
   for (const e of r.events) {
-    if (y > 278) { pdf.addPage(); y = 24; }
+    if (y > 272) { pdf.addPage(); y = 24; }
     const who = r.parties.find((p) => p.id === e.party)?.name || e.by || "";
     set(8, TEXT);
     pdf.text(fmtDateTime(e.at), M, y);
@@ -118,6 +119,7 @@ function certificatePage(pdf: jsPDF, r: SignDoc) {
     y += 5;
   }
   y += 4;
+  if (y > 262) { pdf.addPage(); y = 24; }
   set(7, MUTED);
   pdf.text(pdf.splitTextToSize("Firma electrónica simple (art. 3 del Reglamento eIDAS). La huella SHA-256 identifica el contenido exacto que se firmó; cualquier cambio en el documento la altera. Fechas en hora peninsular española.", W - 2 * M), M, Math.min(y, 285));
 }
@@ -125,8 +127,21 @@ function certificatePage(pdf: jsPDF, r: SignDoc) {
 /** PDF completo: documento con las firmas + certificado. */
 export async function buildSignedPdf(r: SignDoc, opts: { header?: string | null } = {}): Promise<jsPDF> {
   const v = signQuoteView(r);
-  const pdf = v ? await buildDocPdf(v, opts) : await textDocPdf(r, opts.header);
+  const code = r.verifyCode || null;
+  const pdf = v ? await buildDocPdf(v, { ...opts, verifyCode: code }) : await textDocPdf(r, opts.header);
+  const stamped = v ? pdf.getNumberOfPages() : 0;
   certificatePage(pdf, r);
+  if (code) {
+    // Pie con el número de control en las páginas que no lo llevan ya.
+    const pages = pdf.getNumberOfPages();
+    for (let i = stamped + 1; i <= pages; i++) {
+      pdf.setPage(i);
+      pdf.setDrawColor(226, 229, 235); pdf.setLineWidth(0.2); pdf.line(18, 280, 192, 280);
+      pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(148, 152, 165);
+      pdf.text(`${r.reference || "Filma Sign"} · Página ${i} de ${pages}`, 18, 285);
+      drawVerifyStamp(pdf, code, 192 - 34, 282.3, 34);
+    }
+  }
   return pdf;
 }
 

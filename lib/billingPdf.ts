@@ -5,6 +5,7 @@
 // que pintan igual el PDF y la vista previa en pantalla.
 
 import jsPDF from "jspdf";
+import { drawVerifyStamp } from "@/lib/verify/stamp";
 import {
   BillingInvoice, BillingLine, BillingParty, BillingQuote, BillingSettings, eur, fmtDay, invoiceMonths, invoiceTotals, isService, lineTotal, monthName, monthsLabel,
   partyLines, phaseMonthlyBase, quoteGrandTotal, signUsagePrices,
@@ -118,7 +119,7 @@ async function headerImage(): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function buildDocPdf(v: DocView, opts: { header?: string | null } = {}): Promise<jsPDF> {
+export async function buildDocPdf(v: DocView, opts: { header?: string | null; verifyCode?: string | null } = {}): Promise<jsPDF> {
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210, M = 18, BOTTOM = 272;
   const set = (size: number, color: RGB, style: "normal" | "bold" = "normal") => { pdf.setFont("helvetica", style); pdf.setFontSize(size); pdf.setTextColor(...color); };
@@ -252,8 +253,15 @@ export async function buildDocPdf(v: DocView, opts: { header?: string | null } =
     pdf.setDrawColor(...LINE); pdf.setLineWidth(0.2); pdf.line(M, 280, W - M, 280);
     set(7.5, FAINT);
     const legal = [v.issuer.name, v.issuer.taxId && `NIF ${v.issuer.taxId}`, partyLines(v.issuer).join(", ")].filter(Boolean).join(" · ");
-    pdf.text(pdf.splitTextToSize(v.issuer.footer || legal, 150), M, 285);
-    pdf.text(`${v.number || "Borrador"} · ${i}/${pages}`, W - M, 285, { align: "right" });
+    if (opts.verifyCode) {
+      const lines = pdf.splitTextToSize(v.issuer.footer || legal, 124).slice(0, 2);
+      pdf.text(lines, M, 284.5);
+      pdf.text(`${v.number || "Borrador"} · Página ${i} de ${pages}`, M, 284.5 + lines.length * 3.3 + 0.8);
+      drawVerifyStamp(pdf, opts.verifyCode, W - M - 34, 282.3, 34);
+    } else {
+      pdf.text(pdf.splitTextToSize(v.issuer.footer || legal, 150), M, 285);
+      pdf.text(`${v.number || "Borrador"} · ${i}/${pages}`, W - M, 285, { align: "right" });
+    }
   }
   return pdf;
 }
@@ -261,12 +269,30 @@ export async function buildDocPdf(v: DocView, opts: { header?: string | null } =
 export const docFileName = (v: DocView) =>
   `${v.number || "borrador"}_${(v.client.name || "cliente").replace(/[^a-zA-Z0-9]+/g, "_")}.pdf`;
 
+/** PDF de Filma con su número de control ya registrado. */
+async function verifiedDocPdf(v: DocView) {
+  const { newVerifyCode } = await import("@/lib/verify/code");
+  const { registerPdf } = await import("@/lib/verify/register");
+  const code = newVerifyCode();
+  const pdf = await buildDocPdf(v, { verifyCode: code });
+  const bytes = pdf.output("arraybuffer");
+  const kind = /presupuesto/i.test(v.title) ? "filmaQuote" : "filmaInvoice";
+  await registerPdf(bytes, { kind: "filma" }, {
+    code, docKind: kind, title: v.title, number: v.number || "", pages: pdf.getNumberOfPages(),
+    summary: [["Cliente", v.client.name || "—"], ...v.meta.filter(([, x]) => x).slice(0, 3),
+      [v.totalLabel || "Total", `${v.totals.totalAmount.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`]],
+  });
+  return { pdf, bytes };
+}
+
 export async function downloadDocPdf(v: DocView) {
-  const pdf = await buildDocPdf(v);
-  pdf.save(docFileName(v));
+  const { bytes } = await verifiedDocPdf(v);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const a = document.createElement("a"); a.href = url; a.download = docFileName(v); document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 export async function docPdfBase64(v: DocView) {
-  const pdf = await buildDocPdf(v);
+  const { pdf } = await verifiedDocPdf(v);
   return pdf.output("datauristring").split(",")[1];
 }

@@ -90,6 +90,8 @@ export interface SignRequest {
   createdBy: string;
   expiresAt: number;
   completedAt?: number | null;
+  /** Número de control impreso al pie (lib/verify): se comprueba en /verificar. */
+  verifyCode?: string | null;
 }
 
 export type SignPayload =

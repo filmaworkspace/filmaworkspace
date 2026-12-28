@@ -36,6 +36,7 @@ export default function ClientLayout({
     pathname?.startsWith("/acreditacion/") ||
     pathname?.startsWith("/sign/") ||
     pathname?.startsWith("/orden/") ||
+    pathname?.startsWith("/verificar") ||
     pathname?.startsWith("/demo/") ||
     pathname?.startsWith("/guias") ||
     pathname?.startsWith("/slate") ||
