@@ -15,13 +15,14 @@ import { FeatureFlags, fetchFeatureFlags } from "@/lib/featureFlags";
 import { Button, Checkbox, EmptyState, Field, IconButton, Input, Modal, Page, PageHeader, PageLoading, Select, Textarea, useToast } from "@/components/ds";
 import SearchBar, { SearchField } from "@/components/SearchBar";
 import { useAdminData } from "@/components/admin/AdminData";
+import FactoryReset from "@/components/admin/FactoryReset";
 import { adminFetch, Dot, downloadCsv, fmtDate, Pills, RowBar, timeAgo, Tone } from "@/components/admin/ui";
 
-type Tab = "status" | "errors" | "security" | "audit" | "cron" | "flags" | "maintenance" | "digest";
+type Tab = "status" | "errors" | "security" | "audit" | "cron" | "flags" | "maintenance" | "digest" | "reset";
 const TABS: { value: Tab; label: string }[] = [
   { value: "status", label: "Estado" }, { value: "errors", label: "Errores" }, { value: "security", label: "Seguridad" },
   { value: "audit", label: "Auditoría" }, { value: "cron", label: "Cron" }, { value: "flags", label: "Flags" },
-  { value: "maintenance", label: "Mantenimiento" }, { value: "digest", label: "Resumen diario" },
+  { value: "maintenance", label: "Mantenimiento" }, { value: "digest", label: "Resumen diario" }, { value: "reset", label: "Restablecer" },
 ];
 
 const AUDIT_LABEL: Record<string, string> = {
@@ -310,6 +311,8 @@ function SystemInner() {
           </div>
         </div>
       )}
+
+      {tab === "reset" && <FactoryReset />}
 
       {/* Mantenimiento */}
       {tab === "maintenance" && (

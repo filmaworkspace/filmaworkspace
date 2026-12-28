@@ -8,6 +8,7 @@ import { clientIp } from "@/lib/rate-limit";
 
 export type SecurityEventType =
   | "rate_limited"
+  | "factory_reset_armed"
   | "pin_failed"
   | "access_denied"
   | "impersonation_start"
