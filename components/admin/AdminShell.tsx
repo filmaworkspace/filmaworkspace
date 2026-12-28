@@ -12,7 +12,7 @@ import { collection, getCountFromServer, query, where } from "firebase/firestore
 import {
   Activity, AlertOctagon, ArrowLeft, FileSignature, BarChart3, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Clock, Database, Flag,
   HeadphonesIcon, Home, Keyboard, LayoutDashboard, Mail, Megaphone, Newspaper, Receipt, ScrollText, Search, ShieldAlert, Users, Wrench, X, Compass,
-  FilePlus2, FileSpreadsheet, History, Layers, Zap } from "lucide-react";
+  FilePlus2, FileSpreadsheet, History, Layers, Zap, RotateCcw } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { inter } from "@/lib/fonts";
 import { useUser } from "@/contexts/UserContext";
@@ -132,6 +132,7 @@ export default function AdminShell({ children, isAdmin, onSearch }: { children: 
       { href: "/admindashboard/system?tab=maintenance", label: "Mantenimiento", icon: Wrench, badge: maintenance.enabled ? 1 : 0, badgeTone: "warn" },
       { href: "/admindashboard/system?tab=digest", label: "Resumen diario", icon: Newspaper },
       { href: "/admindashboard/data", label: "Datos", icon: Database, key: "d" },
+      ...(level === "superadmin" ? [{ href: "/admindashboard/system?tab=reset", label: "Restablecer", icon: RotateCcw }] : []),
     ] },
   ] : [
     { label: "Soporte", items: [
