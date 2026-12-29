@@ -31,7 +31,7 @@ import {
   Filter,
   LayoutGrid,
   Receipt,
-  Rows2,
+  List,
   Search,
   Settings,
   Users,
@@ -121,14 +121,14 @@ export default function Dashboard() {
   const [selectedPhase, setSelectedPhase] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"recent" | "name" | "phase">("recent");
   const [view, setView] = useState<"active" | "archived">("active");
-  const [compact, setCompact] = useState(false);
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [showPhaseDropdown, setShowPhaseDropdown] = useState(false);
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const phaseDropdownRef = useRef<HTMLDivElement>(null);
 
-  // La vista compacta se recuerda en este navegador.
-  useEffect(() => { setCompact(localStorage.getItem("fw:dashboard:compact") === "1"); }, []);
-  const toggleCompact = () => setCompact((c) => { localStorage.setItem("fw:dashboard:compact", c ? "0" : "1"); return !c; });
+  // Tarjetas o listado: se recuerda en este navegador.
+  useEffect(() => { if (localStorage.getItem("fw:dashboard:layout") === "list") setLayout("list"); }, []);
+  const toggleLayout = () => setLayout((l) => { const next = l === "grid" ? "list" : "grid"; localStorage.setItem("fw:dashboard:layout", next); return next; });
 
   const userId = user?.uid || null;
   const userEmail = user?.email || "";
@@ -368,7 +368,7 @@ export default function Dashboard() {
           editable={hasConfig}
           onChange={(cover) => updateProjectCover(project.id, cover)}
           onError={(msg) => appToast.error(msg)}
-          className={`${compact ? "aspect-[16/5]" : "aspect-[16/7]"} ${archived ? "grayscale" : ""}`}
+          className={`aspect-[16/7] ${archived ? "grayscale" : ""}`}
         >
           <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
           <div className="absolute left-3 top-3 flex gap-1.5">
@@ -433,6 +433,64 @@ export default function Dashboard() {
     );
   };
 
+  // Listado: la misma información que la tarjeta, en una fila.
+  const renderProjectRow = (project: Project, archived = false) => {
+    const hasConfig = project.permissions.config;
+    const hasAccounting = project.permissions.accounting && project.modules?.accounting !== false;
+    const hasTeam = project.permissions.team && project.modules?.team !== false;
+    const daysUntilClose = archived ? null : getDaysUntilClose(project.closingAt);
+    const pending = archived ? 0 : pendingBy[project.id] || 0;
+
+    return (
+      <div key={project.id} className={`group flex flex-wrap items-center gap-4 px-4 py-3 transition-colors hover:bg-[#FAFAFB] sm:flex-nowrap ${archived ? "opacity-75 hover:opacity-100" : ""}`}>
+        <Link href={`/project/${project.id}`} aria-hidden tabIndex={-1}
+          className={`relative h-12 w-[84px] flex-shrink-0 overflow-hidden rounded-lg bg-cover bg-center ${archived ? "grayscale" : ""}`}
+          style={{ backgroundImage: project.coverUrl ? `url(${JSON.stringify(project.coverUrl)})` : coverGradient(project.id) }}>
+          {pending > 0 && (
+            <span className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-white/70">{pending}</span>
+          )}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link href={`/project/${project.id}`} className="block truncate text-[15px] font-semibold text-slate-900 hover:underline">{project.name}</Link>
+          {project.producerNames && project.producerNames.length > 0 && (
+            <p className="truncate text-xs text-slate-500">{project.producerNames.join(", ")}</p>
+          )}
+        </div>
+        <div className="hidden w-[150px] flex-shrink-0 items-center justify-end gap-1.5 overflow-hidden md:flex">
+          {[project.role, project.position].filter(Boolean).map((label) => (
+            <span key={label} className="rounded-md bg-[#F4F4F5] px-2 py-0.5 text-[11px] text-slate-600">{label}</span>
+          ))}
+        </div>
+        <div className="flex w-[250px] flex-shrink-0 items-center gap-1.5 whitespace-nowrap">
+          <span className="rounded-md bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-medium text-slate-700">{archived ? "Archivado" : project.phase}</span>
+          {daysUntilClose !== null && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-red-500/90 px-2 py-0.5 text-[11px] font-medium text-white"><Clock size={11} /> Cierra en {daysUntilClose} d</span>
+          )}
+        </div>
+        <div className="flex flex-shrink-0 items-center gap-2">
+          {/* Huecos fijos para que los botones queden en columna entre filas */}
+          <span className="w-[136px]">
+            {hasAccounting && (
+              <Link href={`/project/${project.id}/accounting`} className={softButton}><Receipt size={14} style={{ color: "#2F52E0" }} /> Contabilidad</Link>
+            )}
+          </span>
+          <span className="w-[100px]">
+            {hasTeam && (
+              <Link href={`/project/${project.id}/team`} className={softButton}><Users size={14} style={{ color: "#6BA319" }} /> Equipo</Link>
+            )}
+          </span>
+          <span className="flex h-8 w-8 items-center justify-center">
+            {hasConfig && (
+              <Link href={`/project/${project.id}/config`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900" title="Configuración">
+                <Settings size={15} />
+              </Link>
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   if (loading || userLoading) {
     // Mientras llegan los datos: la misma página con tarjetas en gris claro.
     return (
@@ -477,8 +535,8 @@ export default function Dashboard() {
               className={`flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-medium transition-colors ${view === "active" ? "text-slate-900" : "text-slate-400 hover:text-slate-900"}`}>
               <LayoutGrid size={16} strokeWidth={1.8} /> Todos los proyectos
             </button>
-            <button onClick={toggleCompact} className={toolButton(compact)} title={compact ? "Vista normal" : "Vista compacta"} aria-pressed={compact} aria-label="Vista compacta">
-              <Rows2 size={17} strokeWidth={1.8} />
+            <button onClick={toggleLayout} className={toolButton(false)} title={layout === "grid" ? "Ver como listado" : "Ver como tarjetas"} aria-label={layout === "grid" ? "Ver como listado" : "Ver como tarjetas"}>
+              {layout === "grid" ? <List size={17} strokeWidth={1.8} /> : <LayoutGrid size={16} strokeWidth={1.8} />}
             </button>
             {archivedProjects.length > 0 && (
               <button onClick={() => setView(view === "archived" ? "active" : "archived")} className={toolButton(view === "archived")}
@@ -584,9 +642,15 @@ export default function Dashboard() {
           ) : (
             <>
               {view === "archived" && <p className="mb-3 text-[13px] text-slate-500">Archivados</p>}
-              <div className={compact ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-4 min-[1280px]:grid-cols-5 min-[1680px]:grid-cols-6" : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3 min-[1280px]:grid-cols-4 min-[1680px]:grid-cols-5"}>
-                {filteredProjects.map((project) => renderProjectCard(project, view === "archived"))}
-              </div>
+              {layout === "list" ? (
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                  {filteredProjects.map((project) => renderProjectRow(project, view === "archived"))}
+                </div>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 min-[1280px]:grid-cols-4 min-[1680px]:grid-cols-5">
+                  {filteredProjects.map((project) => renderProjectCard(project, view === "archived"))}
+                </div>
+              )}
             </>
           )
         )}
