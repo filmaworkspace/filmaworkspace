@@ -5,7 +5,6 @@ import { toast as appToast } from "@/lib/toast";
 // ─── Framework ────────────────────────────────────────────────────────────────
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { inter } from "@/lib/fonts";
 import WelcomeScreen from "@/components/dashboard/WelcomeScreen";
 
@@ -28,19 +27,32 @@ import {
 import {
   Archive,
   Check,
+  Clock,
   Filter,
   LayoutGrid,
-  MoreHorizontal,
+  Receipt,
   Rows2,
   Search,
+  Settings,
+  Users,
   X as XIcon,
 } from "lucide-react";
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 import { useUser } from "@/contexts/UserContext";
-import { Menu, MenuItem } from "@/components/ds";
+import ProjectCover from "@/components/ProjectCover";
+import { loadMyPending } from "@/lib/myPending";
+import { coverGradient } from "@/lib/projectCover";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
+
+const phaseColors: Record<string, { bg: string; border: string; text: string; dot: string }> = {
+  Desarrollo: { bg: "bg-sky-50", border: "border-sky-200", text: "text-sky-700", dot: "bg-sky-500" },
+  Preproducción: { bg: "bg-amber-50", border: "border-amber-200", text: "text-amber-700", dot: "bg-amber-500" },
+  Rodaje: { bg: "bg-indigo-50", border: "border-indigo-200", text: "text-indigo-700", dot: "bg-indigo-500" },
+  Postproducción: { bg: "bg-purple-50", border: "border-purple-200", text: "text-purple-700", dot: "bg-purple-500" },
+  Finalizado: { bg: "bg-emerald-50", border: "border-emerald-200", text: "text-emerald-700", dot: "bg-emerald-500" },
+};
 
 const PHASE_OPTIONS = [
   { value: "all", label: "Todas las fases" },
@@ -50,12 +62,6 @@ const PHASE_OPTIONS = [
   { value: "Postproducción", label: "Postproducción" },
   { value: "Finalizado", label: "Finalizado" },
 ];
-
-// Degradado propio de cada entorno, al pasar el ratón por su acceso.
-const MODULE_HOVER = {
-  accounting: "hover:text-white hover:bg-[linear-gradient(110deg,#2F52E0_0%,#5A55F0_55%,#7B61FF_100%)] hover:shadow-[0_6px_16px_-8px_rgba(76,80,240,.7)] focus-visible:text-white focus-visible:bg-[linear-gradient(110deg,#2F52E0_0%,#5A55F0_55%,#7B61FF_100%)]",
-  team: "hover:text-white hover:bg-[linear-gradient(110deg,#4E7E0F_0%,#6BA319_60%,#86B83A_100%)] hover:shadow-[0_6px_16px_-8px_rgba(90,140,25,.7)] focus-visible:text-white focus-visible:bg-[linear-gradient(110deg,#4E7E0F_0%,#6BA319_60%,#86B83A_100%)]",
-} as const;
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recientes" },
@@ -119,7 +125,6 @@ export default function Dashboard() {
   const [showPhaseDropdown, setShowPhaseDropdown] = useState(false);
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const phaseDropdownRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
 
   // La vista compacta se recuerda en este navegador.
   useEffect(() => { setCompact(localStorage.getItem("fw:dashboard:compact") === "1"); }, []);
@@ -202,6 +207,7 @@ export default function Dashboard() {
 
         projectsData.sort((a, b) => (b.addedAt?.toMillis() || 0) - (a.addedAt?.toMillis() || 0));
         setProjects(projectsData);
+        setFilteredProjects(projectsData.filter((p) => !p.archived));
 
         const invitationsRef = collection(db, "invitations");
         const q = query(invitationsRef, where("invitedEmail", "==", userEmail), where("status", "==", "pending"));
@@ -236,7 +242,7 @@ export default function Dashboard() {
   }, [userId, userEmail, reloadTrigger]);
 
   useEffect(() => {
-    let filtered = projects.filter((p) => (view === "archived" ? !!p.archived : !p.archived));
+    let filtered = [...projects].filter((p) => (view === "archived" ? p.archived : !p.archived));
     if (searchTerm) {
       filtered = filtered.filter(
         (p) =>
@@ -312,86 +318,144 @@ export default function Dashboard() {
     return diffDays > 0 ? diffDays : 0;
   };
 
+  const updateProjectCover = (projectId: string, cover: { url: string | null; path: string | null }) => {
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, coverUrl: cover.url, coverPath: cover.path } : p)));
+  };
 
+  // ── Estilos comunes (mismos que las pantallas de acceso) ──────────────────
   const toolButton = (on: boolean) =>
     `relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${on ? "text-slate-900" : "text-slate-400 hover:text-slate-900"}`;
+  const softButton = "flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F1F1F3] px-3 text-[13px] font-medium text-slate-900 transition-colors hover:bg-[#E8E8EB] disabled:opacity-60";
+  const glassPill = "inline-flex h-6 items-center gap-1 rounded-md border border-white/25 bg-black/25 px-2 text-[11px] font-medium text-white backdrop-blur-md";
 
-  const renderRow = (project: Project) => {
-    const archived = !!project.archived;
+  // Cosas pendientes de ti por proyecto (aprobaciones y documentos tuyos rechazados)
+  const [pendingBy, setPendingBy] = useState<Record<string, number>>({});
+  const activeKey = projects.filter((p) => !p.archived).map((p) => p.id).join(",");
+  useEffect(() => {
+    if (!userId || !activeKey) return;
+    let alive = true;
+    loadMyPending(userId, projects.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name })))
+      .then((d) => {
+        if (!alive) return;
+        const m: Record<string, number> = {};
+        for (const a of d.approvals) m[a.projectId] = (m[a.projectId] || 0) + 1;
+        for (const x of d.myDocs) if (x.state === "rejected") m[x.projectId] = (m[x.projectId] || 0) + 1;
+        setPendingBy(m);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, activeKey]);
+
+  const renderProjectCard = (project: Project, archived = false) => {
     const hasConfig = project.permissions.config;
-    const accountingInPlan = project.modules?.accounting !== false;
-    const teamInPlan = project.modules?.team !== false;
-    const hasAccounting = project.permissions.accounting && accountingInPlan;
-    const hasTeam = project.permissions.team && teamInPlan;
+    const hasAccounting = project.permissions.accounting && project.modules?.accounting !== false;
+    const hasTeam = project.permissions.team && project.modules?.team !== false;
     const daysUntilClose = archived ? null : getDaysUntilClose(project.closingAt);
-    const producers = project.producerNames?.join(" · ");
-
-    const access = (kind: "accounting" | "team", label: string, allowed: boolean, inPlan: boolean) => {
-      if (!inPlan) return null;
-      const base = compact ? "h-8 px-3 text-[13.5px]" : "h-[38px] px-4 text-[14.5px]";
-      return allowed ? (
-        <Link href={`/project/${project.id}/${kind}`} className={`flex items-center rounded-[9px] font-medium text-slate-900 outline-none transition-[background,color,box-shadow] duration-150 ${base} ${MODULE_HOVER[kind]}`}>
-          {label}
-        </Link>
-      ) : (
-        <span className={`flex cursor-default items-center font-medium text-slate-300 ${base}`} title="No tienes acceso">{label}</span>
-      );
-    };
 
     return (
-      <div key={project.id}
-        className={`group flex flex-col gap-3 border-t border-[#ECEEF1] px-4 transition-colors last:border-b hover:bg-[#FAFAFB] sm:-mx-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 ${compact ? "py-2.5" : "py-5"} ${archived ? "text-slate-500" : ""}`}>
-        <Link href={`/project/${project.id}`} className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-4">
-          <span className={`truncate font-semibold tracking-[-0.03em] ${archived ? "text-slate-500" : "text-slate-900"} ${compact ? "text-[18px]" : "text-[26px] sm:text-[32px]"}`}>{project.name}</span>
-          {producers && <span className={`truncate text-slate-400 ${compact ? "text-[13px]" : "text-[14px]"}`}>{producers}</span>}
-        </Link>
-        <div className="flex flex-shrink-0 items-center gap-1.5">
-          <span className={`mr-auto text-[12.5px] sm:mr-0 sm:w-[130px] ${daysUntilClose !== null ? "font-medium text-[#C2611F]" : "text-slate-400"}`}>
-            {archived ? "Archivado" : daysUntilClose !== null ? (daysUntilClose === 0 ? "Cierra hoy" : `Cierra en ${daysUntilClose} ${daysUntilClose === 1 ? "día" : "días"}`) : project.phase}
-          </span>
-          {access("accounting", "Contabilidad", hasAccounting, accountingInPlan)}
-          {access("team", "Equipo", hasTeam, teamInPlan)}
-          <Menu trigger={(toggle) => (
-            <button onClick={toggle} aria-label={`Más opciones de ${project.name}`} className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-slate-900">
-              <MoreHorizontal size={16} />
-            </button>
-          )}>
-            {(close) => (
-              <>
-                <MenuItem onClick={() => { close(); router.push(`/project/${project.id}`); }}>Abrir proyecto</MenuItem>
-                {hasConfig && <MenuItem onClick={() => { close(); router.push(`/project/${project.id}/config`); }}>Configuración</MenuItem>}
-              </>
+      <div
+        key={project.id}
+        className={`group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-[0_12px_32px_-16px_rgba(15,23,42,0.25)] ${archived ? "opacity-75 hover:opacity-100" : ""}`}
+      >
+        {/* Portada */}
+        <ProjectCover
+          projectId={project.id}
+          href={`/project/${project.id}`}
+          compact
+          coverUrl={project.coverUrl}
+          coverPath={project.coverPath}
+          editable={hasConfig}
+          onChange={(cover) => updateProjectCover(project.id, cover)}
+          onError={(msg) => appToast.error(msg)}
+          className={`${compact ? "aspect-[16/5]" : "aspect-[16/7]"} ${archived ? "grayscale" : ""}`}
+        >
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+          <div className="absolute left-3 top-3 flex gap-1.5">
+            <span className={glassPill}>{archived ? "Archivado" : project.phase}</span>
+            {daysUntilClose !== null && (
+              <span className={`${glassPill} !border-red-300/40 !bg-red-500/80`}>
+                <Clock size={11} /> Cierra en {daysUntilClose} d
+              </span>
             )}
-          </Menu>
+          </div>
+          {!archived && (pendingBy[project.id] || 0) > 0 && (
+            <Link href={`/project/${project.id}/accounting/approvals`} title={`${pendingBy[project.id]} ${pendingBy[project.id] === 1 ? "cosa pendiente" : "cosas pendientes"} de ti`}
+              aria-label={`${pendingBy[project.id]} pendientes de ti`}
+              className="absolute right-3 top-3 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold tabular-nums text-white shadow-sm ring-2 ring-white/70 transition-transform hover:scale-105">
+              {pendingBy[project.id]}
+            </Link>
+          )}
+        </ProjectCover>
+
+        {/* Datos */}
+        <div className="flex flex-1 flex-col p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Link href={`/project/${project.id}`} className="block truncate text-[15px] font-semibold text-slate-900 hover:underline">
+                {project.name}
+              </Link>
+              {project.producerNames && project.producerNames.length > 0 && (
+                <p className="mt-0.5 truncate text-xs text-slate-500">{project.producerNames.join(", ")}</p>
+              )}
+            </div>
+            {hasConfig && (
+              <Link href={`/project/${project.id}/config`} className="-mr-1.5 -mt-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900" title="Configuración">
+                <Settings size={15} />
+              </Link>
+            )}
+          </div>
+
+          {(project.role || project.position) && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {[project.role, project.position].filter(Boolean).map((label) => (
+                <span key={label} className="rounded-md bg-[#F4F4F5] px-2 py-0.5 text-[11px] text-slate-600">{label}</span>
+              ))}
+            </div>
+          )}
+
+          {(hasAccounting || hasTeam) && (
+            <div className="mt-auto flex gap-2 pt-4">
+              {hasAccounting && (
+                <Link href={`/project/${project.id}/accounting`} className={`${softButton} flex-1`}>
+                  <Receipt size={14} style={{ color: "#2F52E0" }} /> Contabilidad
+                </Link>
+              )}
+              {hasTeam && (
+                <Link href={`/project/${project.id}/team`} className={`${softButton} flex-1`}>
+                  <Users size={14} style={{ color: "#6BA319" }} /> Equipo
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
   };
 
   if (loading || userLoading) {
-    // Mientras llegan los datos: la misma página con filas en gris claro.
+    // Mientras llegan los datos: la misma página con tarjetas en gris claro.
     return (
       <div className={`min-h-screen bg-white ${inter.className}`} aria-busy="true" aria-label="Cargando proyectos">
-        <main className="px-6 pb-20 pt-[85px] sm:px-10 lg:px-20">
+        <main className="px-6 pb-20 pt-[85px] sm:px-10">
           <div className="mb-7 flex items-center gap-1.5">
             <h1 className="text-[17px] font-medium tracking-[-0.01em] text-slate-900">Proyectos</h1>
             <span className="mx-3 h-5 w-px bg-[#E3E6EA]" aria-hidden />
             <span className="mx-3 h-4 w-[150px] animate-pulse rounded bg-[#F3F4F6]" />
             <span className="ml-2 hidden h-9 w-[260px] animate-pulse rounded-[9px] bg-[#F6F7F8] sm:block" />
           </div>
-          {[62, 38, 54, 46].map((w, i) => (
-            <div key={i} className="flex items-center justify-between gap-6 border-t border-[#ECEEF1] py-6 last:border-b sm:-mx-6 sm:px-6">
-              <div className="flex items-baseline gap-4" style={{ width: `${w}%` }}>
-                <span className="h-7 flex-1 animate-pulse rounded-md bg-[#F1F2F4] sm:h-8" style={{ animationDelay: `${i * 120}ms` }} />
-                <span className="hidden h-3.5 w-28 animate-pulse rounded bg-[#F5F6F7] sm:block" style={{ animationDelay: `${i * 120}ms` }} />
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 min-[1280px]:grid-cols-4 min-[1680px]:grid-cols-5">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="overflow-hidden rounded-2xl border border-slate-200">
+                <div className="aspect-[16/7] animate-pulse bg-[#F1F2F4]" style={{ animationDelay: `${i * 120}ms` }} />
+                <div className="space-y-2 p-4">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-[#F1F2F4]" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-[#F5F6F7]" />
+                  <div className="flex gap-2 pt-3"><div className="h-9 flex-1 animate-pulse rounded-lg bg-[#F5F6F7]" /><div className="h-9 flex-1 animate-pulse rounded-lg bg-[#F5F6F7]" /></div>
+                </div>
               </div>
-              <div className="hidden items-center gap-5 sm:flex">
-                <span className="h-3 w-20 animate-pulse rounded bg-[#F5F6F7]" />
-                <span className="h-4 w-24 animate-pulse rounded bg-[#F1F2F4]" />
-                <span className="h-4 w-14 animate-pulse rounded bg-[#F1F2F4]" />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </main>
       </div>
     );
@@ -402,10 +466,10 @@ export default function Dashboard() {
 
   return (
     <div className={`min-h-screen bg-white ${inter.className}`}>
-      <main className="px-6 pb-20 pt-[85px] sm:px-10 lg:px-20">
+      <main className="px-6 pb-20 pt-[85px] sm:px-10">
 
         {/* Título y menú en la misma línea */}
-        {(projects.length > 0) && (
+        {projects.length > 0 && (
           <div className="relative z-30 mb-7 flex flex-wrap items-center gap-1.5">
             <h1 className="text-[17px] font-medium tracking-[-0.01em] text-slate-900">Proyectos</h1>
             <span className="mx-3 h-5 w-px bg-[#E3E6EA]" aria-hidden />
@@ -460,41 +524,45 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Invitaciones: filas del mismo índice */}
+        {/* Invitaciones */}
         {invitations.length > 0 && (
           <section className="mb-10">
             {projects.length === 0 && <h1 className="mb-7 text-[17px] font-medium tracking-[-0.01em] text-slate-900">Proyectos</h1>}
-            <p className="mb-3 text-[13px] text-slate-500">
-              {invitations.length === 1 ? "Te han invitado a un proyecto" : `Te han invitado a ${invitations.length} proyectos`}
-            </p>
-            <div>
-              {invitations.map((invitation) => {
-                const busy = processingInvite === invitation.id;
-                const as = invitation.roleType === "project" ? invitation.role : [invitation.position, invitation.department].filter(Boolean).join(" · ");
-                return (
-                  <div key={invitation.id} className="flex flex-col gap-3 border-t border-[#ECEEF1] bg-[#FCFCFD] px-4 py-5 last:border-b sm:-mx-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
-                    <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-4">
-                      <span className="truncate text-[26px] font-semibold tracking-[-0.03em] text-slate-900 sm:text-[32px]">{invitation.projectName}</span>
-                      <span className="truncate text-[14px] text-slate-400">
-                        {invitation.invitedByName ? `${invitation.invitedByName} te invita` : "Invitación"}{as ? ` como ${as}` : ""}
-                      </span>
-                    </div>
-                    <div className="flex flex-shrink-0 items-center gap-1.5">
-                      <button onClick={() => handleAcceptInvitation(invitation)} disabled={busy}
-                        className="flex h-[38px] items-center rounded-[9px] bg-slate-900 px-4 text-[14.5px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50">
-                        {busy ? "Aceptando…" : "Aceptar"}
-                      </button>
-                      <button onClick={() => handleRejectInvitation(invitation.id)} disabled={busy}
-                        className="flex h-[38px] items-center rounded-[9px] px-4 text-[14.5px] font-medium text-slate-500 transition-colors hover:bg-[#F1F2F4] hover:text-slate-900 disabled:opacity-50">
-                        Rechazar
-                      </button>
-                    </div>
+            <h2 className="mb-3 text-[13px] font-medium text-slate-500">
+              {invitations.length === 1 ? "Invitación pendiente" : `${invitations.length} invitaciones pendientes`}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {invitations.map((invitation) => (
+                <div key={invitation.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                  <span className="h-12 w-12 flex-shrink-0 rounded-lg" style={{ background: coverGradient(invitation.projectId) }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">{invitation.projectName}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {invitation.roleType === "project" ? invitation.role : invitation.position}
+                      {invitation.invitedByName ? ` · ${invitation.invitedByName}` : ""}
+                    </p>
                   </div>
-                );
-              })}
+                  <button
+                    onClick={() => handleAcceptInvitation(invitation)}
+                    disabled={processingInvite === invitation.id}
+                    className={softButton}
+                  >
+                    <Check size={14} /> {processingInvite === invitation.id ? "…" : "Aceptar"}
+                  </button>
+                  <button
+                    onClick={() => handleRejectInvitation(invitation.id)}
+                    disabled={processingInvite === invitation.id}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:text-slate-900 disabled:opacity-60"
+                    aria-label="Rechazar invitación"
+                  >
+                    <XIcon size={15} />
+                  </button>
+                </div>
+              ))}
             </div>
           </section>
         )}
+
 
         {projects.length === 0 && invitations.length === 0 ? (
           <WelcomeScreen />
@@ -516,7 +584,9 @@ export default function Dashboard() {
           ) : (
             <>
               {view === "archived" && <p className="mb-3 text-[13px] text-slate-500">Archivados</p>}
-              <div>{filteredProjects.map(renderRow)}</div>
+              <div className={compact ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-4 min-[1280px]:grid-cols-5 min-[1680px]:grid-cols-6" : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3 min-[1280px]:grid-cols-4 min-[1680px]:grid-cols-5"}>
+                {filteredProjects.map((project) => renderProjectCard(project, view === "archived"))}
+              </div>
             </>
           )
         )}
