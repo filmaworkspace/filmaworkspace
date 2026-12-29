@@ -314,7 +314,7 @@ export default function Dashboard() {
 
 
   const toolButton = (on: boolean) =>
-    `relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${on ? "bg-[#F1F2F4] text-slate-900" : "text-slate-500 hover:bg-[#F4F5F7] hover:text-slate-900"}`;
+    `relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${on ? "text-slate-900" : "text-slate-400 hover:text-slate-900"}`;
 
   const renderRow = (project: Project) => {
     const archived = !!project.archived;
@@ -352,7 +352,7 @@ export default function Dashboard() {
           {access("accounting", "Contabilidad", hasAccounting, accountingInPlan)}
           {access("team", "Equipo", hasTeam, teamInPlan)}
           <Menu trigger={(toggle) => (
-            <button onClick={toggle} aria-label={`Más opciones de ${project.name}`} className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-[#F1F2F4] hover:text-slate-900">
+            <button onClick={toggle} aria-label={`Más opciones de ${project.name}`} className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-slate-900">
               <MoreHorizontal size={16} />
             </button>
           )}>
@@ -376,7 +376,7 @@ export default function Dashboard() {
           <div className="mb-7 flex items-center gap-1.5">
             <h1 className="text-[17px] font-medium tracking-[-0.01em] text-slate-900">Proyectos</h1>
             <span className="mx-3 h-5 w-px bg-[#E3E6EA]" aria-hidden />
-            <span className="h-9 w-[178px] animate-pulse rounded-lg bg-[#F3F4F6]" />
+            <span className="mx-3 h-4 w-[150px] animate-pulse rounded bg-[#F3F4F6]" />
             <span className="ml-2 hidden h-9 w-[260px] animate-pulse rounded-[9px] bg-[#F6F7F8] sm:block" />
           </div>
           {[62, 38, 54, 46].map((w, i) => (
@@ -410,7 +410,7 @@ export default function Dashboard() {
             <h1 className="text-[17px] font-medium tracking-[-0.01em] text-slate-900">Proyectos</h1>
             <span className="mx-3 h-5 w-px bg-[#E3E6EA]" aria-hidden />
             <button onClick={() => setView("active")}
-              className={`flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-medium transition-colors ${view === "active" ? "bg-[#F1F2F4] text-slate-900" : "text-slate-500 hover:bg-[#F4F5F7] hover:text-slate-900"}`}>
+              className={`flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-medium transition-colors ${view === "active" ? "text-slate-900" : "text-slate-400 hover:text-slate-900"}`}>
               <LayoutGrid size={16} strokeWidth={1.8} /> Todos los proyectos
             </button>
             <button onClick={toggleCompact} className={toolButton(compact)} title={compact ? "Vista normal" : "Vista compacta"} aria-pressed={compact} aria-label="Vista compacta">
